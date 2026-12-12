@@ -21,7 +21,7 @@ supposed to work.
 | Your data | Config + activity on their server | **Only on your PC** |
 | Open source | Closed, "all rights reserved" | **MIT, read every line** |
 | Rotator / presets / profiles | Paid or limited | **All included** |
-| Platforms, custom status, party, weather placeholders, AutoStop | Paid plans | **All included (cloud)** |
+| Platforms, custom status, party, weather placeholders, AutoStop | Paid plans | **All included (cloud); weather + AutoStop also local** |
 | Dashboard | Their website | **Local, `127.0.0.1` only** |
 | Works when PC is off | Yes (their server) | **Yes — Cloud mode, your own free server** |
 
@@ -92,7 +92,11 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   same set as cloud mode, in your local time: `{time}` `{date}` `{day}`
   `{greeting}` `{elapsed}` `{uptime}` `{session}`
   `{countdown:2027-01-01}` `{countup:2026-01-01}` `{age:2004-04-04}`
-  `{random:a,b,c}` (stable per 2 minutes, no flicker).
+  `{random:a,b,c}` (stable per 2 minutes, no flicker), plus
+  `{weather}` `{temp}` `{city}` `{country}` — set your city once in the
+  dashboard (free Open-Meteo, no key, 30-minute cache) and e.g.
+  `"{weather} {temp} in {city}"` stays live. No city or offline =
+  placeholders stay empty, never fake weather.
 - **AutoStop** — `autostop_minutes: 120` clears your status and stops
   after 2 hours (0/absent = never). Also in the dashboard.
 - **Timers & countdowns** — `start_timestamp: true` for elapsed time,
@@ -142,6 +146,7 @@ and v1 configs need no changes.
 | `end_timestamp` | Epoch or `{"minutes_from_now": 50}` |
 | `rotator` | `{enabled, interval_seconds, entries[]}` |
 | `autostop_minutes` | Stop + clear after N minutes (0/absent = never, max 43200) |
+| `place` | `{"city", "country", "latitude", "longitude"}` for `{weather}`/`{temp}`/`{city}` (dashboard city search fills it) |
 
 ## FAQ
 
@@ -166,7 +171,8 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 55 tests, no Discord needed
+python -m unittest discover -s tests -v   # 84 tests, no Discord needed
+cd cloud && node --test                   # 25 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

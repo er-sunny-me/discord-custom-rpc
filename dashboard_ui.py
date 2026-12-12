@@ -42,7 +42,7 @@ small{color:var(--muted)}
 <option>playing</option><option>listening</option><option>watching</option>
 <option>competing</option><option>streaming</option></select></div>
 <div><label>Platform label</label><input id="platform" placeholder="PC / Xbox / PlayStation"></div></div>
-<label>Details <small>({time} {date} {day} {greeting} {elapsed} {uptime} {countdown:2027-01-01} {random:a,b} work)</small></label><input id="details">
+<label>Details <small>({time} {date} {day} {greeting} {elapsed} {uptime} {weather} {temp} {city} {countdown:2027-01-01} {random:a,b} work)</small></label><input id="details">
 <label>State</label><input id="state">
 <div class="row"><div><label>Large image key</label><input id="large_image"></div>
 <div><label>Large image text</label><input id="large_text"></div>
@@ -55,6 +55,12 @@ small{color:var(--muted)}
 <div><label>Button 2 URL</label><input id="b2url"></div></div>
 <label><input type="checkbox" id="start_timestamp" style="width:auto"> Show elapsed timer</label>
 <label>AutoStop after minutes <small>(0 = never)</small></label><input id="autostop_minutes" type="number" min="0" max="43200" value="0">
+<label>City <small>(powers {weather} {temp} {city} {country} — free Open-Meteo, no key)</small></label>
+<div class="row"><input id="city_search" placeholder="Search your city…">
+<button class="ghost" onclick="searchCity()">Search</button></div>
+<div id="city_results"></div>
+<small id="city_status">No city set — weather placeholders stay empty.</small>
+<button class="ghost" id="city_clear" onclick="clearCity()" style="display:none">Clear city</button>
 <div class="btns"><button onclick="save()">Save &amp; apply</button>
 <button class="ghost" onclick="act('/api/start')">▶ Start</button>
 <button class="danger" onclick="act('/api/stop')">■ Stop</button></div>
@@ -94,7 +100,26 @@ function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
  const r=c.rotator||{};$("rot_enabled").checked=!!r.enabled;
  $("rot_interval").value=r.interval_seconds||30;
  if(r.entries)$("rot_entries").value=JSON.stringify(r.entries,null,1);
- preview();}
+ cityStatus();preview();}
+function cityStatus(){const p=cfg.place||{};
+ $("city_status").textContent=p.city?p.city+", "+(p.country||"")+" — weather placeholders live.":
+  "No city set — weather placeholders stay empty.";
+ $("city_clear").style.display=p.city?"":"none";}
+async function searchCity(){const q=$("city_search").value.trim();if(!q)return;
+ const box=$("city_results");box.innerHTML="<small>Searching…</small>";
+ try{const r=await fetch("https://geocoding-api.open-meteo.com/v1/search?name="+
+   encodeURIComponent(q)+"&count=5&language=en&format=json");
+  const d=await r.json();const hits=d.results||[];
+  if(!hits.length){box.innerHTML="<small>No matches — try another spelling.</small>";return;}
+  box.innerHTML="";hits.forEach(h=>{const b=document.createElement("button");
+   b.className="ghost";b.style.display="block";b.style.margin="6px 0";
+   b.textContent=h.name+", "+(h.admin1?h.admin1+", ":"")+(h.country||"");
+   b.onclick=()=>{cfg.place={city:h.name,country:h.country||"",
+    timezone:h.timezone||"",latitude:h.latitude,longitude:h.longitude};
+    box.innerHTML="";cityStatus();note("City set — Save & apply to use it ✓");};
+   box.appendChild(b);});
+ }catch(e){box.innerHTML="<small>City search failed (offline?) — weather stays empty.</small>";}}
+function clearCity(){delete cfg.place;cityStatus();note("City cleared — Save & apply ✓");}
 function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim();
  if(v)c[f]=v;else delete c[f];});
  c.start_timestamp=$("start_timestamp").checked;

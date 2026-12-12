@@ -1,5 +1,25 @@
 # Changelog
 
+## v2.8.0 — 2026-12-12
+
+- **Local mode catches up with cloud weather placeholders.**
+  `{weather}`, `{temp}`, `{city}` and `{country}` now work in the local
+  Python mode too, completing placeholder parity with cloud. Set your
+  city once — new dashboard city search (Open-Meteo geocoding, free, no
+  key) fills the new `place` config (`city`/`country`/`latitude`/
+  `longitude`, same shape as cloud) — and `"{weather} {temp} in {city}"`
+  renders live, e.g. "Clear sky 31°C in Delhi".
+- Weather comes from the same Open-Meteo call as cloud mode, cached
+  30 minutes; refreshes run in a background thread so a slow network
+  never stalls presence updates, failures cache empty for 5 minutes
+  instead of hammering the API offline, and rotator entries warm the
+  cache before they rotate in. No city, no coordinates or offline =
+  placeholders stay empty — never fake weather. `place` is validated
+  strictly (both coordinates or neither, real lat/lon ranges, typo'd
+  keys rejected with a hint).
+- Tests: 64 → 84 Python (WMO labels, place validation, placeholders,
+  cache TTL/retry, fetch parsing, engine weather), 25 cloud unchanged.
+
 ## v2.7.0 — 2026-12-12
 
 - **Live preview rebuilt as a faithful Discord profile popout.** Real

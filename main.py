@@ -15,12 +15,15 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import math
 import os
 import platform as _platform
 import re
 import sys
 import threading
 import time
+import urllib.parse
+import urllib.request
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.7.0"
+VERSION = "2.8.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
@@ -71,8 +74,12 @@ ACTIVITY_KEYS = frozenset({
     "party", "party_id", "join_secret", "spectate_secret", "match_secret",
     "start_timestamp", "end_timestamp",
 })
-CONFIG_KEYS = ACTIVITY_KEYS | {"client_id", "rotator", "autostop_minutes"}
+CONFIG_KEYS = ACTIVITY_KEYS | {"client_id", "rotator", "autostop_minutes", "place"}
 ROTATOR_KEYS = frozenset({"enabled", "interval_seconds", "entries"})
+# Same shape as cloud mode's place (dashboard city search fills it).
+# "timezone" is stored for config portability; local placeholders already
+# run in the PC's own timezone, so it is not used here.
+PLACE_KEYS = frozenset({"city", "country", "timezone", "latitude", "longitude"})
 
 
 def _check_unknown_keys(obj: dict, known: frozenset, where: str = "") -> None:
@@ -201,6 +208,36 @@ def validate_config(config: dict) -> dict:
                 "(0 or absent = never auto-stop)."
             )
 
+    place = config.get("place")
+    if place is not None:
+        if not isinstance(place, dict):
+            raise ConfigError(
+                '"place" must be an object like {"city": "Delhi", '
+                '"country": "India", "latitude": 28.61, "longitude": 77.21} '
+                "(the dashboard city search fills it for you)."
+            )
+        _check_unknown_keys(place, PLACE_KEYS, where='"place": ')
+        for field, limit in (("city", 80), ("country", 80), ("timezone", 64)):
+            value = place.get(field)
+            if value is not None and (not isinstance(value, str) or len(value) > limit):
+                raise ConfigError(
+                    f'"place.{field}" must be a string of at most {limit} characters.'
+                )
+        lat, lon = place.get("latitude"), place.get("longitude")
+        if (lat is None) != (lon is None):
+            raise ConfigError(
+                '"place" needs both "latitude" and "longitude" '
+                "(or neither) for {weather}/{temp}."
+            )
+        for field, value, bound in (("latitude", lat, 90), ("longitude", lon, 180)):
+            if value is not None and (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not -bound <= value <= bound):
+                raise ConfigError(
+                    f'"place.{field}" must be a number between {-bound} and {bound}.'
+                )
+
     rotator = config.get("rotator")
     if rotator is not None:
         if not isinstance(rotator, dict):
@@ -315,17 +352,143 @@ def _parse_date(value: str) -> date | None:
         return None
 
 
-def render_placeholders(text: str, now: float, session_start: float) -> str:
+def weather_label(code) -> str:
+    """WMO weather code (Open-Meteo) -> short human label, same as cloud."""
+    try:
+        c = int(code)
+    except (TypeError, ValueError):
+        return ""
+    if c == 0:
+        return "Clear sky"
+    if c in (1, 2):
+        return "Partly cloudy"
+    if c == 3:
+        return "Overcast"
+    if c in (45, 48):
+        return "Fog"
+    if c in (51, 53, 55, 56, 57):
+        return "Drizzle"
+    if c in (61, 63, 65, 66, 67, 80, 81, 82):
+        return "Rain"
+    if c in (71, 73, 75, 77, 85, 86):
+        return "Snow"
+    if c in (95, 96, 99):
+        return "Thunderstorm"
+    return ""
+
+
+def fetch_weather(latitude: float, longitude: float, opener=None) -> dict:
+    """Live weather from Open-Meteo (free, no key), same call as cloud mode.
+
+    Returns {"weather": label, "temp": "31°C"}; either may be empty when
+    the API omits it — never a fake value. Raises on network/HTTP errors;
+    the cache turns that into empty placeholders.
+    """
+    query = urllib.parse.urlencode({
+        "latitude": latitude,
+        "longitude": longitude,
+        "current": "temperature_2m,weather_code",
+    })
+    request = urllib.request.Request(
+        f"https://api.open-meteo.com/v1/forecast?{query}",
+        headers={"User-Agent": f"discord-custom-rpc/{VERSION}"},
+    )
+    open_url = opener or urllib.request.urlopen
+    with open_url(request, timeout=5) as response:
+        current = (json.loads(response.read().decode("utf-8")) or {}).get("current") or {}
+    temp = current.get("temperature_2m")
+    return {
+        "weather": weather_label(current.get("weather_code")),
+        # floor(x + 0.5) matches cloud's Math.round, incl. negative temps.
+        "temp": f"{math.floor(temp + 0.5)}°C"
+                if isinstance(temp, (int, float)) and not isinstance(temp, bool) else "",
+    }
+
+
+class WeatherCache:
+    """30-minute weather cache that never blocks the engine tick.
+
+    get() returns the cached value immediately (empty on first use) and
+    refreshes in a background thread when stale, so a slow network can
+    never stall presence updates or the dashboard. A failed fetch caches
+    empty for 5 minutes instead of hammering the API while offline.
+    The fetcher and clock are injectable for tests.
+    """
+
+    TTL = 30 * 60        # seconds a successful fetch stays fresh
+    RETRY_TTL = 5 * 60   # seconds before retrying after a failure
+
+    def __init__(self, fetcher=None, clock=time.time):
+        self._fetcher = fetcher or fetch_weather
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._entries: dict[tuple, dict] = {}   # (lat, lon) -> {at, data, ok}
+        self._refreshing: set[tuple] = set()
+
+    def get(self, latitude: float, longitude: float) -> dict:
+        key = (latitude, longitude)
+        now = self._clock()
+        with self._lock:
+            entry = self._entries.get(key)
+            fresh = entry is not None and now - entry["at"] < (
+                self.TTL if entry["ok"] else self.RETRY_TTL)
+            if not fresh and key not in self._refreshing:
+                self._refreshing.add(key)
+                threading.Thread(target=self._refresh, args=key, daemon=True,
+                                 name="weather-refresh").start()
+            return dict(entry["data"]) if entry else {"weather": "", "temp": ""}
+
+    def _refresh(self, latitude: float, longitude: float) -> None:
+        try:
+            data, ok = self._fetcher(latitude, longitude), True
+        except Exception:
+            data, ok = {"weather": "", "temp": ""}, False
+        with self._lock:
+            self._entries[(latitude, longitude)] = {
+                "at": self._clock(), "data": data, "ok": ok}
+            self._refreshing.discard((latitude, longitude))
+
+
+def placeholder_ctx(config: dict, weather_cache: WeatherCache | None = None,
+                    extra_texts=()) -> dict:
+    """City/country/weather/temp values for render_placeholders.
+
+    Weather is only fetched when a rendered field actually uses
+    {weather}/{temp} and the config place has coordinates — same rule
+    as cloud mode. extra_texts (rotator entries) also count, so the
+    cache is warm before an entry that needs weather rotates in.
+    Anything unavailable stays empty, never faked.
+    """
+    place = config.get("place") or {}
+    ctx = {"city": place.get("city") or "", "country": place.get("country") or "",
+           "weather": "", "temp": ""}
+    if weather_cache is None:
+        return ctx
+    lat, lon = place.get("latitude"), place.get("longitude")
+    if lat is None or lon is None:
+        return ctx
+    text = " ".join([str(config.get(f) or "") for f in
+                     ("details", "state", "large_text", "small_text")]
+                    + [str(t or "") for t in extra_texts])
+    if "{weather}" in text or "{temp}" in text:
+        ctx.update(weather_cache.get(lat, lon))
+    return ctx
+
+
+def render_placeholders(text: str, now: float, session_start: float,
+                        ctx: dict | None = None) -> str:
     """Replace dynamic placeholders in a details/state string.
 
     Same set and wording as cloud mode, in local time: {time} {date}
     {day} {greeting} {elapsed} {uptime} {session}
     {countdown:YYYY-MM-DD} {countup:YYYY-MM-DD} {age:YYYY-MM-DD}
-    {random:a,b,c}. {elapsed} keeps its clock format ("1:05:00");
-    {uptime}/{session} use the compact cloud format ("1h 5m").
-    {random:...} is deterministic per 2-minute bucket (same hash as
-    cloud) so the status does not flicker between re-posts. An invalid
-    date renders empty, never a fake value.
+    {random:a,b,c} {city} {country} {weather} {temp}. {elapsed} keeps
+    its clock format ("1:05:00"); {uptime}/{session} use the compact
+    cloud format ("1h 5m"). {random:...} is deterministic per 2-minute
+    bucket (same hash as cloud) so the status does not flicker between
+    re-posts. ctx carries city/country/weather/temp (see
+    placeholder_ctx); anything missing renders empty, never a fake
+    value — same for an invalid date.
     """
     if "{" not in text:
         return text
@@ -382,6 +545,13 @@ def render_placeholders(text: str, now: float, session_start: float) -> str:
             .replace("{elapsed}", format_elapsed(now - session_start))
             .replace("{uptime}", uptime)
             .replace("{session}", uptime))
+    # Place/weather last, so braces inside a city name can't expand.
+    ctx = ctx or {}
+    text = (text
+            .replace("{city}", ctx.get("city") or "")
+            .replace("{country}", ctx.get("country") or "")
+            .replace("{weather}", ctx.get("weather") or "")
+            .replace("{temp}", ctx.get("temp") or ""))
     # An empty render (bad date) must not leave double spaces behind.
     return re.sub(r"\s{2,}", " ", text).strip()
 
@@ -400,10 +570,18 @@ def with_platform(details: str | None, platform: str | None) -> str | None:
 # ------------------------------------------------------------------ activity
 
 def build_activity(config: dict, now: float | None = None,
-                   session_start: float | None = None) -> dict:
-    """Turn a validated config into pypresence update() keyword arguments."""
+                   session_start: float | None = None,
+                   ctx: dict | None = None) -> dict:
+    """Turn a validated config into pypresence update() keyword arguments.
+
+    ctx carries {city}/{country}/{weather}/{temp} values; without one,
+    city/country come from the config place and weather/temp stay empty
+    (the engine passes a live ctx from its WeatherCache).
+    """
     now = time.time() if now is None else now
     session_start = now if session_start is None else session_start
+    if ctx is None:
+        ctx = placeholder_ctx(config)
     activity: dict = {}
 
     # Cap AFTER placeholder rendering: a valid 128-char config can expand
@@ -411,14 +589,14 @@ def build_activity(config: dict, now: float | None = None,
     # an over-long update is rejected, which would loop the reconnect.
     details = with_platform(config.get("details"), config.get("platform"))
     if details:
-        rendered = render_placeholders(details, now, session_start)[:MAX_TEXT]
+        rendered = render_placeholders(details, now, session_start, ctx)[:MAX_TEXT]
         if rendered:  # a placeholder-only line can render empty; omit it
             activity["details"] = rendered
     for field in ("state", "large_image", "large_text", "small_image", "small_text"):
         if config.get(field):
             value = config[field]
             if field in ("state", "large_text", "small_text"):
-                value = render_placeholders(value, now, session_start)[:MAX_TEXT]
+                value = render_placeholders(value, now, session_start, ctx)[:MAX_TEXT]
                 if not value:
                     continue
             activity[field] = value
@@ -492,10 +670,12 @@ class PresenceEngine:
     placeholders refresh each tick without spamming Discord.
     """
 
-    def __init__(self, config: dict, presence_factory=None, clock=time.time):
+    def __init__(self, config: dict, presence_factory=None, clock=time.time,
+                 weather_cache: WeatherCache | None = None):
         self._lock = threading.Lock()
         self._factory = presence_factory or (lambda cid: Presence(cid))
         self._clock = clock
+        self._weather = weather_cache or WeatherCache(clock=clock)
         self.config = validate_config(json.loads(json.dumps(config)))
         self.rpc = None
         self.connected = False
@@ -533,7 +713,11 @@ class PresenceEngine:
     def _current_activity(self, now: float) -> dict:
         rotator = Rotator(self.config)
         effective = rotator.config_at(self.config, now - self.session_start)
-        return build_activity(effective, now=now, session_start=self.session_start)
+        entry_texts = [e.get(f) for e in rotator.entries
+                       for f in ("details", "state", "large_text", "small_text")]
+        ctx = placeholder_ctx(effective, self._weather, entry_texts)
+        return build_activity(effective, now=now,
+                              session_start=self.session_start, ctx=ctx)
 
     # -- control -------------------------------------------------------
     def apply_config(self, config: dict) -> None:
