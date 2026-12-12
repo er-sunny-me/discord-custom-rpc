@@ -559,3 +559,17 @@ export function searchGames(games, query, limit = 24) {
   scored.sort((a, b) => a.rank - b.rank || a.len - b.len || a.g.name.localeCompare(b.g.name));
   return scored.slice(0, limit).map(({ g }) => toResult(g));
 }
+
+/**
+ * Extract Discord 429 retry_after (in seconds) from JSON body or Retry-After header.
+ * Returns a positive finite number of seconds, or null if unavailable.
+ */
+export function parseRetryAfter(bodyText, headerVal = null) {
+  try {
+    const j = JSON.parse(String(bodyText || ""));
+    const ra = Number(j?.retry_after);
+    if (Number.isFinite(ra) && ra > 0) return ra;
+  } catch {}
+  const h = Number(headerVal);
+  return Number.isFinite(h) && h > 0 ? h : null;
+}

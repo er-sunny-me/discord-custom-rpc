@@ -339,6 +339,7 @@ let me=null, cfg=null, toastTimer=null, place=null;
 let view="home", activeTab="all", dirty=false, lastFocusId="f_details";
 let rotRows=[], gameSuggest=null, lastAuto={details:"",state:""};
 let autoApply=false, autoTimer=null, demoStart=Date.now()-1454000;
+let saving=false, saveQueued=false, retryTimer=null;
 
 const TYPES={playing:"Playing",listening:"Listening to",watching:"Watching",streaming:"Streaming",competing:"Competing in"};
 const PLATFORMS={desktop:"Desktop",ps5:"PlayStation 5",ps4:"PlayStation 4",xbox:"Xbox",meta_quest:"Meta Quest (VR)",android:"Android (Mobile)",ios:"iOS (Mobile)",samsung:"Samsung",embedded:"Console (Embedded)"};
@@ -889,9 +890,7 @@ function onEdit(){
   markDirty(true);
   preview();
   if(autoApply&&me?.active){
-    clearTimeout(autoTimer);
-    const s=$("#rt_sync"); if(s)s.textContent="Syncing…";
-    autoTimer=setTimeout(()=>save(),1100);
+    scheduleLiveSave(1100);
   }else{
     const s=$("#rt_sync"); if(s&&me?.active)s.textContent="Unsaved edits — click Save & Apply";
   }
@@ -964,7 +963,7 @@ async function pickGame(el){
       if(info&&(info.details||info.state)){ gameSuggest=info; renderGameSuggest(); }
     }).catch(()=>{});
 
-  if(me.active) await save();
+  if(me.active) scheduleLiveSave(750);
   else toast(name+" selected — press Start 24/7 when ready",true);
 }
 
@@ -982,7 +981,7 @@ async function pickApp(name,domain,type,hint){
   renderGameSuggest();
   markDirty(true);
   preview();
-  if(me.active) await save();
+  if(me.active) scheduleLiveSave(750);
   else toast(name+" selected",true);
 }
 
@@ -1000,8 +999,14 @@ async function preset(name){
   gameSuggest=null; renderGameSuggest();
   markDirty(true);
   preview();
-  if(me.active) await save();
+  if(me.active) scheduleLiveSave(750);
   else toast(name+" preset loaded",true);
+}
+
+function scheduleLiveSave(ms){
+  clearTimeout(autoTimer);
+  const s=$("#rt_sync"); if(s)s.textContent="Applying to Discord…";
+  autoTimer=setTimeout(()=>save(),ms);
 }
 
 function resetClean(){
@@ -1293,25 +1298,45 @@ setInterval(async()=>{
     const dot=$("#pv_dot"), lbl=$("#pv_live_lbl");
     if(dot)dot.className="presence "+(me.active?"on":"");
     if(lbl)lbl.textContent=me.active?"Live on Discord":"Preview";
-    if(me.last_error&&$("#msg"))$("#msg").textContent=me.last_error;
+    if($("#msg")){
+      if(me.last_error)$("#msg").textContent=me.last_error;
+      else if(!dirty)$("#msg").textContent="";
+    }
     preview();
   }catch(e){}
 },15000);
 
-async function save(){
+async function save(isRetry){
   clearTimeout(autoTimer);
+  clearTimeout(retryTimer);
+  if(saving){ saveQueued=true; return; }
+  saving=true;
+  const s=$("#rt_sync");
+  if(s&&me?.active)s.textContent="Syncing to Discord…";
   try{
     const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())});
     cfg=d.config;
     markDirty(false);
-    const s=$("#rt_sync");
     if(d.applied){ $("#msg").textContent=""; if(s)s.textContent="Synced to Discord ✓"; toast("Applied to Discord ✓",true); }
-    else if(me.active){ $("#msg").textContent=d.last_error||"Saved, but Discord did not confirm the update.";
-      if(s)s.textContent="Sync issue"; toast("Saved, see message below",false); }
+    else if(me.active){
+      $("#msg").textContent=d.last_error||"Saved, but Discord did not confirm the update.";
+      if(d.retry_after&&!isRetry){
+        const ms=Math.min(Math.ceil(d.retry_after*1000)+350,15000);
+        if(s)s.textContent="Discord cooldown — retrying in "+Math.ceil(ms/1000)+"s…";
+        toast("Discord cooldown — auto-retrying in "+Math.ceil(ms/1000)+"s",false);
+        retryTimer=setTimeout(()=>save(true),ms);
+      }else{
+        if(s)s.textContent="Sync issue";
+        toast("Saved, see message below",false);
+      }
+    }
     else{ $("#msg").textContent=""; if(s)s.textContent="Saved (stopped)"; toast("Saved ✓",true); }
   }catch(e){
     $("#msg").textContent=e.message;
     toast("Could not save — check errors",false);
+  }finally{
+    saving=false;
+    if(saveQueued){ saveQueued=false; scheduleLiveSave(400); }
   }
 }
 

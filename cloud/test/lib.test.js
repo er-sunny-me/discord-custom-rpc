@@ -287,6 +287,14 @@ test("CS2 details mapping: real Steam genres/developer, no preset text", () => {
   assert.equal(info.state, "Valve · 2012");
 });
 
+test("parseRetryAfter extracts seconds from JSON or header", async () => {
+  const { parseRetryAfter } = await import("../src/lib.js");
+  assert.equal(parseRetryAfter('{"message":"You are being rate limited.","retry_after":5.965,"global":false}'), 5.965);
+  assert.equal(parseRetryAfter("not json", "4.5"), 4.5);
+  assert.equal(parseRetryAfter("{}", null), null);
+  assert.equal(parseRetryAfter('{"retry_after":0}', null), null);
+});
+
 test("dashboard inline script is valid JS", async () => {
   const { DASHBOARD_HTML } = await import("../src/dashboard.js");
   const script = DASHBOARD_HTML.match(/<script>([\s\S]*)<\/script>/)[1];

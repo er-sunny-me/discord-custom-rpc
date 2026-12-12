@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, weatherLabel } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, weatherLabel, parseRetryAfter } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -125,13 +125,36 @@ async function postHeadlessSession(env, record) {
   const activity = buildActivity(config, env.DISCORD_CLIENT_ID, record.started_at, now, ctx);
   const body = { activities: [activity] };
   if (record.session_token) body.token = record.session_token;
-  const res = await fetch(DISCORD_API + "/users/@me/headless-sessions", {
+  const doPost = () => fetch(DISCORD_API + "/users/@me/headless-sessions", {
     method: "POST",
     headers: { Authorization: "Bearer " + record.tokens.access_token, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  let res = await doPost();
+  if (res.status === 429) {
+    const text = await res.text();
+    const retrySec = parseRetryAfter(text, res.headers.get("Retry-After"));
+    if (retrySec && retrySec <= 8) {
+      await new Promise((r) => setTimeout(r, Math.ceil(retrySec * 1000) + 250));
+      res = await doPost();
+    } else {
+      const waitSec = retrySec ? Math.ceil(retrySec) : 6;
+      const err = new Error(`Discord rate limit — please wait ${waitSec}s and try again.`);
+      err.status = 429;
+      err.retryAfter = retrySec || waitSec;
+      throw err;
+    }
+  }
   if (!res.ok) {
-    const err = new Error("headless session failed (" + res.status + "): " + (await res.text()).slice(0, 200));
+    const text = await res.text();
+    if (res.status === 429) {
+      const retrySec = parseRetryAfter(text, res.headers.get("Retry-After")) || 6;
+      const err = new Error(`Discord rate limit — please wait ${Math.ceil(retrySec)}s and try again.`);
+      err.status = 429;
+      err.retryAfter = retrySec;
+      throw err;
+    }
+    const err = new Error("headless session failed (" + res.status + "): " + text.slice(0, 200));
     err.status = res.status;
     throw err;
   }
@@ -377,6 +400,7 @@ export default {
         record.config_updated_at = Date.now();
         const prevActive = !!record.active;
         let applied = false;
+        let retryAfter = null;
         if (record.active) { // force a fresh session so name/details stick
           try {
             record = await applyStatus(env, id, record, true);
@@ -385,6 +409,7 @@ export default {
           } catch (e) {
             if (isPermanentAuthError(e)) { record.active = false; record.last_error = LOGIN_EXPIRED; }
             else record.last_error = e.message;
+            if (e.status === 429 && e.retryAfter) retryAfter = e.retryAfter;
           }
         }
         // Last-write-wins: if a newer save landed while we applied, keep it.
@@ -393,11 +418,11 @@ export default {
           const merged = mergeHeartbeatRecord(record, latestPut).record;
           await saveUser(env, id, merged, prevActive);
           return json({ ok: true, config: merged.config, applied, active: !!merged.active,
-                        last_error: merged.last_error || null });
+                        retry_after: retryAfter, last_error: merged.last_error || null });
         }
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, config: cfg, applied, active: !!record.active,
-                      last_error: record.last_error || null });
+                      retry_after: retryAfter, last_error: record.last_error || null });
       }
 
       if (path === "/api/start" && request.method === "POST") {
@@ -412,7 +437,8 @@ export default {
           record.active = false;
           record.last_error = isPermanentAuthError(e) ? LOGIN_EXPIRED : e.message;
           await saveUser(env, id, record, prevActive);
-          return json({ error: record.last_error }, isPermanentAuthError(e) ? 401 : 502);
+          return json({ error: record.last_error, retry_after: e.retryAfter || null },
+                      isPermanentAuthError(e) ? 401 : e.status === 429 ? 429 : 502);
         }
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, active: true, started_at: record.started_at });
