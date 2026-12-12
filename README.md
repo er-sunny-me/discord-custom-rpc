@@ -90,11 +90,11 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   every cycle — each entry exactly once per cycle, durations follow
   their entry, and the same status never repeats back-to-back across
   cycles. Toggle in both dashboards; restarting deals a new shuffle.
-- **Profiles** — drop JSON files in `profiles/`, switch anytime:
-  `python main.py --profile work`, `python main.py profiles`, or from the
-  dashboard without restarting. Cloud mode has them too: save the current
-  setup as Work / Gaming / Chill in the dashboard and switch in one click
-  (up to 20, applying live when your status is on).
+- **Profiles** — save the current setup as Work / Gaming / Chill right in
+  the dashboard (captures the form as-is, same name again = update), switch
+  or delete in one click, or drop JSON files in `profiles/` yourself:
+  `python main.py --profile work`, `python main.py profiles`. Cloud mode
+  has them too (up to 20, applying live when your status is on).
 - **All activity types** — `playing`, `listening`, `watching`, `competing`,
   `streaming` (with `stream_url`). Plus a `platform` label (`PC`, `Xbox`,
   `PlayStation`…) appended to your details.
@@ -190,7 +190,7 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 112 tests, no Discord needed
+python -m unittest discover -s tests -v   # 123 tests, no Discord needed
 cd cloud && node --test                   # 38 cloud tests
 ```
 

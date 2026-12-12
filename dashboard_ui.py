@@ -94,7 +94,13 @@ small{color:var(--muted)}
 <small>Exactly what Discord shows, minus your uploaded art.</small></div>
 
 <div class="card"><h3>Profiles</h3><select id="profiles"></select>
-<div class="btns"><button class="ghost" onclick="switchProfile()">Switch profile</button></div>
+<div class="btns"><button class="ghost" onclick="switchProfile()">Switch profile</button>
+<button class="ghost" onclick="deleteProfile()">Delete</button></div>
+<label>Save current setup as</label>
+<input id="profile_name" maxlength="40" placeholder="Work / Gaming / Chill">
+<div class="btns"><button class="ghost" onclick="saveProfile()">Save profile</button></div>
+<small>Saving captures the form as-is, even before Save &amp; apply, and
+never changes your live status. Same name again = update that profile.</small>
 <h3 style="margin-top:20px">Game presets</h3><select id="presets"></select>
 <div class="btns"><button class="ghost" onclick="applyPreset()">Apply preset</button></div>
 <small>Presets keep your Application ID. Art keys must exist in your Discord app.</small></div>
@@ -175,8 +181,23 @@ function note(t,err){$("msg").textContent=t;$("msg").className="msg"+(err?" err"
 async function save(){try{await api("/api/config",{config:collect()});
  note("Saved and applied ✓");status();}catch(e){note(e.message,true);}}
 async function act(p){try{await api(p,{});note("Done ✓");status();}catch(e){note(e.message,true);}}
+function fillSelect(id,names,selected){const el=$(id);el.innerHTML="";
+ (names.length?names:["(none)"]).forEach(n=>{const o=document.createElement("option");
+  o.textContent=n;o.value=n;el.appendChild(o);});
+ if(selected&&names.includes(selected))el.value=selected;}
 async function switchProfile(){try{const d=await api("/api/profile",{name:$("profiles").value});
  fill(d.config);note("Profile switched ✓");}catch(e){note(e.message,true);}}
+async function saveProfile(){try{const name=$("profile_name").value.trim();
+ if(!name)throw new Error("Give the profile a name first.");
+ const d=await api("/api/profile/save",{name,config:collect()});
+ fillSelect("profiles",d.profiles,d.name);$("profile_name").value="";
+ note("Profile "+(d.created?"saved":"updated")+" ✓");}catch(e){note(e.message,true);}}
+async function deleteProfile(){const name=$("profiles").value;
+ if(!name||name==="(none)")return;
+ if(!confirm('Delete profile "'+name+'"?'))return;
+ try{const d=await api("/api/profile/delete",{name});
+ fillSelect("profiles",d.profiles);note("Profile deleted ✓");}
+ catch(e){note(e.message,true);}}
 async function applyPreset(){try{const d=await api("/api/preset",{name:$("presets").value});
  fill(d.config);note("Preset applied ✓");}catch(e){note(e.message,true);}}
 async function status(){try{const s=await api("/api/status");
@@ -187,10 +208,8 @@ async function status(){try{const s=await api("/api/status");
  el.className="pill "+(s.connected?"on":"off");
  if(s.last_error&&!s.connected)note(s.last_error,true);}catch(e){}}
 (async()=>{try{fill((await api("/api/config")).config);
- const p=await api("/api/profiles");
- $("profiles").innerHTML=p.profiles.map(x=>`<option>${x}</option>`).join("")||"<option>(none)</option>";
- const g=await api("/api/presets");
- $("presets").innerHTML=g.presets.map(x=>`<option>${x}</option>`).join("");
+ fillSelect("profiles",(await api("/api/profiles")).profiles);
+ fillSelect("presets",(await api("/api/presets")).presets);
  status();setInterval(status,3000);}catch(e){note(e.message,true);}})();
 </script></body></html>
 """

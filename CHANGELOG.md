@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.14.0 — 2026-12-13
+
+- **Local profiles: save & delete from the dashboard.** Cloud got
+  one-click profile saving in v2.13; local could only switch, so saving
+  a setup meant hand-writing JSON into `profiles/`. Now the local
+  dashboard saves the current setup under a name (Work / Gaming /
+  Chill) and deletes profiles too. Saving captures the form as-is,
+  even before Save & apply, and never touches the live status or
+  `config.json`; saving the same name again updates that profile.
+  Names follow cloud's 1–40 character rule plus filename safety (no
+  path separators or Windows-reserved characters, no leading dot), the
+  config is validated before anything is written, and delete refuses
+  names that don't exist. Profile/preset dropdowns now build options
+  with `textContent`, so a name containing `<` can't inject markup.
+- Tests: 112 → 123 Python (name validation, save/update/delete,
+  traversal refusal, API save-without-touching-live). Cloud unchanged
+  at 38.
+
 ## v2.13.0 — 2026-12-12
 
 - **Cloud profiles.** Local mode always had `profiles/`; cloud now matches:

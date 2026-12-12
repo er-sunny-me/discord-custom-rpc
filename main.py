@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.13.0"
+VERSION = "2.14.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
@@ -355,6 +355,62 @@ def list_profiles(profiles_dir: Path = PROFILES_DIR) -> list[str]:
 
 def load_profile(name: str, profiles_dir: Path = PROFILES_DIR) -> dict:
     return load_config(profiles_dir / f"{_safe_name(name)}.json")
+
+
+MAX_PROFILE_NAME = 40  # same cap as cloud mode
+_PROFILE_NAME_FORBIDDEN = set('/\\:*?"<>|')
+
+
+def validate_profile_name(name) -> str:
+    """Clean profile name for saving, or raise ConfigError saying why not.
+
+    Mirrors cloud mode's 1-40 chars, plus what a filename cannot hold:
+    path separators and Windows-reserved characters. A trailing ".json"
+    is dropped so "work.json" and "work" are the same profile.
+    """
+    cleaned = str(name or "").strip()
+    if cleaned.lower().endswith(".json"):
+        cleaned = cleaned[:-5].strip()
+    if not cleaned:
+        raise ConfigError("Profile name is required.")
+    if len(cleaned) > MAX_PROFILE_NAME:
+        raise ConfigError(
+            f"Profile name must be at most {MAX_PROFILE_NAME} characters.")
+    if cleaned in (".", "..") or cleaned.startswith("."):
+        raise ConfigError("Profile name cannot start with a dot.")
+    bad = sorted({c for c in cleaned
+                  if c in _PROFILE_NAME_FORBIDDEN or ord(c) < 32})
+    if bad:
+        raise ConfigError(
+            "Profile name cannot contain: " + " ".join(repr(c) for c in bad))
+    return cleaned
+
+
+def save_profile(name: str, config: dict,
+                 profiles_dir: Path = PROFILES_DIR) -> tuple[str, bool]:
+    """Write `config` as profiles/<name>.json. Returns (name, created).
+
+    Saving over an existing profile updates it in place — that is how a
+    setup evolves. The config is validated first, so a profile on disk
+    always loads.
+    """
+    cleaned = validate_profile_name(name)
+    validated = validate_config(config)
+    profiles_dir.mkdir(parents=True, exist_ok=True)
+    path = profiles_dir / f"{cleaned}.json"
+    created = not path.exists()
+    save_config(path, validated)
+    return cleaned, created
+
+
+def delete_profile(name: str, profiles_dir: Path = PROFILES_DIR) -> str:
+    """Remove profiles/<name>.json; ConfigError when it does not exist."""
+    cleaned = validate_profile_name(name)
+    path = profiles_dir / f"{cleaned}.json"
+    if not path.exists():
+        raise ConfigError(f"Profile not found: {cleaned}")
+    path.unlink()
+    return cleaned
 
 
 def list_presets(presets_dir: Path = PRESETS_DIR) -> list[str]:
@@ -1097,6 +1153,20 @@ def handle_api(method: str, path: str, body: dict | None,
             save_config(ctx.config_path, config)
             ctx.engine.apply_config(config)
             return 200, {"ok": True, "config": config, "status": ctx.engine.status()}
+        if method == "POST" and path == "/api/profile/save":
+            # The dashboard sends the form as-is (like cloud mode), so a
+            # setup can be saved as a profile before Save & apply; without
+            # a config, the running one is captured. Saving a profile
+            # never changes the live status or config.json.
+            config = body.get("config") or ctx.engine.config
+            name, created = save_profile(str(body.get("name", "")), config,
+                                         ctx.profiles_dir)
+            return 200, {"ok": True, "name": name, "created": created,
+                         "profiles": list_profiles(ctx.profiles_dir)}
+        if method == "POST" and path == "/api/profile/delete":
+            name = delete_profile(str(body.get("name", "")), ctx.profiles_dir)
+            return 200, {"ok": True, "name": name,
+                         "profiles": list_profiles(ctx.profiles_dir)}
         if method == "POST" and path == "/api/preset":
             preset = load_preset(str(body.get("name", "")), ctx.presets_dir)
             merged = dict(ctx.engine.config)
