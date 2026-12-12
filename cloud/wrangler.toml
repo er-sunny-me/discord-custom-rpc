@@ -3,13 +3,13 @@ main = "src/worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
-# Heartbeat: re-post headless sessions + advance rotators every minute.
+# Heartbeat: re-post headless sessions + advance rotators every 2 minutes.
 [triggers]
-crons = ["* * * * *"]
+crons = ["*/2 * * * *"]
 
 [[kv_namespaces]]
 binding = "RPC_KV"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "7b6c810a78534cfe9398f67ab9800e02"
 
 [vars]
 # Optional: override OAuth scopes. Default is "identify sdk.social_layer_presence"
