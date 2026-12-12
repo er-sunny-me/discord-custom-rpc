@@ -17,10 +17,11 @@ import difflib
 import json
 import os
 import platform as _platform
+import re
 import sys
 import threading
 import time
-from datetime import datetime
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -37,7 +38,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.1.4"
+VERSION = "2.6.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
@@ -70,7 +71,7 @@ ACTIVITY_KEYS = frozenset({
     "party", "party_id", "join_secret", "spectate_secret", "match_secret",
     "start_timestamp", "end_timestamp",
 })
-CONFIG_KEYS = ACTIVITY_KEYS | {"client_id", "rotator"}
+CONFIG_KEYS = ACTIVITY_KEYS | {"client_id", "rotator", "autostop_minutes"}
 ROTATOR_KEYS = frozenset({"enabled", "interval_seconds", "entries"})
 
 
@@ -191,6 +192,15 @@ def validate_config(config: dict) -> dict:
 
     _validate_activity_fields(config)
 
+    autostop = config.get("autostop_minutes")
+    if autostop is not None:
+        if (not isinstance(autostop, (int, float)) or isinstance(autostop, bool)
+                or not 0 <= autostop <= 43200):
+            raise ConfigError(
+                '"autostop_minutes" must be a number 0-43200 '
+                "(0 or absent = never auto-stop)."
+            )
+
     rotator = config.get("rotator")
     if rotator is not None:
         if not isinstance(rotator, dict):
@@ -287,16 +297,93 @@ def format_elapsed(seconds: float) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
+def format_duration(seconds: float) -> str:
+    """Compact duration like cloud mode: '5m', '1h 5m', '2d 3h'."""
+    minutes = max(0, int(seconds // 60))
+    if minutes < 60:
+        return f"{minutes}m"
+    hours = minutes // 60
+    if hours < 24:
+        return f"{hours}h {minutes % 60}m"
+    return f"{hours // 24}d {hours % 24}h"
+
+
+def _parse_date(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def render_placeholders(text: str, now: float, session_start: float) -> str:
-    """Replace {time} {date} {day} {elapsed} in a details/state string."""
+    """Replace dynamic placeholders in a details/state string.
+
+    Same set and wording as cloud mode, in local time: {time} {date}
+    {day} {greeting} {elapsed} {uptime} {session}
+    {countdown:YYYY-MM-DD} {countup:YYYY-MM-DD} {age:YYYY-MM-DD}
+    {random:a,b,c}. {elapsed} keeps its clock format ("1:05:00");
+    {uptime}/{session} use the compact cloud format ("1h 5m").
+    {random:...} is deterministic per 2-minute bucket (same hash as
+    cloud) so the status does not flicker between re-posts. An invalid
+    date renders empty, never a fake value.
+    """
     if "{" not in text:
         return text
     moment = datetime.fromtimestamp(now)
-    return (text
+    today = moment.date()
+    hour = moment.hour
+    greeting = ("Good night" if hour < 5 else "Good morning" if hour < 12
+                else "Good afternoon" if hour < 17
+                else "Good evening" if hour < 21 else "Good night")
+    bucket = int(now // 120)
+
+    def random_pick(match: re.Match) -> str:
+        options = [s.strip() for s in match.group(1).split(",") if s.strip()]
+        if not options:
+            return ""
+        h = bucket
+        for ch in match.group(1):
+            h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+        return options[h % len(options)]
+
+    def countdown(match: re.Match) -> str:
+        target = _parse_date(match.group(1))
+        if target is None:
+            return ""
+        days = (target - today).days
+        return f"{days} days left" if days > 0 else "today" if days == 0 \
+            else f"{-days} days ago"
+
+    def countup(match: re.Match) -> str:
+        target = _parse_date(match.group(1))
+        if target is None:
+            return ""
+        days = (today - target).days
+        return f"{days} days" if days > 0 else "0 days"
+
+    def age(match: re.Match) -> str:
+        birth = _parse_date(match.group(1))
+        if birth is None:
+            return ""
+        years = today.year - birth.year - (
+            (today.month, today.day) < (birth.month, birth.day))
+        return str(max(0, years))
+
+    text = re.sub(r"\{random:([^}]*)\}", random_pick, text)
+    text = re.sub(r"\{countdown:(\d{4}-\d{2}-\d{2})\}", countdown, text)
+    text = re.sub(r"\{countup:(\d{4}-\d{2}-\d{2})\}", countup, text)
+    text = re.sub(r"\{age:(\d{4}-\d{2}-\d{2})\}", age, text)
+    uptime = format_duration(now - session_start)
+    text = (text
             .replace("{time}", moment.strftime("%H:%M"))
             .replace("{date}", moment.strftime("%Y-%m-%d"))
             .replace("{day}", moment.strftime("%A"))
-            .replace("{elapsed}", format_elapsed(now - session_start)))
+            .replace("{greeting}", greeting)
+            .replace("{elapsed}", format_elapsed(now - session_start))
+            .replace("{uptime}", uptime)
+            .replace("{session}", uptime))
+    # An empty render (bad date) must not leave double spaces behind.
+    return re.sub(r"\s{2,}", " ", text).strip()
 
 
 def with_platform(details: str | None, platform: str | None) -> str | None:
@@ -324,12 +411,16 @@ def build_activity(config: dict, now: float | None = None,
     # an over-long update is rejected, which would loop the reconnect.
     details = with_platform(config.get("details"), config.get("platform"))
     if details:
-        activity["details"] = render_placeholders(details, now, session_start)[:MAX_TEXT]
+        rendered = render_placeholders(details, now, session_start)[:MAX_TEXT]
+        if rendered:  # a placeholder-only line can render empty; omit it
+            activity["details"] = rendered
     for field in ("state", "large_image", "large_text", "small_image", "small_text"):
         if config.get(field):
             value = config[field]
             if field in ("state", "large_text", "small_text"):
                 value = render_placeholders(value, now, session_start)[:MAX_TEXT]
+                if not value:
+                    continue
             activity[field] = value
 
     activity_type = config.get("activity_type", "playing")
@@ -409,6 +500,7 @@ class PresenceEngine:
         self.rpc = None
         self.connected = False
         self.running = False
+        self.auto_stopped = False
         self.last_error: str | None = None
         self.session_start = clock()
         self._last_sent: dict | None = None
@@ -425,6 +517,8 @@ class PresenceEngine:
                 "version": VERSION,
                 "running": self.running,
                 "connected": self.connected,
+                "auto_stopped": self.auto_stopped,
+                "autostop_minutes": self.config.get("autostop_minutes") or 0,
                 "last_error": self.last_error,
                 "activity": {k: (v.name.lower() if hasattr(v, "name") else v)
                              for k, v in activity.items()},
@@ -455,6 +549,7 @@ class PresenceEngine:
             if self.running:
                 return
             self.running = True
+            self.auto_stopped = False
             self.session_start = self._clock()
             self._last_sent = None
         if background and (self._thread is None or not self._thread.is_alive()):
@@ -464,13 +559,16 @@ class PresenceEngine:
 
     def stop(self) -> None:
         with self._lock:
-            self.running = False
-            if self.rpc is not None:
-                try:
-                    self.rpc.clear()
-                except Exception:
-                    pass
-            self._close_locked()
+            self._stop_locked()
+
+    def _stop_locked(self) -> None:
+        self.running = False
+        if self.rpc is not None:
+            try:
+                self.rpc.clear()
+            except Exception:
+                pass
+        self._close_locked()
 
     def _close_locked(self) -> None:
         if self.rpc is not None:
@@ -496,7 +594,16 @@ class PresenceEngine:
         """One engine step: connect if needed, send activity if changed."""
         now = self._clock() if now is None else now
         with self._lock:
-            if not self.running or now < self._next_retry:
+            if not self.running:
+                return
+            autostop = self.config.get("autostop_minutes") or 0
+            if autostop and now - self.session_start >= autostop * 60:
+                # AutoStop (cloud parity): clear the status and stop, even
+                # mid-retry — the limit is on wall time since start.
+                self.auto_stopped = True
+                self._stop_locked()
+                return
+            if now < self._next_retry:
                 return
             try:
                 if self.rpc is None:
@@ -556,6 +663,9 @@ def run(config: dict, config_path: Path | None = None) -> int:
             time.sleep(1)
     except KeyboardInterrupt:
         print("\nStopping — clearing activity...")
+    if engine.auto_stopped:
+        print(f"AutoStop: {engine.config.get('autostop_minutes')} minutes reached — "
+              "activity cleared.")
     engine.stop()
     if engine.last_error and not engine.connected:
         print(engine.last_error, file=sys.stderr)

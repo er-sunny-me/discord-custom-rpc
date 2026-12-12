@@ -1,5 +1,22 @@
 # Changelog
 
+## v2.6.0 — 2026-12-12
+
+- **Local mode catches up with cloud placeholders.** `{greeting}`,
+  `{countdown:YYYY-MM-DD}`, `{countup:YYYY-MM-DD}`, `{age:YYYY-MM-DD}`,
+  `{random:a,b,c}` (same 2-minute bucket + hash as cloud, no flicker),
+  `{uptime}` / `{session}` (compact "1h 5m") now work in the local
+  Python mode too, in local time. `{elapsed}` keeps its clock format.
+  Invalid dates render empty — never a fake value — and a
+  placeholder-only line that renders empty is omitted from the
+  activity instead of sending Discord an empty string.
+- **AutoStop in local mode.** `autostop_minutes` (0/absent = never,
+  max 43200, same bounds as cloud): the engine clears the status and
+  stops when the limit hits, the CLI says so and exits, and the
+  dashboard gets an AutoStop field plus an "auto-stopped" status.
+- Local `VERSION` aligned with the release line (was stuck at 2.1.4).
+- Tests: 55 → 64 Python (placeholders, AutoStop), 24 cloud unchanged.
+
 ## v2.5.0 — 2026-12-12
 
 - **Platforms.** Device selector with the values Discord actually

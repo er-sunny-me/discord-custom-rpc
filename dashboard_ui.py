@@ -42,7 +42,7 @@ small{color:var(--muted)}
 <option>playing</option><option>listening</option><option>watching</option>
 <option>competing</option><option>streaming</option></select></div>
 <div><label>Platform label</label><input id="platform" placeholder="PC / Xbox / PlayStation"></div></div>
-<label>Details <small>({time} {date} {day} {elapsed} work)</small></label><input id="details">
+<label>Details <small>({time} {date} {day} {greeting} {elapsed} {uptime} {countdown:2027-01-01} {random:a,b} work)</small></label><input id="details">
 <label>State</label><input id="state">
 <div class="row"><div><label>Large image key</label><input id="large_image"></div>
 <div><label>Large image text</label><input id="large_text"></div>
@@ -54,6 +54,7 @@ small{color:var(--muted)}
 <div><label>Button 2 label</label><input id="b2label"></div>
 <div><label>Button 2 URL</label><input id="b2url"></div></div>
 <label><input type="checkbox" id="start_timestamp" style="width:auto"> Show elapsed timer</label>
+<label>AutoStop after minutes <small>(0 = never)</small></label><input id="autostop_minutes" type="number" min="0" max="43200" value="0">
 <div class="btns"><button onclick="save()">Save &amp; apply</button>
 <button class="ghost" onclick="act('/api/start')">▶ Start</button>
 <button class="danger" onclick="act('/api/stop')">■ Stop</button></div>
@@ -87,6 +88,7 @@ let cfg={};
 function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
  $("activity_type").value=c.activity_type||"playing";
  $("start_timestamp").checked=c.start_timestamp===true;
+ $("autostop_minutes").value=c.autostop_minutes||0;
  const b=c.buttons||[];$("b1label").value=b[0]?.label||"";$("b1url").value=b[0]?.url||"";
  $("b2label").value=b[1]?.label||"";$("b2url").value=b[1]?.url||"";
  const r=c.rotator||{};$("rot_enabled").checked=!!r.enabled;
@@ -96,6 +98,8 @@ function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
 function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim();
  if(v)c[f]=v;else delete c[f];});
  c.start_timestamp=$("start_timestamp").checked;
+ const as=Number($("autostop_minutes").value)||0;
+ if(as>0)c.autostop_minutes=as;else delete c.autostop_minutes;
  c.buttons=[[$("b1label").value,$("b1url").value],[$("b2label").value,$("b2url").value]]
   .filter(([l,u])=>l&&u).map(([label,url])=>({label,url}));
  if($("rot_enabled").checked){c.rotator={enabled:true,
@@ -123,7 +127,8 @@ async function applyPreset(){try{const d=await api("/api/preset",{name:$("preset
  fill(d.config);note("Preset applied ✓");}catch(e){note(e.message,true);}}
 async function status(){try{const s=await api("/api/status");
  const el=$("conn");el.textContent=s.connected?"● connected to Discord":
-  s.running?"● waiting for Discord":"● stopped";
+  s.running?"● waiting for Discord":
+  s.auto_stopped?"● auto-stopped":"● stopped";
  el.className="pill "+(s.connected?"on":"off");
  if(s.last_error&&!s.connected)note(s.last_error,true);}catch(e){}}
 (async()=>{try{fill((await api("/api/config")).config);

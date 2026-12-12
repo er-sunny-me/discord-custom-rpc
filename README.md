@@ -88,8 +88,13 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
 - **All activity types** — `playing`, `listening`, `watching`, `competing`,
   `streaming` (with `stream_url`). Plus a `platform` label (`PC`, `Xbox`,
   `PlayStation`…) appended to your details.
-- **Dynamic placeholders** in details/state/image text, refreshed live:
-  `{time}` `{date}` `{day}` `{elapsed}`.
+- **Dynamic placeholders** in details/state/image text, refreshed live —
+  same set as cloud mode, in your local time: `{time}` `{date}` `{day}`
+  `{greeting}` `{elapsed}` `{uptime}` `{session}`
+  `{countdown:2027-01-01}` `{countup:2026-01-01}` `{age:2004-04-04}`
+  `{random:a,b,c}` (stable per 2 minutes, no flicker).
+- **AutoStop** — `autostop_minutes: 120` clears your status and stops
+  after 2 hours (0/absent = never). Also in the dashboard.
 - **Timers & countdowns** — `start_timestamp: true` for elapsed time,
   `end_timestamp: {"minutes_from_now": 50}` for a study-session countdown
   (or an epoch number).
@@ -136,6 +141,7 @@ and v1 configs need no changes.
 | `start_timestamp` | `true`, `false`, or epoch |
 | `end_timestamp` | Epoch or `{"minutes_from_now": 50}` |
 | `rotator` | `{enabled, interval_seconds, entries[]}` |
+| `autostop_minutes` | Stop + clear after N minutes (0/absent = never, max 43200) |
 
 ## FAQ
 

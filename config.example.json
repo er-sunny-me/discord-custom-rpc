@@ -1,5 +1,6 @@
 {
   "activity_type": "playing",
+  "autostop_minutes": 0,
   "buttons": [
     {
       "label": "My GitHub",
