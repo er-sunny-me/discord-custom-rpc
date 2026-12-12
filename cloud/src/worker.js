@@ -66,7 +66,11 @@ async function discordToken(env, params) {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, ...params }),
   });
-  if (!res.ok) throw new Error("Discord token request failed (" + res.status + ")");
+  if (!res.ok) {
+    let detail = "";
+    try { const j = await res.json(); detail = j.error || ""; } catch {}
+    throw new Error("Discord token request failed (" + res.status + (detail ? " " + detail : "") + ")");
+  }
   return res.json();
 }
 async function ensureFreshToken(env, id, record) {
@@ -165,7 +169,7 @@ export default {
           grant_type: "authorization_code", code, redirect_uri: url.origin + "/auth/callback",
         });
       } catch (e) {
-        return Response.redirect(url.origin + "/?login_error=token_exchange_failed", 302);
+        return Response.redirect(url.origin + "/?login_error=" + encodeURIComponent(String(e.message || "token_exchange_failed")), 302);
       }
       const meRes = await fetch(DISCORD_API + "/users/@me", {
         headers: { Authorization: "Bearer " + t.access_token },
