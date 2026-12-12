@@ -13,6 +13,7 @@ and autostart helpers. v1 configs and CLI flags keep working unchanged.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import platform as _platform
@@ -36,7 +37,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.1.2"
+VERSION = "2.1.3"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
@@ -59,6 +60,27 @@ class ConfigError(ValueError):
 
 
 # ---------------------------------------------------------------- validation
+
+# Every key the config format understands. Unknown keys are rejected, not
+# ignored: a typo ("detail" for "details") used to validate fine and then
+# silently drop that part of the status, with nothing telling the user why.
+ACTIVITY_KEYS = frozenset({
+    "activity_type", "stream_url", "platform", "details", "state",
+    "large_image", "large_text", "small_image", "small_text", "buttons",
+    "party", "party_id", "join_secret", "spectate_secret", "match_secret",
+    "start_timestamp", "end_timestamp",
+})
+CONFIG_KEYS = ACTIVITY_KEYS | {"client_id", "rotator"}
+ROTATOR_KEYS = frozenset({"enabled", "interval_seconds", "entries"})
+
+
+def _check_unknown_keys(obj: dict, known: frozenset, where: str = "") -> None:
+    for key in obj:
+        if key not in known:
+            close = difflib.get_close_matches(str(key), sorted(known), n=1)
+            hint = f' Did you mean "{close[0]}"?' if close else ""
+            raise ConfigError(f'{where}Unknown key "{key}".{hint}')
+
 
 def _check_text(config: dict, field: str, where: str = "") -> None:
     value = config.get(field)
@@ -101,6 +123,8 @@ def _validate_activity_fields(config: dict, where: str = "") -> None:
     for i, button in enumerate(buttons, 1):
         if not isinstance(button, dict):
             raise ConfigError(f'{where}Button {i} must be an object with "label" and "url".')
+        _check_unknown_keys(button, frozenset({"label", "url"}),
+                            where=f"{where}Button {i}: ")
         label, url = button.get("label"), button.get("url")
         if not label or not isinstance(label, str):
             raise ConfigError(f'{where}Button {i} needs a "label" string.')
@@ -120,6 +144,8 @@ def _validate_activity_fields(config: dict, where: str = "") -> None:
     end = config.get("end_timestamp")
     if end is not None:
         if isinstance(end, dict):
+            _check_unknown_keys(end, frozenset({"minutes_from_now"}),
+                                where=f'{where}"end_timestamp": ')
             minutes = end.get("minutes_from_now")
             if not isinstance(minutes, (int, float)) or isinstance(minutes, bool) or minutes <= 0:
                 raise ConfigError(
@@ -138,6 +164,8 @@ def _validate_activity_fields(config: dict, where: str = "") -> None:
     if party is not None:
         if not isinstance(party, dict):
             raise ConfigError(f'{where}"party" must be an object like {{"current": 1, "max": 4}}.')
+        _check_unknown_keys(party, frozenset({"current", "max"}),
+                            where=f'{where}"party": ')
         current, maximum = party.get("current"), party.get("max")
         if not isinstance(current, int) or not isinstance(maximum, int):
             raise ConfigError(f'{where}"party.current" and "party.max" must be whole numbers.')
@@ -149,6 +177,7 @@ def validate_config(config: dict) -> dict:
     """Validate a config dict and return it (client_id normalised to str)."""
     if not isinstance(config, dict):
         raise ConfigError("Config must be a JSON object.")
+    _check_unknown_keys(config, CONFIG_KEYS)
 
     client_id = config.get("client_id")
     if client_id is None or str(client_id).strip() == "":
@@ -166,6 +195,7 @@ def validate_config(config: dict) -> dict:
     if rotator is not None:
         if not isinstance(rotator, dict):
             raise ConfigError('"rotator" must be an object with enabled/interval_seconds/entries.')
+        _check_unknown_keys(rotator, ROTATOR_KEYS, where='"rotator": ')
         interval = rotator.get("interval_seconds", 30)
         if not isinstance(interval, (int, float)) or isinstance(interval, bool) or interval < 5:
             raise ConfigError('"rotator.interval_seconds" must be a number >= 5 '
@@ -180,6 +210,7 @@ def validate_config(config: dict) -> dict:
                 raise ConfigError(f"Rotator entry {i} must be an object.")
             if "client_id" in entry or "rotator" in entry:
                 raise ConfigError(f'Rotator entry {i} cannot set "client_id" or "rotator".')
+            _check_unknown_keys(entry, ACTIVITY_KEYS, where=f"Rotator entry {i}: ")
             _validate_activity_fields(merge_entry(config, entry), where=f"Rotator entry {i}: ")
 
     return config

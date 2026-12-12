@@ -71,6 +71,41 @@ class TestValidateConfig(unittest.TestCase):
         with self.assertRaises(ConfigError):
             validate_config(["not", "a", "dict"])
 
+    def test_unknown_key_typo_rejected_with_suggestion(self):
+        # "detail" used to validate fine and silently drop the status line.
+        with self.assertRaises(ConfigError) as ctx:
+            validate_config(dict(VALID, detail="Coding"))
+        self.assertIn('Unknown key "detail"', str(ctx.exception))
+        self.assertIn('Did you mean "details"?', str(ctx.exception))
+
+    def test_unknown_nested_keys_rejected(self):
+        cases = [
+            dict(VALID, buttons=[{"label": "x", "url": "https://x.com", "colour": "red"}]),
+            dict(VALID, party={"current": 1, "maximum": 4}),
+            dict(VALID, end_timestamp={"minutes": 30}),
+            dict(VALID, rotator={"enabled": True, "interval": 30,
+                                 "entries": [{"details": "A"}]}),
+            dict(VALID, rotator={"enabled": True, "interval_seconds": 30,
+                                 "entries": [{"detail": "A"}]}),
+        ]
+        for cfg in cases:
+            with self.subTest(cfg=cfg), self.assertRaises(ConfigError):
+                validate_config(cfg)
+
+    def test_all_documented_keys_still_pass(self):
+        validate_config({
+            "client_id": "123", "activity_type": "playing", "platform": "PC",
+            "details": "Coding", "state": "In the zone",
+            "large_image": "logo", "large_text": "Logo",
+            "small_image": "dot", "small_text": "Online",
+            "buttons": [{"label": "GitHub", "url": "https://github.com"}],
+            "party": {"current": 1, "max": 4}, "party_id": "p1",
+            "join_secret": "j", "spectate_secret": "s", "match_secret": "m",
+            "start_timestamp": True, "end_timestamp": {"minutes_from_now": 30},
+            "rotator": {"enabled": True, "interval_seconds": 30,
+                        "entries": [{"details": "Break", "state": "Back soon"}]},
+        })
+
 
 class TestBuildActivity(unittest.TestCase):
     def test_activity_fields(self):

@@ -112,7 +112,7 @@ python main.py [run] [--config FILE] [--preset NAME] [--profile NAME]
 python main.py dashboard [--port 8767]   # local web UI
 python main.py profiles                  # list profiles/
 python main.py presets                   # list presets/
-python main.py validate                  # check config, don't run
+python main.py validate                  # check config (typos caught too), don't run
 python main.py doctor                    # Python / pypresence / Discord IPC / config
 ```
 
@@ -159,7 +159,7 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 52 tests, no Discord needed
+python -m unittest discover -s tests -v   # 55 tests, no Discord needed
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

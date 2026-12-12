@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.1.3 — 2026-12-12
+
+- **Config typo detection (local mode)**: unknown config keys are now
+  rejected with a did-you-mean suggestion instead of being silently
+  ignored — `"detail"` instead of `"details"` used to pass `validate`
+  and quietly drop that line of your status. Covers the top level,
+  rotator and its entries, buttons, party and `end_timestamp`. All
+  bundled presets/profiles and dashboard saves are unaffected.
+- Tests: 52 → 55 Python (unknown-key cases), 9 cloud unchanged.
+
 ## v2.1.2 — 2026-12-12
 
 - **Placeholder overflow fix (local mode)**: validation caps config text at
