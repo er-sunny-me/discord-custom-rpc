@@ -160,6 +160,7 @@ async function postHeadlessSession(env, record) {
   }
   const data = await res.json();
   if (data.token) record.session_token = data.token;
+  record.last_echo = data?.activities?.[0] || null;
   // Verify the echo: a reused session token can leave the OLD name/details
   // on the profile even though Discord answered 200.
   const echoError = activityEchoError(activity, data);
@@ -390,7 +391,8 @@ export default {
 
       if (path === "/api/me" && request.method === "GET")
         return json({ profile: record.profile, config: record.config, active: record.active,
-                      started_at: record.started_at, last_error: record.last_error || null });
+                      started_at: record.started_at, last_error: record.last_error || null,
+                      echoed: record.last_echo || null });
 
       if (path === "/api/config" && request.method === "PUT") {
         const cfg = normalizeConfig(await request.json().catch(() => ({})));
@@ -418,11 +420,13 @@ export default {
           const merged = mergeHeartbeatRecord(record, latestPut).record;
           await saveUser(env, id, merged, prevActive);
           return json({ ok: true, config: merged.config, applied, active: !!merged.active,
-                        retry_after: retryAfter, last_error: merged.last_error || null });
+                        retry_after: retryAfter, last_error: merged.last_error || null,
+                        echoed: merged.last_echo || null });
         }
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, config: cfg, applied, active: !!record.active,
-                      retry_after: retryAfter, last_error: record.last_error || null });
+                      retry_after: retryAfter, last_error: record.last_error || null,
+                      echoed: record.last_echo || null });
       }
 
       if (path === "/api/start" && request.method === "POST") {
@@ -441,7 +445,8 @@ export default {
                       isPermanentAuthError(e) ? 401 : e.status === 429 ? 429 : 502);
         }
         await saveUser(env, id, record, prevActive);
-        return json({ ok: true, active: true, started_at: record.started_at });
+        return json({ ok: true, active: true, started_at: record.started_at,
+                      echoed: record.last_echo || null });
       }
 
       if (path === "/api/stop" && request.method === "POST") {

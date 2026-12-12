@@ -749,6 +749,7 @@ function renderDashboard(){
           +'<button type="button" class="chip" onclick="addQuickBtn(\\'My GitHub\\',\\'https://github.com\\')">+ My GitHub</button>'
           +'<button type="button" class="chip" onclick="clearButtons()">Clear buttons</button>'
         +'</div>'
+        +'<div id="btn_status_note" class="hint-box" style="margin-top:8px"></div>'
         +'<div class="field-row">'
           +field("f_party_cur","Party — current players (0 = off)",cfg.party_current||0,"0")
           +field("f_party_max","Party — max players",cfg.party_max||0,"0")
@@ -1345,11 +1346,26 @@ function preview(){
   }else{ small.removeAttribute("src"); small.style.display="none"; }
 
   $("#pv_json").textContent=JSON.stringify({
-    name:rName, type:c.type, platform:c.platform,
-    details:rDetails||undefined, state:rState||undefined,
-    large_image:c.large_image||undefined,
-    buttons:c.buttons.length?c.buttons:undefined
+    sent:{
+      name:rName, type:c.type, platform:c.platform,
+      details:rDetails||undefined, state:rState||undefined,
+      large_image:c.large_image||undefined,
+      buttons:c.buttons.length?c.buttons:undefined
+    },
+    discord_echoed:me?.echoed||null
   },null,2);
+
+  const bnote=$("#btn_status_note");
+  if(bnote){
+    const hasBtns=c.buttons.some(b=>b.label&&b.url);
+    if(!hasBtns) bnote.textContent="";
+    else if(me?.active&&me?.echoed){
+      if(me.echoed.buttons?.length) bnote.innerHTML="✓ Discord confirmed buttons (<code>"+esc(me.echoed.buttons.join(", "))+"</code>). Note: Discord hides your own buttons on your profile view — ask a friend or check an alt account (and try <b>Desktop</b> platform if console cards hide buttons).";
+      else bnote.textContent="⚠ Note: Discord's Headless Sessions API stripped buttons from this activity echo (Discord limits buttons on cloud headless/console sessions; Local Desktop IPC mode shows buttons).";
+    }else{
+      bnote.textContent="Note: Discord hides Rich Presence buttons when viewing your own profile — friends/alt accounts see them.";
+    }
+  }
 }
 
 function fmtClock(sec){
@@ -1387,6 +1403,7 @@ setInterval(async()=>{
   try{
     const fresh=await api("/api/me");
     me.active=fresh.active; me.started_at=fresh.started_at; me.last_error=fresh.last_error;
+    if(fresh.echoed!==undefined)me.echoed=fresh.echoed;
     updateTopBar();
     const dot=$("#pv_dot"), lbl=$("#pv_live_lbl");
     if(dot)dot.className="presence "+(me.active?"on":"");
@@ -1409,7 +1426,9 @@ async function save(isRetry){
   try{
     const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())});
     cfg=d.config;
+    if(d.echoed!==undefined)me.echoed=d.echoed;
     markDirty(false);
+    preview();
     if(d.applied){ $("#msg").textContent=""; if(s)s.textContent="Synced to Discord ✓"; toast("Applied to Discord ✓",true); }
     else if(me.active){
       $("#msg").textContent=d.last_error||"Saved, but Discord did not confirm the update.";
@@ -1441,6 +1460,7 @@ async function togglePower(){
     const d=await api(path,{method:"POST"});
     me.active=d.active;
     if(d.started_at)me.started_at=d.started_at;
+    if(d.echoed!==undefined)me.echoed=d.echoed;
     updateTopBar();
     const dot=$("#pv_dot"), lbl=$("#pv_live_lbl"), s=$("#rt_sync");
     if(dot)dot.className="presence "+(me.active?"on":"");
