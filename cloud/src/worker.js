@@ -159,9 +159,14 @@ export default {
       const oauthError = url.searchParams.get("error");
       if (oauthError) return Response.redirect(url.origin + "/?login_error=" + encodeURIComponent(oauthError), 302);
       if (!code || !state || state !== cookieState) return Response.redirect(url.origin + "/?login_error=state_mismatch", 302);
-      const t = await discordToken(env, {
-        grant_type: "authorization_code", code, redirect_uri: url.origin + "/auth/callback",
-      });
+      let t;
+      try {
+        t = await discordToken(env, {
+          grant_type: "authorization_code", code, redirect_uri: url.origin + "/auth/callback",
+        });
+      } catch (e) {
+        return Response.redirect(url.origin + "/?login_error=token_exchange_failed", 302);
+      }
       const meRes = await fetch(DISCORD_API + "/users/@me", {
         headers: { Authorization: "Bearer " + t.access_token },
       });
