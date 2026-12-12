@@ -462,8 +462,8 @@ function counter(id){
 const PLATFORM_ICON={
   desktop:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
   xbox:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 4.2c-.7-.6-1.6-.9-2.5-.7-1.6.4-3.1 1.7-4.4 3.3C10.7 7.2 9.2 5.9 7.6 5.5c-.9-.2-1.8.1-2.5.7C6.4 8.6 8.9 11 12 13.4c3.1-2.4 5.6-4.8 6.9-7.2ZM12 15.2c-2.6 2-4.7 4.4-5.7 6.6A10 10 0 0 0 17.7 21.8C16.7 19.6 14.6 17.2 12 15.2Z" transform="scale(.92) translate(1 1)"/></svg>',
-  ps5:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M9.2 3.1v14.2c0 .5.6.8 1 .5l2.4-1.6V5.4c0-1-.7-1.9-1.7-2.1L9.2 3.1Zm4.6 11.2 6.4 2.2c.6.2 1.2-.2 1.3-.8.1-.6-.3-1.1-.9-1.3l-6.8-2.3v2.2Zm-8.4 2.9 2.9 1v-2.2l-2.9-1c-.6-.2-1.2.2-1.3.8-.1.6.3 1.1.9 1.3l.4.1Z"/></svg>',
-  meta_quest:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a3 3 0 0 1-3 3h-2.2a2 2 0 0 1-1.5-.7L13 14h-2l-1.3 1.3a2 2 0 0 1-1.5.7H6a3 3 0 0 1-3-3V9Z"/><circle cx="8" cy="11" r="1" fill="currentColor"/><circle cx="16" cy="11" r="1" fill="currentColor"/></svg>',
+  ps5:'<img src="https://cdn.simpleicons.org/playstation/white" width="15" height="15" alt="" style="vertical-align:-2px">',
+  meta_quest:'<img src="https://cdn.simpleicons.org/meta/white" width="15" height="15" alt="" style="vertical-align:-2px">',
   android:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
   embedded:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5Z"/></svg>'
 };
