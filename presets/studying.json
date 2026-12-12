@@ -1,0 +1,14 @@
+{
+  "client_id": "YOUR_APPLICATION_ID_HERE",
+  "activity_type": "playing",
+  "details": "Studying",
+  "state": "Focus session \u00b7 {elapsed}",
+  "large_image": "books",
+  "large_text": "Study time",
+  "small_image": "status",
+  "small_text": "Do not disturb",
+  "end_timestamp": {
+    "minutes_from_now": 50
+  },
+  "start_timestamp": true
+}

@@ -1,0 +1,11 @@
+{
+  "client_id": "YOUR_APPLICATION_ID_HERE",
+  "activity_type": "playing",
+  "details": "Deep work",
+  "state": "Focus until {time}",
+  "large_image": "code",
+  "large_text": "Work",
+  "small_image": "status",
+  "small_text": "Busy",
+  "start_timestamp": true
+}

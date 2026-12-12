@@ -1,101 +1,162 @@
-# Discord Custom RPC
+# Discord Custom RPC 🌹
 
-Set a **custom Discord Rich Presence** activity — your own details, state, images, buttons and elapsed timer — from one simple JSON config file.
+**Your Discord status, your rules — local, open source, free forever.**
 
-No token, no bot, no self-bot. Rich Presence talks to your **local Discord desktop client** and only needs the Application ID of a Discord application you create yourself.
+Set a fully custom Discord Rich Presence (activity status) from your own PC:
+playing / listening / watching / competing / streaming, images, buttons,
+party size, timers, countdowns, an auto-rotating status, profiles, game
+presets and a local web dashboard with live preview.
+
+No account. No login. No token. No cloud server watching your status.
+It talks to your Discord desktop app over local IPC, using an Application ID
+**you** create — that's the whole trick, and it's how Rich Presence is
+supposed to work.
+
+## Why not a cloud RPC service?
+
+| | Cloud RPC services | Discord Custom RPC |
+|---|---|---|
+| Price | Free tier + ₹79–129/month plans | **Free forever** |
+| Login | Discord OAuth to their server | **None — no token ever** |
+| Your data | Config + activity on their server | **Only on your PC** |
+| Open source | Closed, "all rights reserved" | **MIT, read every line** |
+| Rotator / presets / profiles | Paid or limited | **All included** |
+| Dashboard | Their website | **Local, `127.0.0.1` only** |
+| Works when PC is off | Yes (their server) | No — honest trade-off |
+
+That last row is the one real difference: a cloud service keeps your status
+alive while your PC sleeps, because *their* computer pretends to be you.
+This tool runs on your machine, so your status is live while Discord is —
+which is also when you're actually there.
+
+## Quick start
+
+1. **Create your Discord application** (one time, 1 minute):
+   [Discord Developer Portal](https://discord.com/developers/applications) →
+   **New Application** → name it whatever your status should say →
+   copy the **Application ID**.
+   - Optional: **Rich Presence → Art Assets** → upload images. The asset
+     *key* (e.g. `logo`) is what you put in `large_image` / `small_image`.
+2. **Install and configure:**
+
+   ```bash
+   git clone https://github.com/er-sunny-me/discord-custom-rpc.git
+   cd discord-custom-rpc
+   pip install -r requirements.txt
+   cp config.example.json config.json   # then put your Application ID in it
+   ```
+
+3. **Run it** (Discord desktop app must be open):
+
+   ```bash
+   python main.py                 # activity on, hot-reloads config edits
+   python main.py dashboard       # + web UI at http://127.0.0.1:8767
+   ```
+
+## Dashboard
+
+`python main.py dashboard` serves a premium dark UI on **localhost only**
+(never exposed to your network): a live Discord-style preview card, editors
+for every field, the rotator, profile switcher, preset picker, and
+start/stop with connection status. Saving writes `config.json` and applies
+instantly — no restart.
 
 ## Features
 
-- Custom `details` / `state` text, large + small images with hover text
-- Up to 2 clickable buttons (label + URL)
-- Elapsed timer (`start_timestamp`) and optional party size (`1 of 4`)
-- Bundled presets: `coding`, `gaming`, `music`
-- Auto-reconnect if Discord closes or restarts
-- Friendly config validation with clear error messages
-- Ctrl+C clears the activity cleanly
+- **Status rotator** — cycle through activities every N seconds:
+  ```json
+  "rotator": {"enabled": true, "interval_seconds": 30, "entries": [
+    {"details": "Coding", "state": "In the zone"},
+    {"activity_type": "listening", "details": "Lo-fi beats", "state": "Chilling"},
+    {"details": "Taking a break", "state": "Back soon"}]}
+  ```
+  Each entry overrides only the fields it sets.
+- **Profiles** — drop JSON files in `profiles/`, switch anytime:
+  `python main.py --profile work`, `python main.py profiles`, or from the
+  dashboard without restarting.
+- **All activity types** — `playing`, `listening`, `watching`, `competing`,
+  `streaming` (with `stream_url`). Plus a `platform` label (`PC`, `Xbox`,
+  `PlayStation`…) appended to your details.
+- **Dynamic placeholders** in details/state/image text, refreshed live:
+  `{time}` `{date}` `{day}` `{elapsed}`.
+- **Timers & countdowns** — `start_timestamp: true` for elapsed time,
+  `end_timestamp: {"minutes_from_now": 50}` for a study-session countdown
+  (or an epoch number).
+- **Game presets** — `minecraft`, `valorant`, `gta-v`, `coding`, `music`,
+  `studying`, `streaming`, `anime`, `gaming`:
+  `python main.py --preset minecraft` (put your Application ID in first, or
+  apply from the dashboard to keep yours). Upload matching art keys to your
+  Discord app for images.
+- **Party & secrets** — `party: {"current": 1, "max": 4}`, `party_id`,
+  `join_secret`, `spectate_secret`, `match_secret` pass through to Discord.
+- **Hot-reload** — edit `config.json` while it runs; changes apply in a second.
+- **Auto-reconnect** — Discord restarts? It reconnects and re-sets your status.
+- **Autostart** — `scripts/autostart-windows.bat` (Startup shortcut) or
+  `bash scripts/autostart-linux.sh` (systemd user unit).
 
-## Setup
+## Commands
 
-### 1. Create your Discord application (2 minutes)
-
-1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and click **New Application**. Name it whatever you want your activity to show (e.g. your name or your project).
-2. Copy the **Application ID** — this is your `client_id`.
-3. (Optional, for images) Open **Rich Presence → Art Assets** and upload your images. Each upload gets a **key** (e.g. `logo`, `code`) — those keys are what you put in `large_image` / `small_image`. Images can take a few minutes to become available.
-
-### 2. Install
-
-Requires Python 3.10+.
-
-```bash
-git clone https://github.com/er-sunny-me/discord-custom-rpc.git
-cd discord-custom-rpc
-pip install -r requirements.txt
+```
+python main.py [run] [--config FILE] [--preset NAME] [--profile NAME]
+                     [--dashboard] [--port 8767]
+python main.py dashboard [--port 8767]   # local web UI
+python main.py profiles                  # list profiles/
+python main.py presets                   # list presets/
+python main.py validate                  # check config, don't run
+python main.py doctor                    # Python / pypresence / Discord IPC / config
 ```
 
-### 3. Configure
-
-```bash
-cp config.example.json config.json   # Windows: copy config.example.json config.json
-```
-
-Edit `config.json` and replace `YOUR_APPLICATION_ID_HERE` with your Application ID, then set your text, image keys and buttons.
-
-> `config.json` is git-ignored, so your personal config never gets committed.
-
-### 4. Run
-
-Make sure the **Discord desktop app is running**, then:
-
-```bash
-python main.py                  # uses config.json
-python main.py --preset coding  # or gaming / music
-python main.py --config my.json # custom config path
-```
-
-Your profile will show the activity within a few seconds. Press **Ctrl+C** to stop and clear it. If Discord restarts, the tool reconnects automatically.
+v1 commands (`python main.py --config x.json`, `--preset coding`) still work,
+and v1 configs need no changes.
 
 ## Config reference
 
-| Field | Type | Description |
-|---|---|---|
-| `client_id` | string (digits) | **Required.** Your Discord Application ID |
-| `details` | string, max 128 | Top line of the activity |
-| `state` | string, max 128 | Second line of the activity |
-| `large_image` | string | Art asset key for the big image |
-| `large_text` | string, max 128 | Hover text for the big image |
-| `small_image` | string | Art asset key for the small badge image |
-| `small_text` | string, max 128 | Hover text for the small image |
-| `buttons` | list, max 2 | `[{"label": "...", "url": "https://..."}]` — label max 32 chars |
-| `start_timestamp` | `true` / `false` / epoch | `true` shows elapsed time from now; a number shows elapsed from that epoch |
-| `party` | object | Optional party size: `{"current": 1, "max": 4}` |
-
-## Presets
-
-Ready-made configs in [`presets/`](presets/) — just replace the placeholder `client_id` in the file, then run `python main.py --preset coding` (or `gaming` / `music`).
+| Field | Meaning |
+|---|---|
+| `client_id` | Your Discord Application ID (digits, required) |
+| `activity_type` | `playing` (default) / `listening` / `watching` / `competing` / `streaming` |
+| `stream_url` | Required for `streaming` |
+| `platform` | Label appended to details, e.g. `"Xbox"` |
+| `details`, `state` | The two text lines (128 chars, placeholders allowed) |
+| `large_image`, `small_image` | Art asset keys from your Discord app |
+| `large_text`, `small_text` | Hover text for the images |
+| `buttons` | Up to 2 × `{"label", "url"}` |
+| `party` | `{"current": 1, "max": 4}` |
+| `start_timestamp` | `true`, `false`, or epoch |
+| `end_timestamp` | Epoch or `{"minutes_from_now": 50}` |
+| `rotator` | `{enabled, interval_seconds, entries[]}` |
 
 ## FAQ
 
-**Does this need my Discord token?**
-Never. It uses Rich Presence IPC with your local Discord client and your own Application ID only. Anyone asking for your token is scamming you.
+**Do I need a token or to log in anywhere?** Never. Rich Presence uses your
+local Discord client; anyone asking for your token is scamming you.
 
-**Nothing shows on my profile.**
-Check three things: (1) the Discord **desktop app** is running (browser Discord does not work), (2) Discord Settings → **Activity Privacy** → "Share your detected activities with others" is on, (3) your `client_id` is correct.
+**My status doesn't show.** Discord desktop app must be running (browser
+Discord can't do RPC), and Discord Settings → Activity Privacy → "Share your
+detected activities with others" must be on. Run `python main.py doctor`.
 
-**Images don't appear.**
-The image key must exactly match an art asset uploaded to *your* application in the Developer Portal, and new assets can take a few minutes to propagate. Text-only activity works without any images.
+**Images don't appear.** The key must exactly match an art asset uploaded to
+*your* application in the Developer Portal, and new assets can take a few
+minutes to propagate.
 
-**Can I run it 24/7?**
-It runs while your PC and Discord are on. Close either and the activity disappears — that is how Rich Presence works.
+**Does it work with PC off / phone only?** No — it runs where Discord desktop
+runs. That's the price of no cloud, no login, no subscription.
 
-**Is this against Discord ToS?**
-Rich Presence is an official Discord feature built for exactly this. This tool does not automate your account.
+**Is this against Discord ToS?** Rich Presence via the official IPC with your
+own application is a supported feature. Don't impersonate other people/games
+deceptively.
 
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -v   # 46 tests, no Discord needed
 ```
+
+Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.
+The dashboard is one embedded HTML file, no CDN, bound to `127.0.0.1`.
 
 ## License
 
-[MIT](LICENSE)
+MIT — do what you want, credit appreciated. Built by
+[er-sunny-me](https://github.com/er-sunny-me) · [YouTube](https://www.youtube.com/@xyzzz-ai)
+· [Discord](https://discord.gg/YTW8A4EvrQ)

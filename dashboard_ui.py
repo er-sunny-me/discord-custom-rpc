@@ -1,0 +1,136 @@
+"""Embedded dashboard UI — one self-contained HTML/CSS/JS string, no CDN."""
+
+DASHBOARD_HTML = r"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discord Custom RPC</title>
+<style>
+:root{--bg:#0b0e14;--card:#151a24;--card2:#1b2230;--text:#e8ecf4;--muted:#8b94a7;
+--accent:#5865f2;--mint:#34d399;--rose:#f472b6;--border:#252d3d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1000px 500px at 80% -10%,#232a4d,var(--bg));
+color:var(--text);font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;padding:24px}
+.wrap{max-width:1080px;margin:auto}h1{margin:0 0 4px;font-size:26px}
+.sub{color:var(--muted);margin-bottom:20px}.grid{display:grid;grid-template-columns:1fr 360px;gap:18px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--border);
+border-radius:16px;padding:18px;margin-bottom:18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+label{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin:12px 0 4px}
+input,select,textarea{width:100%;background:#0e1219;border:1px solid var(--border);color:var(--text);
+border-radius:10px;padding:10px 12px;font:inherit}textarea{min-height:110px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 16px;
+font:inherit;font-weight:600;cursor:pointer}button.ghost{background:#232b3b}button.danger{background:#b3384d}
+button:hover{filter:brightness(1.12)}.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.on{background:rgba(52,211,153,.15);color:var(--mint)}.off{background:rgba(244,114,182,.15);color:var(--rose)}
+.preview{background:#11141c;border-radius:14px;padding:16px;border:1px solid var(--border)}
+.preview .kind{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.preview .name{font-size:18px;font-weight:700;margin:2px 0}
+.preview .line{color:#c7cedd}.preview .time{color:var(--muted);font-size:13px;margin-top:6px}
+.art{width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--rose));
+display:flex;align-items:center;justify-content:center;font-size:26px;float:left;margin-right:14px}
+.msg{min-height:22px;color:var(--mint);margin-top:10px}.err{color:#fb7185}
+small{color:var(--muted)}
+</style></head><body><div class="wrap">
+<h1>🌹 Discord Custom RPC</h1>
+<div class="sub">Local &amp; open source — no login, no token, no cloud.
+<span id="conn" class="pill off">checking…</span></div>
+<div class="grid"><div>
+<div class="card"><h3>Activity</h3>
+<label>Application ID (client_id)</label><input id="client_id" inputmode="numeric">
+<div class="row"><div><label>Type</label><select id="activity_type">
+<option>playing</option><option>listening</option><option>watching</option>
+<option>competing</option><option>streaming</option></select></div>
+<div><label>Platform label</label><input id="platform" placeholder="PC / Xbox / PlayStation"></div></div>
+<label>Details <small>({time} {date} {day} {elapsed} work)</small></label><input id="details">
+<label>State</label><input id="state">
+<div class="row"><div><label>Large image key</label><input id="large_image"></div>
+<div><label>Large image text</label><input id="large_text"></div>
+<div><label>Small image key</label><input id="small_image"></div>
+<div><label>Small image text</label><input id="small_text"></div></div>
+<label>Stream URL (streaming only)</label><input id="stream_url" placeholder="https://twitch.tv/you">
+<div class="row"><div><label>Button 1 label</label><input id="b1label"></div>
+<div><label>Button 1 URL</label><input id="b1url"></div>
+<div><label>Button 2 label</label><input id="b2label"></div>
+<div><label>Button 2 URL</label><input id="b2url"></div></div>
+<label><input type="checkbox" id="start_timestamp" style="width:auto"> Show elapsed timer</label>
+<div class="btns"><button onclick="save()">Save &amp; apply</button>
+<button class="ghost" onclick="act('/api/start')">▶ Start</button>
+<button class="danger" onclick="act('/api/stop')">■ Stop</button></div>
+<div id="msg" class="msg"></div></div>
+
+<div class="card"><h3>Rotator</h3>
+<label><input type="checkbox" id="rot_enabled" style="width:auto"> Cycle activities automatically</label>
+<label>Interval (seconds, min 5)</label><input id="rot_interval" type="number" min="5" value="30">
+<label>Entries (JSON list of activity objects)</label>
+<textarea id="rot_entries" spellcheck="false">[{"details":"First status","state":"One"},{"details":"Second status","state":"Two"}]</textarea>
+<small>Each entry overrides the fields above. Save &amp; apply to use it.</small></div>
+</div><div>
+<div class="card"><h3>Live preview</h3><div class="preview">
+<div class="art">🎮</div><div class="kind" id="p_kind">Playing</div>
+<div class="name" id="p_name">Your App</div>
+<div class="line" id="p_details"></div><div class="line" id="p_state"></div>
+<div class="time" id="p_time"></div><div style="clear:both"></div></div>
+<small>Exactly what Discord shows, minus your uploaded art.</small></div>
+
+<div class="card"><h3>Profiles</h3><select id="profiles"></select>
+<div class="btns"><button class="ghost" onclick="switchProfile()">Switch profile</button></div>
+<h3 style="margin-top:20px">Game presets</h3><select id="presets"></select>
+<div class="btns"><button class="ghost" onclick="applyPreset()">Apply preset</button></div>
+<small>Presets keep your Application ID. Art keys must exist in your Discord app.</small></div>
+</div></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const FIELDS=["client_id","activity_type","platform","details","state","large_image",
+"large_text","small_image","small_text","stream_url"];
+let cfg={};
+function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
+ $("activity_type").value=c.activity_type||"playing";
+ $("start_timestamp").checked=c.start_timestamp===true;
+ const b=c.buttons||[];$("b1label").value=b[0]?.label||"";$("b1url").value=b[0]?.url||"";
+ $("b2label").value=b[1]?.label||"";$("b2url").value=b[1]?.url||"";
+ const r=c.rotator||{};$("rot_enabled").checked=!!r.enabled;
+ $("rot_interval").value=r.interval_seconds||30;
+ if(r.entries)$("rot_entries").value=JSON.stringify(r.entries,null,1);
+ preview();}
+function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim();
+ if(v)c[f]=v;else delete c[f];});
+ c.start_timestamp=$("start_timestamp").checked;
+ c.buttons=[[$("b1label").value,$("b1url").value],[$("b2label").value,$("b2url").value]]
+  .filter(([l,u])=>l&&u).map(([label,url])=>({label,url}));
+ if($("rot_enabled").checked){c.rotator={enabled:true,
+  interval_seconds:Number($("rot_interval").value)||30,
+  entries:JSON.parse($("rot_entries").value)};}else delete c.rotator;
+ return c;}
+function preview(){const t=$("activity_type").value;
+ $("p_kind").textContent={playing:"Playing",listening:"Listening to",watching:"Watching",
+ competing:"Competing in",streaming:"Streaming"}[t];
+ $("p_name").textContent=$("large_text").value||"Your App";
+ $("p_details").textContent=[$("details").value,$("platform").value].filter(Boolean).join(" · ");
+ $("p_state").textContent=$("state").value;
+ $("p_time").textContent=$("start_timestamp").checked?"00:00 elapsed":"";}
+document.addEventListener("input",preview);
+async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",
+ headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+ const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);return d;}
+function note(t,err){$("msg").textContent=t;$("msg").className="msg"+(err?" err":"");}
+async function save(){try{await api("/api/config",{config:collect()});
+ note("Saved and applied ✓");status();}catch(e){note(e.message,true);}}
+async function act(p){try{await api(p,{});note("Done ✓");status();}catch(e){note(e.message,true);}}
+async function switchProfile(){try{const d=await api("/api/profile",{name:$("profiles").value});
+ fill(d.config);note("Profile switched ✓");}catch(e){note(e.message,true);}}
+async function applyPreset(){try{const d=await api("/api/preset",{name:$("presets").value});
+ fill(d.config);note("Preset applied ✓");}catch(e){note(e.message,true);}}
+async function status(){try{const s=await api("/api/status");
+ const el=$("conn");el.textContent=s.connected?"● connected to Discord":
+  s.running?"● waiting for Discord":"● stopped";
+ el.className="pill "+(s.connected?"on":"off");
+ if(s.last_error&&!s.connected)note(s.last_error,true);}catch(e){}}
+(async()=>{try{fill((await api("/api/config")).config);
+ const p=await api("/api/profiles");
+ $("profiles").innerHTML=p.profiles.map(x=>`<option>${x}</option>`).join("")||"<option>(none)</option>";
+ const g=await api("/api/presets");
+ $("presets").innerHTML=g.presets.map(x=>`<option>${x}</option>`).join("");
+ status();setInterval(status,3000);}catch(e){note(e.message,true);}})();
+</script></body></html>
+"""

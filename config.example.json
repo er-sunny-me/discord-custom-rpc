@@ -1,14 +1,45 @@
 {
+  "activity_type": "playing",
+  "buttons": [
+    {
+      "label": "My GitHub",
+      "url": "https://github.com/your-username"
+    },
+    {
+      "label": "My Website",
+      "url": "https://example.com"
+    }
+  ],
   "client_id": "YOUR_APPLICATION_ID_HERE",
-  "details": "Building something cool",
-  "state": "In the zone",
+  "details": "Building something cool \u00b7 {elapsed}",
   "large_image": "logo",
   "large_text": "My App",
+  "party": {
+    "current": 1,
+    "max": 4
+  },
+  "platform": "PC",
+  "rotator": {
+    "enabled": false,
+    "entries": [
+      {
+        "details": "Building something cool",
+        "state": "In the zone"
+      },
+      {
+        "activity_type": "listening",
+        "details": "Lo-fi beats",
+        "state": "Chilling"
+      },
+      {
+        "details": "Taking a break",
+        "state": "Back soon"
+      }
+    ],
+    "interval_seconds": 30
+  },
   "small_image": "status",
   "small_text": "Online",
-  "buttons": [
-    { "label": "My GitHub", "url": "https://github.com/your-username" },
-    { "label": "My Website", "url": "https://example.com" }
-  ],
-  "start_timestamp": true
+  "start_timestamp": true,
+  "state": "In the zone \u00b7 {time}"
 }

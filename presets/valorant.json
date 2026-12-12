@@ -1,0 +1,16 @@
+{
+  "client_id": "YOUR_APPLICATION_ID_HERE",
+  "activity_type": "playing",
+  "details": "In a competitive match",
+  "state": "{day} grind",
+  "platform": "PC",
+  "large_image": "valorant",
+  "large_text": "VALORANT",
+  "small_image": "status",
+  "small_text": "In game",
+  "party": {
+    "current": 1,
+    "max": 5
+  },
+  "start_timestamp": true
+}

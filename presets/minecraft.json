@@ -1,0 +1,16 @@
+{
+  "client_id": "YOUR_APPLICATION_ID_HERE",
+  "activity_type": "playing",
+  "details": "Surviving the night",
+  "state": "In a world \u00b7 {elapsed}",
+  "platform": "PC",
+  "large_image": "minecraft",
+  "large_text": "Minecraft",
+  "small_image": "status",
+  "small_text": "Online",
+  "party": {
+    "current": 1,
+    "max": 8
+  },
+  "start_timestamp": true
+}

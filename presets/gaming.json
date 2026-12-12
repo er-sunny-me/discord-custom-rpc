@@ -1,11 +1,16 @@
 {
   "client_id": "YOUR_APPLICATION_ID_HERE",
-  "details": "In a match",
-  "state": "Ranked grind",
+  "activity_type": "playing",
+  "details": "In game",
+  "state": "Ranked grind \u00b7 {elapsed}",
+  "platform": "PC",
   "large_image": "game",
-  "large_text": "My Game",
+  "large_text": "Game",
   "small_image": "status",
-  "small_text": "Playing",
-  "party": { "current": 1, "max": 4 },
+  "small_text": "Online",
+  "party": {
+    "current": 1,
+    "max": 4
+  },
   "start_timestamp": true
 }

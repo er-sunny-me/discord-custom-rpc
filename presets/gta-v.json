@@ -1,0 +1,12 @@
+{
+  "client_id": "YOUR_APPLICATION_ID_HERE",
+  "activity_type": "playing",
+  "details": "Cruising Los Santos",
+  "state": "Free roam",
+  "platform": "PC",
+  "large_image": "gta-v",
+  "large_text": "Grand Theft Auto V",
+  "small_image": "status",
+  "small_text": "Online",
+  "start_timestamp": true
+}

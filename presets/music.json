@@ -1,10 +1,11 @@
 {
   "client_id": "YOUR_APPLICATION_ID_HERE",
-  "details": "Listening to music",
-  "state": "Lo-fi beats",
+  "activity_type": "listening",
+  "details": "Lo-fi beats",
+  "state": "Chilling \u00b7 {elapsed}",
   "large_image": "music",
-  "large_text": "Now playing",
+  "large_text": "Music",
   "small_image": "status",
-  "small_text": "Vibing",
+  "small_text": "Listening",
   "start_timestamp": true
 }

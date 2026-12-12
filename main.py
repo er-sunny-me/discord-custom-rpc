@@ -1,46 +1,152 @@
 #!/usr/bin/env python3
-"""Discord Custom RPC — set a custom Discord Rich Presence activity from a config file.
+"""Discord Custom RPC v2 — custom Discord Rich Presence, local and open source.
 
-No token is ever needed. Rich Presence talks to your local Discord desktop
-client over IPC and only needs the Application ID of a Discord application
-you create yourself in the Discord Developer Portal.
+No token, no login, no cloud. Rich Presence talks to your local Discord
+desktop client over IPC and only needs the Application ID of a Discord
+application you create yourself in the Discord Developer Portal.
+
+Features: activity rotator, profiles, all activity types, dynamic
+placeholders, countdowns, game presets, a local web dashboard, hot-reload
+and autostart helpers. v1 configs and CLI flags keep working unchanged.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import platform as _platform
 import sys
+import threading
 import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 try:
     from pypresence import Presence
     from pypresence.exceptions import DiscordNotFound, InvalidID, PipeClosed
-except ImportError:  # pragma: no cover - handled with a friendly message in main()
+except ImportError:  # pragma: no cover - friendly message at runtime
     Presence = None  # type: ignore[assignment]
+    DiscordNotFound = PipeClosed = ConnectionError  # type: ignore
+    InvalidID = ()  # type: ignore[assignment]  # never matches; real class needs pypresence
 
+try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
+    from pypresence.types import ActivityType as _ActivityType
+except Exception:  # pragma: no cover
+    _ActivityType = None
+
+VERSION = "2.0.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
+ROOT = Path(__file__).parent
+PRESETS_DIR = ROOT / "presets"
+PROFILES_DIR = ROOT / "profiles"
+
+ACTIVITY_TYPES = {
+    "playing": 0,
+    "streaming": 1,
+    "listening": 2,
+    "watching": 3,
+    "competing": 5,
+}
+PLATFORMS = ("PC", "Xbox", "PlayStation", "Nintendo Switch", "Mobile", "Web")
 
 
 class ConfigError(ValueError):
     """Raised when the config file is missing or invalid."""
 
 
-def _check_text(config: dict, field: str) -> None:
+# ---------------------------------------------------------------- validation
+
+def _check_text(config: dict, field: str, where: str = "") -> None:
     value = config.get(field)
     if value is None:
         return
     if not isinstance(value, str):
-        raise ConfigError(f'"{field}" must be a string.')
+        raise ConfigError(f'{where}"{field}" must be a string.')
     if len(value) > MAX_TEXT:
-        raise ConfigError(f'"{field}" is too long ({len(value)} chars, max {MAX_TEXT}).')
+        raise ConfigError(f'{where}"{field}" is too long ({len(value)} chars, max {MAX_TEXT}).')
+
+
+def _validate_activity_fields(config: dict, where: str = "") -> None:
+    """Validate the activity fields shared by the base config and rotator entries."""
+    for field in ("details", "state", "large_image", "large_text",
+                  "small_image", "small_text", "platform", "party_id",
+                  "join_secret", "spectate_secret", "match_secret"):
+        _check_text(config, field, where)
+
+    activity_type = config.get("activity_type", "playing")
+    if activity_type not in ACTIVITY_TYPES:
+        raise ConfigError(
+            f'{where}"activity_type" must be one of: {", ".join(ACTIVITY_TYPES)}.'
+        )
+    if activity_type == "streaming":
+        url = config.get("stream_url")
+        if not url or not isinstance(url, str) or not url.startswith(("http://", "https://")):
+            raise ConfigError(
+                f'{where}"stream_url" (http/https) is required when activity_type is "streaming".'
+            )
+    elif config.get("stream_url") is not None:
+        url = config["stream_url"]
+        if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+            raise ConfigError(f'{where}"stream_url" must start with http:// or https://.')
+
+    buttons = config.get("buttons") or []
+    if not isinstance(buttons, list):
+        raise ConfigError(f'{where}"buttons" must be a list of {{"label": ..., "url": ...}} objects.')
+    if len(buttons) > 2:
+        raise ConfigError(f"{where}Discord allows at most 2 buttons, you have {len(buttons)}.")
+    for i, button in enumerate(buttons, 1):
+        if not isinstance(button, dict):
+            raise ConfigError(f'{where}Button {i} must be an object with "label" and "url".')
+        label, url = button.get("label"), button.get("url")
+        if not label or not isinstance(label, str):
+            raise ConfigError(f'{where}Button {i} needs a "label" string.')
+        if len(label) > MAX_BUTTON_LABEL:
+            raise ConfigError(
+                f'{where}Button {i} label is too long ({len(label)} chars, max {MAX_BUTTON_LABEL}).'
+            )
+        if not url or not isinstance(url, str) or not url.startswith(("http://", "https://")):
+            raise ConfigError(f'{where}Button {i} "url" must start with http:// or https://.')
+
+    start = config.get("start_timestamp")
+    if start is not None and not isinstance(start, (bool, int)):
+        raise ConfigError(f'{where}"start_timestamp" must be true, false, or an epoch number.')
+    if isinstance(start, int) and not isinstance(start, bool) and start <= 0:
+        raise ConfigError(f'{where}"start_timestamp" epoch must be a positive number.')
+
+    end = config.get("end_timestamp")
+    if end is not None:
+        if isinstance(end, dict):
+            minutes = end.get("minutes_from_now")
+            if not isinstance(minutes, (int, float)) or isinstance(minutes, bool) or minutes <= 0:
+                raise ConfigError(
+                    f'{where}"end_timestamp.minutes_from_now" must be a positive number.'
+                )
+        elif isinstance(end, int) and not isinstance(end, bool):
+            if end <= 0:
+                raise ConfigError(f'{where}"end_timestamp" epoch must be a positive number.')
+        else:
+            raise ConfigError(
+                f'{where}"end_timestamp" must be an epoch number or '
+                '{"minutes_from_now": 30}.'
+            )
+
+    party = config.get("party")
+    if party is not None:
+        if not isinstance(party, dict):
+            raise ConfigError(f'{where}"party" must be an object like {{"current": 1, "max": 4}}.')
+        current, maximum = party.get("current"), party.get("max")
+        if not isinstance(current, int) or not isinstance(maximum, int):
+            raise ConfigError(f'{where}"party.current" and "party.max" must be whole numbers.')
+        if current < 0 or maximum < 1 or current > maximum:
+            raise ConfigError(f'{where}"party" needs 0 <= current <= max and max >= 1.')
 
 
 def validate_config(config: dict) -> dict:
-    """Validate a config dict and return it unchanged. Raises ConfigError."""
+    """Validate a config dict and return it (client_id normalised to str)."""
     if not isinstance(config, dict):
         raise ConfigError("Config must be a JSON object.")
 
@@ -54,45 +160,36 @@ def validate_config(config: dict) -> dict:
         raise ConfigError('"client_id" must contain digits only (your Application ID).')
     config["client_id"] = str(client_id).strip()
 
-    for field in ("details", "state", "large_image", "large_text", "small_image", "small_text"):
-        _check_text(config, field)
+    _validate_activity_fields(config)
 
-    buttons = config.get("buttons") or []
-    if not isinstance(buttons, list):
-        raise ConfigError('"buttons" must be a list of {"label": ..., "url": ...} objects.')
-    if len(buttons) > 2:
-        raise ConfigError(f"Discord allows at most 2 buttons, you have {len(buttons)}.")
-    for i, button in enumerate(buttons, 1):
-        if not isinstance(button, dict):
-            raise ConfigError(f'Button {i} must be an object with "label" and "url".')
-        label = button.get("label")
-        url = button.get("url")
-        if not label or not isinstance(label, str):
-            raise ConfigError(f'Button {i} needs a "label" string.')
-        if len(label) > MAX_BUTTON_LABEL:
-            raise ConfigError(
-                f'Button {i} label is too long ({len(label)} chars, max {MAX_BUTTON_LABEL}).'
-            )
-        if not url or not isinstance(url, str) or not url.startswith(("http://", "https://")):
-            raise ConfigError(f'Button {i} "url" must start with http:// or https://.')
-
-    start = config.get("start_timestamp")
-    if start is not None and not isinstance(start, (bool, int)):
-        raise ConfigError('"start_timestamp" must be true, false, or an epoch number.')
-    if isinstance(start, int) and not isinstance(start, bool) and start <= 0:
-        raise ConfigError('"start_timestamp" epoch must be a positive number.')
-
-    party = config.get("party")
-    if party is not None:
-        if not isinstance(party, dict):
-            raise ConfigError('"party" must be an object like {"current": 1, "max": 4}.')
-        current, maximum = party.get("current"), party.get("max")
-        if not isinstance(current, int) or not isinstance(maximum, int):
-            raise ConfigError('"party.current" and "party.max" must be whole numbers.')
-        if current < 0 or maximum < 1 or current > maximum:
-            raise ConfigError('"party" needs 0 <= current <= max and max >= 1.')
+    rotator = config.get("rotator")
+    if rotator is not None:
+        if not isinstance(rotator, dict):
+            raise ConfigError('"rotator" must be an object with enabled/interval_seconds/entries.')
+        interval = rotator.get("interval_seconds", 30)
+        if not isinstance(interval, (int, float)) or isinstance(interval, bool) or interval < 5:
+            raise ConfigError('"rotator.interval_seconds" must be a number >= 5 '
+                              "(Discord rate-limits faster updates).")
+        entries = rotator.get("entries") or []
+        if rotator.get("enabled") and not entries:
+            raise ConfigError('"rotator.entries" needs at least one entry when enabled.')
+        if not isinstance(entries, list):
+            raise ConfigError('"rotator.entries" must be a list of activity objects.')
+        for i, entry in enumerate(entries, 1):
+            if not isinstance(entry, dict):
+                raise ConfigError(f"Rotator entry {i} must be an object.")
+            if "client_id" in entry or "rotator" in entry:
+                raise ConfigError(f'Rotator entry {i} cannot set "client_id" or "rotator".')
+            _validate_activity_fields(merge_entry(config, entry), where=f"Rotator entry {i}: ")
 
     return config
+
+
+def merge_entry(base: dict, entry: dict) -> dict:
+    """A rotator entry overrides the base config field-by-field."""
+    merged = {k: v for k, v in base.items() if k != "rotator"}
+    merged.update(entry)
+    return merged
 
 
 def load_config(path: Path) -> dict:
@@ -101,7 +198,7 @@ def load_config(path: Path) -> dict:
         raise ConfigError(
             f"Config file not found: {path}\n"
             "Copy config.example.json to config.json and fill in your client_id, "
-            "or run with --preset coding (or gaming / music)."
+            "or run with --preset coding, --profile <name>, or the dashboard."
         )
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -110,12 +207,103 @@ def load_config(path: Path) -> dict:
     return validate_config(data)
 
 
-def build_activity(config: dict) -> dict:
+def save_config(path: Path, config: dict) -> None:
+    """Atomically write config JSON (dashboard saves)."""
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+# ------------------------------------------------------------------ profiles
+
+def _safe_name(name: str) -> str:
+    name = Path(name).name.strip()
+    if not name or name in (".", ".."):
+        raise ConfigError(f"Invalid name: {name!r}")
+    return name[:-5] if name.endswith(".json") else name
+
+
+def list_profiles(profiles_dir: Path = PROFILES_DIR) -> list[str]:
+    if not profiles_dir.exists():
+        return []
+    return sorted(p.stem for p in profiles_dir.glob("*.json"))
+
+
+def load_profile(name: str, profiles_dir: Path = PROFILES_DIR) -> dict:
+    return load_config(profiles_dir / f"{_safe_name(name)}.json")
+
+
+def list_presets(presets_dir: Path = PRESETS_DIR) -> list[str]:
+    if not presets_dir.exists():
+        return []
+    return sorted(p.stem for p in presets_dir.glob("*.json"))
+
+
+def load_preset(name: str, presets_dir: Path = PRESETS_DIR) -> dict:
+    """Raw preset dict (placeholder client_id; caller merges a real one in)."""
+    path = presets_dir / f"{_safe_name(name)}.json"
+    if not path.exists():
+        raise ConfigError(f"Preset not found: {name}. Available: {', '.join(list_presets(presets_dir))}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+# --------------------------------------------------------------- placeholders
+
+def format_elapsed(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    h, rem = divmod(seconds, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def render_placeholders(text: str, now: float, session_start: float) -> str:
+    """Replace {time} {date} {day} {elapsed} in a details/state string."""
+    if "{" not in text:
+        return text
+    moment = datetime.fromtimestamp(now)
+    return (text
+            .replace("{time}", moment.strftime("%H:%M"))
+            .replace("{date}", moment.strftime("%Y-%m-%d"))
+            .replace("{day}", moment.strftime("%A"))
+            .replace("{elapsed}", format_elapsed(now - session_start)))
+
+
+def with_platform(details: str | None, platform: str | None) -> str | None:
+    """Append a platform label to details, e.g. 'In a match · Xbox'."""
+    if not platform:
+        return details
+    if not details:
+        return platform
+    if platform.lower() in details.lower():
+        return details
+    return f"{details} · {platform}"[:MAX_TEXT]
+
+
+# ------------------------------------------------------------------ activity
+
+def build_activity(config: dict, now: float | None = None,
+                   session_start: float | None = None) -> dict:
     """Turn a validated config into pypresence update() keyword arguments."""
+    now = time.time() if now is None else now
+    session_start = now if session_start is None else session_start
     activity: dict = {}
-    for field in ("details", "state", "large_image", "large_text", "small_image", "small_text"):
+
+    details = with_platform(config.get("details"), config.get("platform"))
+    if details:
+        activity["details"] = render_placeholders(details, now, session_start)
+    for field in ("state", "large_image", "large_text", "small_image", "small_text"):
         if config.get(field):
-            activity[field] = config[field]
+            value = config[field]
+            if field in ("state", "large_text", "small_text"):
+                value = render_placeholders(value, now, session_start)
+            activity[field] = value
+
+    activity_type = config.get("activity_type", "playing")
+    if activity_type != "playing":
+        code = ACTIVITY_TYPES[activity_type]
+        activity["activity_type"] = _ActivityType(code) if _ActivityType else code
+    if activity_type == "streaming" and config.get("stream_url"):
+        activity["url"] = config["stream_url"]
 
     buttons = config.get("buttons") or []
     if buttons:
@@ -123,84 +311,454 @@ def build_activity(config: dict) -> dict:
 
     start = config.get("start_timestamp")
     if start is True:
-        activity["start"] = int(time.time())
+        activity["start"] = int(session_start)
     elif isinstance(start, int) and not isinstance(start, bool):
         activity["start"] = start
+
+    end = config.get("end_timestamp")
+    if isinstance(end, dict):
+        activity["end"] = int(session_start + float(end["minutes_from_now"]) * 60)
+    elif isinstance(end, int) and not isinstance(end, bool):
+        activity["end"] = end
 
     party = config.get("party")
     if party:
         activity["party_size"] = [party["current"], party["max"]]
+    if config.get("party_id"):
+        activity["party_id"] = config["party_id"]
+    for field, key in (("join_secret", "join"), ("spectate_secret", "spectate"),
+                       ("match_secret", "match")):
+        if config.get(field):
+            activity[key] = config[field]
 
     return activity
 
 
-def run(config: dict) -> int:
-    """Connect to Discord, set the activity, and keep it alive with auto-reconnect."""
-    if Presence is None:
-        print("pypresence is not installed. Run: pip install -r requirements.txt", file=sys.stderr)
-        return 1
+class Rotator:
+    """Cycles through activity entries on a fixed interval. Pure logic."""
 
-    activity = build_activity(config)
-    rpc = Presence(config["client_id"])
+    def __init__(self, base_config: dict):
+        rotator = base_config.get("rotator") or {}
+        self.enabled = bool(rotator.get("enabled")) and bool(rotator.get("entries"))
+        self.interval = float(rotator.get("interval_seconds", 30))
+        self.entries = [merge_entry(base_config, e) for e in rotator.get("entries") or []]
 
-    print("Discord Custom RPC — press Ctrl+C to stop.")
-    try:
-        while True:
-            try:
-                rpc.connect()
-                print("Connected to Discord.")
-                rpc.update(**activity)
-                print(f"Activity set: {activity.get('details', '(no details)')} — "
-                      f"{activity.get('state', '(no state)')}")
-                # Keep the presence alive until Discord closes or Ctrl+C.
-                while True:
-                    time.sleep(15)
-            except InvalidID:
-                print("Discord rejected the client_id. Check the Application ID in your config.",
-                      file=sys.stderr)
-                return 1
-            except (DiscordNotFound, PipeClosed, ConnectionError, OSError):
-                print(f"Discord not reachable — is the desktop app running? "
-                      f"Reconnecting in {RECONNECT_DELAY}s...")
+    def index_at(self, elapsed: float) -> int:
+        if not self.entries:
+            return 0
+        return int(elapsed // self.interval) % len(self.entries)
+
+    def config_at(self, base_config: dict, elapsed: float) -> dict:
+        if not self.enabled:
+            return base_config
+        return self.entries[self.index_at(elapsed)]
+
+    def seconds_until_next(self, elapsed: float) -> float:
+        return self.interval - (elapsed % self.interval)
+
+
+# -------------------------------------------------------------------- engine
+
+class PresenceEngine:
+    """Owns the Discord connection; shared by the CLI loop and the dashboard.
+
+    Thread-safe. The presence factory and clock are injectable for tests.
+    Updates are only sent when the rendered activity actually changes, so
+    placeholders refresh each tick without spamming Discord.
+    """
+
+    def __init__(self, config: dict, presence_factory=None, clock=time.time):
+        self._lock = threading.Lock()
+        self._factory = presence_factory or (lambda cid: Presence(cid))
+        self._clock = clock
+        self.config = validate_config(json.loads(json.dumps(config)))
+        self.rpc = None
+        self.connected = False
+        self.running = False
+        self.last_error: str | None = None
+        self.session_start = clock()
+        self._last_sent: dict | None = None
+        self._next_retry = 0.0
+        self._thread: threading.Thread | None = None
+
+    # -- state ---------------------------------------------------------
+    def status(self) -> dict:
+        with self._lock:
+            now = self._clock()
+            activity = self._current_activity(now)
+            rotator = Rotator(self.config)
+            return {
+                "version": VERSION,
+                "running": self.running,
+                "connected": self.connected,
+                "last_error": self.last_error,
+                "activity": {k: (v.name.lower() if hasattr(v, "name") else v)
+                             for k, v in activity.items()},
+                "rotator": {
+                    "enabled": rotator.enabled,
+                    "interval_seconds": rotator.interval,
+                    "entries": len(rotator.entries),
+                    "index": rotator.index_at(now - self.session_start) if rotator.enabled else None,
+                },
+            }
+
+    def _current_activity(self, now: float) -> dict:
+        rotator = Rotator(self.config)
+        effective = rotator.config_at(self.config, now - self.session_start)
+        return build_activity(effective, now=now, session_start=self.session_start)
+
+    # -- control -------------------------------------------------------
+    def apply_config(self, config: dict) -> None:
+        config = validate_config(json.loads(json.dumps(config)))
+        with self._lock:
+            if config["client_id"] != self.config["client_id"]:
+                self._close_locked()
+            self.config = config
+            self._last_sent = None  # force resend on next tick
+
+    def start(self, background: bool = True) -> None:
+        with self._lock:
+            if self.running:
+                return
+            self.running = True
+            self.session_start = self._clock()
+            self._last_sent = None
+        if background and (self._thread is None or not self._thread.is_alive()):
+            self._thread = threading.Thread(target=self._loop, daemon=True,
+                                            name="presence-engine")
+            self._thread.start()
+
+    def stop(self) -> None:
+        with self._lock:
+            self.running = False
+            if self.rpc is not None:
                 try:
-                    rpc.close()
+                    self.rpc.clear()
                 except Exception:
                     pass
-                rpc = Presence(config["client_id"])
-                time.sleep(RECONNECT_DELAY)
+            self._close_locked()
+
+    def _close_locked(self) -> None:
+        if self.rpc is not None:
+            try:
+                self.rpc.close()
+            except Exception:
+                pass
+        self.rpc = None
+        self.connected = False
+        self._last_sent = None
+
+    # -- loop ----------------------------------------------------------
+    def _loop(self) -> None:
+        while True:
+            with self._lock:
+                running = self.running
+            if not running:
+                return
+            self.tick()
+            time.sleep(1)
+
+    def tick(self, now: float | None = None) -> None:
+        """One engine step: connect if needed, send activity if changed."""
+        now = self._clock() if now is None else now
+        with self._lock:
+            if not self.running or now < self._next_retry:
+                return
+            try:
+                if self.rpc is None:
+                    self.rpc = self._factory(self.config["client_id"])
+                    self.rpc.connect()
+                    self.connected = True
+                    self.last_error = None
+                    self._last_sent = None
+                activity = self._current_activity(now)
+                if activity != self._last_sent:
+                    self.rpc.update(**activity)
+                    self._last_sent = activity
+            except InvalidID:
+                self.last_error = ("Discord rejected the client_id. "
+                                   "Check the Application ID in your config.")
+                self.running = False
+                self._close_locked()
+            except Exception as exc:  # Discord closed / not started yet
+                self.last_error = f"Discord not reachable ({type(exc).__name__}). Retrying…"
+                self._close_locked()
+                self._next_retry = now + RECONNECT_DELAY
+
+
+def run(config: dict, config_path: Path | None = None) -> int:
+    """CLI loop with hot-reload: edit the config file, activity updates live."""
+    if Presence is None:
+        print("pypresence is not installed. Run: pip install -r requirements.txt",
+              file=sys.stderr)
+        return 1
+    engine = PresenceEngine(config)
+    engine.start(background=False)
+    print(f"Discord Custom RPC v{VERSION} — press Ctrl+C to stop.")
+    if config_path:
+        print(f"Watching {config_path} — edits apply automatically.")
+    mtime = config_path.stat().st_mtime if config_path and config_path.exists() else None
+    last_status = None
+    try:
+        while engine.running:
+            engine.tick()
+            status = (engine.connected, engine.last_error)
+            if status != last_status:
+                last_status = status
+                if engine.connected:
+                    print("Connected to Discord — activity set.")
+                elif engine.last_error:
+                    print(engine.last_error)
+            if config_path and config_path.exists():
+                current = config_path.stat().st_mtime
+                if mtime is not None and current != mtime:
+                    mtime = current
+                    try:
+                        engine.apply_config(load_config(config_path))
+                        print("Config reloaded.")
+                    except ConfigError as exc:
+                        print(f"Config reload failed (keeping previous): {exc}",
+                              file=sys.stderr)
+            time.sleep(1)
     except KeyboardInterrupt:
         print("\nStopping — clearing activity...")
-        try:
-            rpc.clear()
-            rpc.close()
-        except Exception:
+    engine.stop()
+    if engine.last_error and not engine.connected:
+        print(engine.last_error, file=sys.stderr)
+        return 1
+    print("Done. Bye!")
+    return 0
+
+
+# ----------------------------------------------------------------- dashboard
+
+class DashboardContext:
+    def __init__(self, engine: PresenceEngine, config_path: Path,
+                 profiles_dir: Path = PROFILES_DIR, presets_dir: Path = PRESETS_DIR):
+        self.engine = engine
+        self.config_path = config_path
+        self.profiles_dir = profiles_dir
+        self.presets_dir = presets_dir
+
+
+def handle_api(method: str, path: str, body: dict | None,
+               ctx: DashboardContext) -> tuple[int, dict]:
+    """Dashboard JSON API, separated from the socket layer for testing."""
+    body = body or {}
+    try:
+        if method == "GET" and path == "/api/status":
+            return 200, ctx.engine.status()
+        if method == "GET" and path == "/api/config":
+            return 200, {"config": ctx.engine.config}
+        if method == "GET" and path == "/api/profiles":
+            return 200, {"profiles": list_profiles(ctx.profiles_dir)}
+        if method == "GET" and path == "/api/presets":
+            return 200, {"presets": list_presets(ctx.presets_dir)}
+        if method == "POST" and path == "/api/config":
+            config = validate_config(body.get("config") or {})
+            save_config(ctx.config_path, config)
+            ctx.engine.apply_config(config)
+            return 200, {"ok": True, "status": ctx.engine.status()}
+        if method == "POST" and path == "/api/start":
+            ctx.engine.start()
+            return 200, {"ok": True, "status": ctx.engine.status()}
+        if method == "POST" and path == "/api/stop":
+            ctx.engine.stop()
+            return 200, {"ok": True, "status": ctx.engine.status()}
+        if method == "POST" and path == "/api/profile":
+            config = load_profile(str(body.get("name", "")), ctx.profiles_dir)
+            save_config(ctx.config_path, config)
+            ctx.engine.apply_config(config)
+            return 200, {"ok": True, "config": config, "status": ctx.engine.status()}
+        if method == "POST" and path == "/api/preset":
+            preset = load_preset(str(body.get("name", "")), ctx.presets_dir)
+            merged = dict(ctx.engine.config)
+            merged.update({k: v for k, v in preset.items() if k != "client_id"})
+            config = validate_config(merged)
+            save_config(ctx.config_path, config)
+            ctx.engine.apply_config(config)
+            return 200, {"ok": True, "config": config, "status": ctx.engine.status()}
+        return 404, {"error": f"No such endpoint: {method} {path}"}
+    except ConfigError as exc:
+        return 400, {"error": str(exc)}
+
+
+def make_handler(ctx: DashboardContext):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):  # keep the console clean
             pass
-        print("Done. Bye!")
-        return 0
+
+        def _send(self, code: int, payload: bytes, content_type: str) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_GET(self):
+            if self.path in ("/", "/index.html"):
+                self._send(200, DASHBOARD_HTML.encode(), "text/html; charset=utf-8")
+                return
+            code, data = handle_api("GET", self.path.split("?")[0], None, ctx)
+            self._send(code, json.dumps(data).encode(), "application/json")
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length else b"{}"
+            try:
+                body = json.loads(raw or b"{}")
+            except json.JSONDecodeError:
+                body = {}
+            code, data = handle_api("POST", self.path.split("?")[0], body, ctx)
+            self._send(code, json.dumps(data).encode(), "application/json")
+
+    return Handler
+
+
+def serve_dashboard(config: dict, config_path: Path, port: int = 8767) -> int:
+    if Presence is None:
+        print("pypresence is not installed. Run: pip install -r requirements.txt",
+              file=sys.stderr)
+        return 1
+    engine = PresenceEngine(config)
+    engine.start()
+    ctx = DashboardContext(engine, config_path)
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(ctx))
+    print(f"Discord Custom RPC v{VERSION} dashboard: http://127.0.0.1:{port}")
+    print("Localhost only. Press Ctrl+C to stop.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping...")
+    finally:
+        engine.stop()
+        server.server_close()
+    return 0
+
+
+try:
+    from dashboard_ui import DASHBOARD_HTML
+except ImportError:  # running as a package / different cwd
+    sys.path.insert(0, str(ROOT))
+    from dashboard_ui import DASHBOARD_HTML
+
+
+# -------------------------------------------------------------------- doctor
+
+def discord_ipc_pipes() -> list[str]:
+    """Existing Discord IPC pipe paths (empty = Discord desktop not running)."""
+    found = []
+    if os.name == "nt":
+        for i in range(10):
+            path = rf"\\.\pipe\discord-ipc-{i}"
+            if os.path.exists(path):
+                found.append(path)
+    else:
+        bases = [os.environ.get("XDG_RUNTIME_DIR"), os.environ.get("TMPDIR"), "/tmp"]
+        for base in bases:
+            if not base:
+                continue
+            for i in range(10):
+                path = os.path.join(base, f"discord-ipc-{i}")
+                if os.path.exists(path):
+                    found.append(path)
+    return sorted(set(found))
+
+
+def doctor(config_path: Path) -> int:
+    print(f"Discord Custom RPC v{VERSION} — doctor")
+    print(f"  Python:      {_platform.python_version()} ({sys.executable})")
+    print(f"  Platform:    {_platform.system()} {_platform.release()}")
+    print(f"  pypresence:  {'installed' if Presence else 'MISSING — pip install -r requirements.txt'}")
+    pipes = discord_ipc_pipes()
+    print(f"  Discord IPC: {', '.join(pipes) if pipes else 'not found — start the Discord desktop app'}")
+    try:
+        load_config(config_path)
+        print(f"  Config:      {config_path} is valid")
+    except ConfigError as exc:
+        print(f"  Config:      {exc}")
+    print(f"  Presets:     {', '.join(list_presets()) or 'none'}")
+    print(f"  Profiles:    {', '.join(list_profiles()) or 'none'}")
+    return 0 if Presence and pipes else 1
+
+
+# ----------------------------------------------------------------------- CLI
+
+def _resolve_config(args) -> tuple[dict, Path]:
+    if getattr(args, "profile", None):
+        path = PROFILES_DIR / f"{_safe_name(args.profile)}.json"
+        return load_config(path), path
+    if getattr(args, "preset", None):
+        path = PRESETS_DIR / f"{_safe_name(args.preset)}.json"
+        return load_config(path), path
+    path = Path(getattr(args, "config", None) or "config.json")
+    return load_config(path), path
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # v1 compatibility: flags without a subcommand mean "run".
+    if not argv or argv[0] in ("--config", "--preset", "--profile",
+                               "--dashboard", "--port"):
+        argv = ["run", *argv]
+
     parser = argparse.ArgumentParser(
-        description="Set a custom Discord Rich Presence activity from a config file."
-    )
-    parser.add_argument("--config", default="config.json",
-                        help="path to config file (default: config.json)")
-    parser.add_argument("--preset", choices=["coding", "gaming", "music"],
-                        help="use a bundled preset from presets/ instead of --config")
+        prog="discord-custom-rpc",
+        description="Custom Discord Rich Presence — local, open source, no token.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
+    sub = parser.add_subparsers(dest="command")
+
+    def add_source(p):
+        p.add_argument("--config", default="config.json",
+                       help="path to config file (default: config.json)")
+        p.add_argument("--preset", help="bundled preset name (see: presets)")
+        p.add_argument("--profile", help="profile name from profiles/ (see: profiles)")
+
+    p_run = sub.add_parser("run", help="set the activity and keep it alive (default)")
+    add_source(p_run)
+    p_run.add_argument("--dashboard", action="store_true",
+                       help="also serve the local web dashboard")
+    p_run.add_argument("--port", type=int, default=8767, help="dashboard port")
+
+    p_dash = sub.add_parser("dashboard", help="local web dashboard at 127.0.0.1")
+    add_source(p_dash)
+    p_dash.add_argument("--port", type=int, default=8767, help="dashboard port")
+
+    sub.add_parser("profiles", help="list profiles in profiles/")
+    sub.add_parser("presets", help="list bundled game/activity presets")
+
+    p_val = sub.add_parser("validate", help="check a config file without running")
+    add_source(p_val)
+
+    p_doc = sub.add_parser("doctor", help="check Python, pypresence, Discord IPC, config")
+    p_doc.add_argument("--config", default="config.json")
+
     args = parser.parse_args(argv)
 
-    if args.preset:
-        path = Path(__file__).parent / "presets" / f"{args.preset}.json"
-    else:
-        path = Path(args.config)
+    if args.command == "profiles":
+        names = list_profiles()
+        print("\n".join(names) if names else "No profiles yet — add JSON files to profiles/.")
+        return 0
+    if args.command == "presets":
+        print("\n".join(list_presets()))
+        return 0
+    if args.command == "doctor":
+        return doctor(Path(args.config))
 
     try:
-        config = load_config(path)
+        config, path = _resolve_config(args)
     except ConfigError as exc:
         print(f"Config error: {exc}", file=sys.stderr)
         return 1
 
-    return run(config)
+    if args.command == "validate":
+        print(f"{path} is valid.")
+        return 0
+    if args.command == "dashboard" or getattr(args, "dashboard", False):
+        # Dashboard edits always persist to config.json, not a preset/profile.
+        save_path = Path(args.config) if not (args.preset or args.profile) else Path("config.json")
+        return serve_dashboard(config, save_path, port=args.port)
+    return run(config, config_path=path)
 
 
 if __name__ == "__main__":

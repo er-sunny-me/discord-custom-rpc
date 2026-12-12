@@ -1,0 +1,11 @@
+{
+  "client_id": "YOUR_APPLICATION_ID_HERE",
+  "activity_type": "watching",
+  "details": "Watching anime",
+  "state": "Episode marathon \u00b7 {elapsed}",
+  "large_image": "anime",
+  "large_text": "Anime",
+  "small_image": "status",
+  "small_text": "Watching",
+  "start_timestamp": true
+}
