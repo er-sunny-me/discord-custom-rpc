@@ -123,7 +123,10 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   the 2-minute heartbeat. Day checkboxes in both dashboards.
 - **Timers & countdowns** — `start_timestamp: true` for elapsed time,
   `end_timestamp: {"minutes_from_now": 50}` for a study-session countdown
-  (or an epoch number).
+  (or an epoch number). Both are editable in the local dashboard
+  (countdown minutes + elapsed toggle), as is party size
+  (`party: {"current": 2, "max": 5}`, blank = off) — saving from the
+  dashboard preserves epoch timestamps instead of resetting them.
 - **Game presets** — `minecraft`, `valorant`, `gta-v`, `coding`, `music`,
   `studying`, `streaming`, `anime`, `gaming`:
   `python main.py --preset minecraft` (put your Application ID in first, or
@@ -194,7 +197,7 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 123 tests, no Discord needed
+python -m unittest discover -s tests -v   # 128 tests, no Discord needed
 cd cloud && node --test                   # 42 cloud tests
 ```
 

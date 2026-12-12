@@ -53,7 +53,14 @@ small{color:var(--muted)}
 <div><label>Button 1 URL</label><input id="b1url"></div>
 <div><label>Button 2 label</label><input id="b2label"></div>
 <div><label>Button 2 URL</label><input id="b2url"></div></div>
+<div class="row"><div><label>Party — current players <small>(blank = off)</small></label>
+<input id="party_current" type="number" min="0" placeholder="2"></div>
+<div><label>Party — max players</label>
+<input id="party_max" type="number" min="1" placeholder="5"></div></div>
 <label><input type="checkbox" id="start_timestamp" style="width:auto"> Show elapsed timer</label>
+<label>Countdown minutes <small>(0 = off; e.g. 50 for a study session)</small></label>
+<input id="countdown_minutes" type="number" min="0" value="0">
+<small id="end_hint"></small>
 <label>AutoStop after minutes <small>(0 = never)</small></label><input id="autostop_minutes" type="number" min="0" max="43200" value="0">
 <label><input type="checkbox" id="quiet_enabled" style="width:auto"> Quiet hours <small>(status hides itself, e.g. while you sleep)</small></label>
 <div class="row"><div><label>Quiet from</label><input id="quiet_start" type="time" value="23:00"></div>
@@ -112,7 +119,19 @@ const FIELDS=["client_id","activity_type","platform","details","state","large_im
 let cfg={};
 function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
  $("activity_type").value=c.activity_type||"playing";
- $("start_timestamp").checked=c.start_timestamp===true;
+ // An epoch start_timestamp (timer already running since a fixed time)
+ // counts as "show elapsed" — and collect() keeps the epoch, so saving
+ // from the dashboard never silently resets or drops it.
+ $("start_timestamp").checked=c.start_timestamp===true||
+  (Number.isInteger(c.start_timestamp)&&c.start_timestamp>0);
+ const party=c.party||{};
+ $("party_current").value=party.current==null?"":String(party.current);
+ $("party_max").value=party.max==null?"":String(party.max);
+ const end=c.end_timestamp;
+ $("countdown_minutes").value=(end&&typeof end==="object")?end.minutes_from_now||0:0;
+ $("end_hint").textContent=Number.isInteger(end)?
+  "A fixed end time is set in config.json and is kept as-is — enter "+
+  "countdown minutes above to replace it.":"";
  $("autostop_minutes").value=c.autostop_minutes||0;
  const q=c.quiet_hours||{};$("quiet_enabled").checked=!!q.enabled;
  $("quiet_start").value=q.start||"23:00";$("quiet_end").value=q.end||"07:00";
@@ -146,7 +165,21 @@ async function searchCity(){const q=$("city_search").value.trim();if(!q)return;
 function clearCity(){delete cfg.place;cityStatus();note("City cleared — Save & apply ✓");}
 function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim();
  if(v)c[f]=v;else delete c[f];});
- c.start_timestamp=$("start_timestamp").checked;
+ c.start_timestamp=$("start_timestamp").checked?
+  (Number.isInteger(cfg.start_timestamp)&&cfg.start_timestamp>0?
+   cfg.start_timestamp:true):false;
+ const pCur=$("party_current").value.trim(),pMax=$("party_max").value.trim();
+ if(!pCur&&!pMax)delete c.party;
+ else{const cur=pCur?Number(pCur):0,max=Number(pMax);
+  if(!pMax||!Number.isInteger(cur)||!Number.isInteger(max)||
+     cur<0||max<1||cur>max)
+   throw new Error("Party needs whole numbers with 0 <= current <= max "+
+    "and max at least 1 (leave both blank to turn party off).");
+  c.party={current:cur,max};}
+ const cd=Number($("countdown_minutes").value)||0;
+ if(cd>0)c.end_timestamp={minutes_from_now:cd};
+ else if(Number.isInteger(cfg.end_timestamp))c.end_timestamp=cfg.end_timestamp;
+ else delete c.end_timestamp;
  const as=Number($("autostop_minutes").value)||0;
  if(as>0)c.autostop_minutes=as;else delete c.autostop_minutes;
  if($("quiet_enabled").checked){const qdays=[...document.querySelectorAll(".quiet_day")]
@@ -171,8 +204,13 @@ function preview(){const t=$("activity_type").value;
  competing:"Competing in",streaming:"Streaming"}[t];
  $("p_name").textContent=$("large_text").value||"Your App";
  $("p_details").textContent=[$("details").value,$("platform").value].filter(Boolean).join(" · ");
- $("p_state").textContent=$("state").value;
- $("p_time").textContent=$("start_timestamp").checked?"00:00 elapsed":"";}
+ const pCur=$("party_current").value.trim(),pMax=$("party_max").value.trim();
+ $("p_state").textContent=[$("state").value,
+  pMax?"("+ (pCur||0)+" of "+pMax+")":""].filter(Boolean).join(" ");
+ const cd=Number($("countdown_minutes").value)||0;
+ $("p_time").textContent=cd>0?(cd>=60?Math.floor(cd/60)+":"+
+   String(cd%60).padStart(2,"0"):cd)+":00 left":
+  $("start_timestamp").checked?"00:00 elapsed":"";}
 document.addEventListener("input",preview);
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",
  headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});

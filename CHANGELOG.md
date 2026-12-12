@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.16.0 — 2026-12-13
+
+- **Local dashboard: party size + countdown timer editors.** Cloud mode
+  always had both; local mode only had them as hand-edited `config.json`
+  fields (`party`, `end_timestamp`). The local dashboard now edits party
+  current/max (blank = off, invalid combinations refused with a hint
+  before saving) and countdown minutes, and the live preview shows
+  "(2 of 5)" and the time left like Discord does.
+- **Bug fix: dashboard saves no longer destroy epoch timestamps.** An
+  epoch `start_timestamp` (elapsed timer running since a fixed time)
+  read as "unchecked" in the form, so any dashboard save silently wrote
+  `false` and killed the timer; a fixed epoch `end_timestamp` could be
+  dropped the same way. Both are now recognised, shown, and preserved
+  exactly — entering countdown minutes replaces a fixed end time, with
+  a hint saying so.
+- Tests: 123 → 128 Python (dashboard `collect()`/`fill()` exercised for
+  real under node with a DOM stub, API round-trip). Cloud unchanged
+  at 42.
+
 ## v2.15.0 — 2026-12-13
 
 - **Cloud backup: export & import your whole setup.** Local mode's
