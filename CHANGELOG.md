@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.7.0 — 2026-12-12
+
+- **Live preview rebuilt as a faithful Discord profile popout.** Real
+  banner (or accent colour), avatar with presence dot, display name +
+  username, custom-status line under the username, and an activity card
+  exactly like Discord's: "Playing on PlayStation 5" / "Playing on Xbox"
+  header with a platform icon, large image with the small image overlaid
+  bottom-right, name/details/state, party "(x of y)", ticking
+  elapsed/countdown, stream URL, and Discord-style buttons. Empty lines
+  hide like Discord hides them — no fake data.
+- **Every field updates the preview instantly** — platform, images and
+  image hover texts, buttons, party, timer mode, custom status, and the
+  rotator (preview shows the entry live right now, with its position).
+  Placeholders resolve with real values in the preview, including live
+  weather/temp from Open-Meteo when a city is set; the preview refreshes
+  itself every 15s so {time}/rotator never go stale.
+- Login now stores display name, banner and accent colour for the
+  preview (existing users: log out/in once to refresh).
+
 ## v2.6.0 — 2026-12-12
 
 - **Local mode catches up with cloud placeholders.** `{greeting}`,

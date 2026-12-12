@@ -120,31 +120,44 @@ button:disabled{opacity:.5;cursor:default}
 .preview-col{position:sticky;top:82px}
 @media(max-width:880px){.preview-col{position:static}}
 .preview-label{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 10px 2px}
-.popout{background:#232428;border-radius:14px;overflow:hidden;box-shadow:0 16px 40px rgba(0,0,0,.45);
-  border:1px solid rgba(255,255,255,.06)}
-.popout .banner{height:56px;background:#3a3f6e}
+.popout{background:#111214;border-radius:12px;overflow:hidden;box-shadow:0 12px 32px rgba(0,0,0,.55);
+  border:1px solid rgba(255,255,255,.05);font-family:"gg sans","Noto Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.popout .banner{height:60px;background:#5865f2;background-size:cover;background-position:center}
 .popout .body{padding:0 16px 16px}
-.popout .avatar-wrap{margin-top:-34px;position:relative;width:72px}
-.avatar{width:72px;height:72px;border-radius:50%;background:var(--accent);border:6px solid #232428;
-  display:grid;place-items:center;font-weight:700;font-size:26px;color:#fff;overflow:hidden}
+.popout .avatar-wrap{margin-top:-40px;position:relative;width:80px}
+.avatar{width:80px;height:80px;border-radius:50%;background:var(--accent);border:7px solid #111214;
+  display:grid;place-items:center;font-weight:700;font-size:28px;color:#fff;overflow:hidden}
 .avatar img{width:100%;height:100%;object-fit:cover}
-.presence{position:absolute;right:2px;bottom:4px;width:18px;height:18px;border-radius:50%;
-  background:#80848e;border:4px solid #232428}
+.presence{position:absolute;right:3px;bottom:5px;width:20px;height:20px;border-radius:50%;
+  background:#80848e;border:5px solid #111214}
 .presence.on{background:#23a55a}
-.popout .username{font-size:19px;font-weight:700;color:#f2f3f5;margin-top:8px;line-height:1.25}
-.popout .kind{color:#b5bac1;font-size:13.5px;margin-top:1px;min-height:20px}
-.act{margin-top:14px;background:#2b2d31;border-radius:10px;padding:12px 14px}
-.act .kind2{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#b5bac1}
-.act .name{font-weight:650;color:#f2f3f5;margin-top:3px;font-size:15px}
-.act .line{color:#dbdee1;font-size:14px}
+.popout .displayname{font-size:20px;font-weight:700;color:#f2f3f5;margin-top:10px;line-height:1.2}
+.popout .username{color:#dbdee1;font-size:14px;margin-top:1px}
+.popout .custom-line{color:#dbdee1;font-size:14px;margin-top:8px;display:flex;align-items:center;gap:6px}
+.popout .custom-line:empty{display:none}
+.popout .custom-line img{width:18px;height:18px}
+.popout .divider{height:1px;background:rgba(255,255,255,.07);margin:14px 0 0}
+.act{margin-top:14px;background:#1e1f22;border-radius:8px;padding:12px}
+.act .kind2{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.02em;color:#f2f3f5;
+  display:flex;align-items:center;gap:6px}
+.act .kind2 svg{flex:none;color:#b5bac1}
+.act .act-main{display:flex;gap:12px;align-items:flex-start;margin-top:10px}
+.act .act-imgwrap{position:relative;flex:none;width:60px;height:60px}
+.act .act-img{width:60px;height:60px;border-radius:8px;object-fit:cover;background:#2b2d31;display:block}
+.act .act-small{position:absolute;right:-5px;bottom:-5px;width:24px;height:24px;border-radius:50%;
+  object-fit:cover;border:3px solid #1e1f22;background:#2b2d31}
+.act .act-text{min-width:0;flex:1}
+.act .name{font-weight:600;color:#f2f3f5;font-size:15px;line-height:1.3;word-break:break-word}
+.act .line{color:#dbdee1;font-size:14px;line-height:1.35;word-break:break-word}
 .act .line:empty{display:none}
-.act .time{color:#b5bac1;font-size:13.5px;margin-top:2px}
+.act .time{color:#dbdee1;font-size:14px;line-height:1.35}
 .act .time:empty{display:none}
-.act button{width:100%;margin-top:10px;background:#4e5058;color:#fff;padding:8px;font-size:14px;font-weight:550;border-radius:6px}
-.act button:hover{background:#5d6069}
-.act .act-main{display:flex;gap:12px;align-items:flex-start}
-.act .act-img{width:56px;height:56px;border-radius:9px;object-fit:cover;flex:none;background:#1e1f22}
-.act .act-text{min-width:0}
+.act .stream-url{color:#00a8fc;font-size:13px;word-break:break-all}
+.act .stream-url:empty{display:none}
+.act button{width:100%;margin-top:8px;background:#4e5058;color:#fff;padding:8px 16px;font-size:14px;
+  font-weight:500;border-radius:4px;cursor:default}
+.act .rot-note{color:#949ba4;font-size:12px;margin-top:10px}
+.act .rot-note:empty{display:none}
 .preview-note{color:var(--faint);font-size:13px;margin:12px 2px 0}
 
 /* ---------- login ---------- */
@@ -286,7 +299,7 @@ function render(){
     +field("f_btn2u","Button 2 URL",cfg.buttons[1]?.url||"","https://…")+'</div>')
   +block("Timer","elapsed time or a countdown",
       '<div class="field-row"><div class="field"><label for="f_timer"><span>Timer</span></label>'
-    +'<select id="f_timer"><option value="elapsed" '+(cfg.timer&&!cfg.countdown_minutes?"selected":"")+'>Elapsed</option>'
+    +'<select id="f_timer" onchange="preview()"><option value="elapsed" '+(cfg.timer&&!cfg.countdown_minutes?"selected":"")+'>Elapsed</option>'
     +'<option value="none" '+(!cfg.timer?"selected":"")+'>None</option></select></div>'
     +field("f_countdown","Countdown minutes — 0 turns it off",cfg.countdown_minutes||0,"50")+'</div>'
     +field("f_autostop","AutoStop after minutes — 0 = never (60 = 1 hour)",cfg.autostop_minutes||0,"0"))
@@ -297,11 +310,11 @@ function render(){
     +'<div id="city_grid" class="apps-row"></div>')
   +block("Rotator","cycle details and state lines automatically",
       '<div class="field"><label for="f_rotator"><span>One entry per line: details | state</span></label>'
-    +'<textarea id="f_rotator" rows="4" placeholder="In a match | Solo&#10;Chilling | {time}">'
+    +'<textarea id="f_rotator" rows="4" oninput="preview()" placeholder="In a match | Solo&#10;Chilling | {time}">'
     +esc((cfg.rotator.entries||[]).map(e=>(e.details||"")+" | "+(e.state||"")).join("\\n"))+'</textarea></div>'
     +'<div class="field-row">'+field("f_interval","Change every (seconds)",cfg.rotator.interval_seconds||60,"60")
     +'<div class="field"><label for="f_rot_on"><span>Rotator</span></label>'
-    +'<select id="f_rot_on"><option value="0" '+(!cfg.rotator.enabled?"selected":"")+'>Off</option>'
+    +'<select id="f_rot_on" onchange="preview()"><option value="0" '+(!cfg.rotator.enabled?"selected":"")+'>Off</option>'
     +'<option value="1" '+(cfg.rotator.enabled?"selected":"")+'>On</option></select></div></div>')
   +'<div class="actions"><button class="ghost" onclick="save()">'+(me.active?"Save &amp; Apply":"Save changes")+'</button>'
   +(me.active?'<button class="stop" onclick="act(\\'/api/stop\\')">Stop presence</button>'
@@ -314,18 +327,26 @@ function render(){
   +'<code>{countdown:2027-01-01}</code> days left · <code>{countup:2026-01-01}</code> days since · '
   +'<code>{age:2004-04-04}</code> age in years · <code>{random:GG,WP,HF}</code> rotates every 2 minutes.</p>'
   +'</div>'
-  +'<div class="preview-col"><p class="preview-label">Live preview</p>'
-  +'<div class="popout"><div class="banner"></div><div class="body">'
-  +'<div class="avatar-wrap"><div class="avatar">'+av+'</div><span class="presence '+(me.active?"on":"")+'"></span></div>'
-  +'<div class="username">'+esc(p.username)+'</div><div class="kind" id="pv_kind"></div>'
-  +'<div class="act"><div class="kind2" id="pv_type"></div>'
-  +'<div class="act-main"><img class="act-img" id="pv_img" alt="" style="display:none">'
+  +'<div class="preview-col"><p class="preview-label">Live preview — exactly what Discord shows</p>'
+  +'<div class="popout"><div class="banner" id="pv_banner"></div><div class="body">'
+  +'<div class="avatar-wrap"><div class="avatar">'+av+'</div><span class="presence '+(me.active?"on":"")+'" title="'+(me.active?"Online":"Offline")+'"></span></div>'
+  +'<div class="displayname">'+esc(p.global_name||p.username)+'</div>'
+  +'<div class="username">'+esc(p.username)+'</div>'
+  +'<div class="custom-line" id="pv_custom"></div>'
+  +'<div class="divider"></div>'
+  +'<div class="act" id="pv_act"><div class="kind2" id="pv_type"></div>'
+  +'<div class="act-main"><div class="act-imgwrap" id="pv_imgwrap" style="display:none">'
+  +'<img class="act-img" id="pv_img" alt=""><img class="act-small" id="pv_small" alt="" style="display:none"></div>'
   +'<div class="act-text"><div class="name" id="pv_name"></div>'
   +'<div class="line" id="pv_details"></div><div class="line" id="pv_state"></div>'
-  +'<div class="time" id="pv_time"></div></div></div><div id="pv_btns"></div></div>'
+  +'<div class="time" id="pv_time"></div><div class="stream-url" id="pv_stream"></div></div></div>'
+  +'<div id="pv_btns"></div><div class="rot-note" id="pv_rot"></div></div>'
   +'</div></div>'
-  +'<p class="preview-note">This is how your profile popout looks to everyone else. It updates as you type.</p>'
+  +'<p class="preview-note">Updates as you type — platform, images, party, buttons, timer and placeholders included. Empty lines are hidden, just like Discord.</p>'
   +'</div></div>';
+  const bn=$("#pv_banner");
+  if(p.banner)bn.style.backgroundImage="url(https://cdn.discordapp.com/banners/"+p.id+"/"+p.banner+".png?size=480)";
+  else if(p.accent_color!=null)bn.style.background="#"+Number(p.accent_color).toString(16).padStart(6,"0");
   preview();
   loadGames("");
 }
@@ -414,7 +435,7 @@ function pickCity(i){
   place={city:c.city,country:c.country,timezone:c.timezone,latitude:c.latitude,longitude:c.longitude};
   $("#city_grid").innerHTML="";
   $("#city_status").textContent=c.city+", "+c.country+" · "+c.timezone+" — Save to keep it.";
-  toast(c.city+" set — Save to keep it",true);
+  toast(c.city+" set — Save to keep it",true); preview();
 }
 function collect(){
   const v=id=>document.getElementById(id).value.trim();
@@ -437,30 +458,120 @@ function counter(id){
   c.textContent=n+" / 128";
   c.className="count"+(n>128?" over":"");
 }
+// Small platform glyphs (inline SVG, currentColor) for the activity header.
+const PLATFORM_ICON={
+  desktop:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  xbox:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 4.2c-.7-.6-1.6-.9-2.5-.7-1.6.4-3.1 1.7-4.4 3.3C10.7 7.2 9.2 5.9 7.6 5.5c-.9-.2-1.8.1-2.5.7C6.4 8.6 8.9 11 12 13.4c3.1-2.4 5.6-4.8 6.9-7.2ZM12 15.2c-2.6 2-4.7 4.4-5.7 6.6A10 10 0 0 0 17.7 21.8C16.7 19.6 14.6 17.2 12 15.2Z" transform="scale(.92) translate(1 1)"/></svg>',
+  ps5:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M9.2 3.1v14.2c0 .5.6.8 1 .5l2.4-1.6V5.4c0-1-.7-1.9-1.7-2.1L9.2 3.1Zm4.6 11.2 6.4 2.2c.6.2 1.2-.2 1.3-.8.1-.6-.3-1.1-.9-1.3l-6.8-2.3v2.2Zm-8.4 2.9 2.9 1v-2.2l-2.9-1c-.6-.2-1.2.2-1.3.8-.1.6.3 1.1.9 1.3l.4.1Z"/></svg>',
+  meta_quest:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a3 3 0 0 1-3 3h-2.2a2 2 0 0 1-1.5-.7L13 14h-2l-1.3 1.3a2 2 0 0 1-1.5.7H6a3 3 0 0 1-3-3V9Z"/><circle cx="8" cy="11" r="1" fill="currentColor"/><circle cx="16" cy="11" r="1" fill="currentColor"/></svg>',
+  android:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+  embedded:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5Z"/></svg>'
+};
+PLATFORM_ICON.ps4=PLATFORM_ICON.ps5; PLATFORM_ICON.ios=PLATFORM_ICON.android; PLATFORM_ICON.samsung=PLATFORM_ICON.android;
+// Client-side placeholder resolution for the preview — same rules as the
+// worker (lib.js fillPlaceholders), so what you see is what Discord gets.
+let pvWeather={key:"",weather:"",temp:""};
+function weatherLabelClient(code){
+  const c=Number(code);
+  if(c===0)return "Clear sky"; if(c===1||c===2)return "Partly cloudy"; if(c===3)return "Overcast";
+  if(c===45||c===48)return "Fog"; if([51,53,55,56,57].includes(c))return "Drizzle";
+  if([61,63,65,66,67,80,81,82].includes(c))return "Rain";
+  if([71,73,75,77,85,86].includes(c))return "Snow";
+  if([95,96,99].includes(c))return "Thunderstorm"; return "";
+}
+async function fetchPreviewWeather(c){
+  const p=c.place||{};
+  if(p.latitude==null||p.longitude==null)return;
+  const key=p.latitude+","+p.longitude;
+  if(pvWeather.key===key)return;
+  pvWeather={key,weather:"",temp:""};
+  try{
+    const r=await fetch("https://api.open-meteo.com/v1/forecast?latitude="+p.latitude
+      +"&longitude="+p.longitude+"&current=temperature_2m,weather_code");
+    const j=await r.json();
+    pvWeather={key,weather:weatherLabelClient(j.current?.weather_code),
+      temp:Number.isFinite(j.current?.temperature_2m)?Math.round(j.current.temperature_2m)+"°C":""};
+    preview();
+  }catch(e){ /* weather stays empty in preview, same as Discord */ }
+}
+function fillPreview(text,c){
+  if(!text)return "";
+  const now=Date.now(), started=me.active&&me.started_at?me.started_at:now;
+  const tz=c.place?.timezone||"UTC";
+  let time="",date="",day="",hour=0;
+  try{
+    const parts=new Intl.DateTimeFormat("en-GB",{timeZone:tz,hour12:false,weekday:"long",
+      year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).formatToParts(new Date(now));
+    const g=t=>parts.find(x=>x.type===t)?.value||"";
+    time=g("hour")+":"+g("minute"); date=g("year")+"-"+g("month")+"-"+g("day"); day=g("weekday"); hour=Number(g("hour"))%24;
+  }catch(e){ const d=new Date(now); time=d.toISOString().slice(11,16); date=d.toISOString().slice(0,10);
+    day=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][d.getUTCDay()]; hour=d.getUTCHours(); }
+  const greeting=hour<5?"Good night":hour<12?"Good morning":hour<17?"Good afternoon":hour<21?"Good evening":"Good night";
+  const dur=ms=>{const m=Math.max(0,Math.floor(ms/60000));return m<60?m+"m":Math.floor(m/60)+"h "+(m%60)+"m"};
+  const daysUntil=d=>{const t=Date.parse(d+"T00:00:00Z");return Number.isFinite(t)?Math.ceil((t-now)/86400000):null};
+  const bucket=Math.floor(now/120000);
+  return String(text)
+    .replace(/\{random:([^}]*)\}/g,(_,list)=>{const o=list.split(",").map(x=>x.trim()).filter(Boolean);
+      if(!o.length)return ""; let h=bucket; for(const ch of list)h=(h*31+ch.charCodeAt(0))>>>0; return o[h%o.length]})
+    .replace(/\{countdown:(\d{4}-\d{2}-\d{2})\}/g,(_,d)=>{const n=daysUntil(d);
+      return n===null?"":n>0?n+" days left":n===0?"today":(-n)+" days ago"})
+    .replace(/\{countup:(\d{4}-\d{2}-\d{2})\}/g,(_,d)=>{const n=daysUntil(d);return n===null?"":n<0?(-n)+" days":"0 days"})
+    .replace(/\{age:(\d{4}-\d{2}-\d{2})\}/g,(_,d)=>{const b=new Date(Date.parse(d+"T00:00:00Z"));
+      if(isNaN(b))return ""; const n=new Date(now); let a=n.getUTCFullYear()-b.getUTCFullYear();
+      if(n.getUTCMonth()<b.getUTCMonth()||(n.getUTCMonth()===b.getUTCMonth()&&n.getUTCDate()<b.getUTCDate()))a--;
+      return String(Math.max(0,a))})
+    .replaceAll("{time}",time).replaceAll("{date}",date).replaceAll("{day}",day)
+    .replaceAll("{greeting}",greeting)
+    .replaceAll("{city}",c.place?.city||"").replaceAll("{country}",c.place?.country||"")
+    .replaceAll("{weather}",pvWeather.weather).replaceAll("{temp}",pvWeather.temp)
+    .replaceAll("{elapsed}",dur(now-started)).replaceAll("{uptime}",dur(now-started))
+    .replaceAll("{session}",dur(now-started))
+    .replace(/\s{2,}/g," ").trim();
+}
 function preview(){
   if(!document.getElementById("f_name"))return; const c=collect();
+  fetchPreviewWeather(c);
+  counter("f_details"); counter("f_state");
+  // Custom status line under the username (Discord shows it there), and in
+  // custom mode it replaces the activity card entirely.
+  const csMsg=fillPreview(c.custom_status.message,c);
+  const csEmoji=c.custom_status.emoji_id
+    ?'<img src="https://cdn.discordapp.com/emojis/'+esc(c.custom_status.emoji_id)+'.png?size=32" alt="">'
+    :(c.custom_status.emoji_name?esc(c.custom_status.emoji_name):"");
+  const csLine=(csEmoji||csMsg)?(csEmoji+(csEmoji&&csMsg?" ":"")+esc(csMsg)):"";
+  $("#pv_custom").innerHTML=c.mode==="custom"?csLine:"";
   if(c.mode==="custom"){
-    const line=(c.custom_status.emoji_name?c.custom_status.emoji_name+" ":"")+c.custom_status.message;
-    $("#pv_kind").textContent=line;
-    $("#pv_type").textContent="Custom status"; $("#pv_name").textContent=line;
-    $("#pv_details").textContent=""; $("#pv_state").textContent="";
-    $("#pv_time").textContent="";
-    $("#pv_btns").innerHTML="";
-    const img0=$("#pv_img"); img0.removeAttribute("src"); img0.style.display="none";
-    counter("f_details"); counter("f_state");
+    $("#pv_act").style.display="none";
     return;
   }
-  $("#pv_kind").textContent=TYPES[c.type]+" "+c.name
-    +(PLATFORM_LINE[c.platform]?" on "+PLATFORM_LINE[c.platform]:"");
-  $("#pv_type").textContent=TYPES[c.type]; $("#pv_name").textContent=c.name;
-  $("#pv_details").textContent=c.details;
-  $("#pv_state").textContent=c.state+(c.party_max>0?" ("+Math.min(c.party_current,c.party_max)+" of "+c.party_max+")":"");
+  $("#pv_act").style.display="";
+  // Rotator: Discord cycles entries; preview shows the entry live right now.
+  let details=c.details, state=c.state, rotNote="";
+  const rot=c.rotator;
+  if(rot.enabled&&rot.entries.length){
+    const started=me.active&&me.started_at?me.started_at:Date.now();
+    const idx=Math.floor(Math.max(0,Date.now()-started)/(Math.max(15,rot.interval_seconds)*1000))%rot.entries.length;
+    details=rot.entries[idx].details||""; state=rot.entries[idx].state||"";
+    rotNote="Rotator entry "+(idx+1)+" of "+rot.entries.length+" — changes every "+rot.interval_seconds+"s";
+  }
+  const verb=TYPES[c.type];
+  const onLine=PLATFORM_LINE[c.platform]?" on "+PLATFORM_LINE[c.platform]:"";
+  $("#pv_type").innerHTML=(PLATFORM_ICON[c.platform]||"")+"<span>"+esc(verb+onLine)+"</span>";
+  $("#pv_name").textContent=fillPreview(c.name,c);
+  $("#pv_details").textContent=fillPreview(details,c);
+  const stateText=fillPreview(state,c);
+  $("#pv_state").textContent=stateText+(c.party_max>0
+    ?(stateText?" ":"")+"("+Math.min(c.party_current,c.party_max)+" of "+c.party_max+")":"");
+  $("#pv_stream").textContent=c.type==="streaming"?c.stream_url:"";
+  $("#pv_rot").textContent=rotNote;
   tickPreviewTime(c);
-  $("#pv_btns").innerHTML=c.buttons.map(b=>"<button>"+esc(b.label)+"</button>").join("");
-  const img=$("#pv_img");
-  if(/^https:\\/\\//.test(c.large_image)){ img.src=c.large_image; img.style.display=""; }
-  else { img.removeAttribute("src"); img.style.display="none"; }
-  counter("f_details"); counter("f_state");
+  $("#pv_btns").innerHTML=c.buttons.map(b=>'<button type="button" disabled title="'+esc(b.url)+'">'+esc(b.label)+"</button>").join("");
+  const wrap=$("#pv_imgwrap"), img=$("#pv_img"), small=$("#pv_small");
+  if(/^https:\/\//.test(c.large_image)){
+    img.src=c.large_image; img.title=c.large_text||""; wrap.style.display="";
+    if(/^https:\/\//.test(c.small_image)){ small.src=c.small_image; small.title=c.small_text||""; small.style.display=""; }
+    else { small.removeAttribute("src"); small.style.display="none"; }
+  } else { img.removeAttribute("src"); wrap.style.display="none"; }
 }
 // Real ticking preview timer, from the actual start time — the same
 // elapsed/countdown Discord shows. Not live yet = counts from 00:00.
@@ -482,6 +593,9 @@ function tickPreviewTime(c){
   } else el.textContent="";
 }
 setInterval(()=>{ if(document.getElementById("pv_time"))tickPreviewTime(); },1000);
+// Placeholders ({time}, rotator entry, {random}) move on their own —
+// refresh the whole preview periodically so it never goes stale.
+setInterval(()=>{ if(document.getElementById("f_name"))preview(); },15000);
 async function save(){ try{ const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())});
   cfg=d.config;
   if(d.applied){ $("#msg").textContent=""; toast("Applied to Discord",true); }

@@ -247,7 +247,9 @@ export default {
       const me = await meRes.json();
       const existing = await loadUser(env, me.id);
       const record = existing || { config: normalizeConfig({}), active: false, started_at: 0, session_token: null };
-      record.profile = { id: me.id, username: me.username, avatar: me.avatar };
+      record.profile = { id: me.id, username: me.username, avatar: me.avatar,
+        global_name: me.global_name || null, banner: me.banner || null,
+        accent_color: me.accent_color ?? null };
       record.tokens = {
         access_token: t.access_token, refresh_token: t.refresh_token,
         expires_at: Date.now() + t.expires_in * 1000,
