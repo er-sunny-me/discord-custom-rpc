@@ -276,8 +276,11 @@ button:disabled{opacity:.5;cursor:default}
 .act .time:empty{display:none}
 .act .stream-url{color:#00a8fc;font-size:12.5px;margin-top:3px;word-break:break-all}
 .act .stream-url:empty{display:none}
-.act button.pv-btn{width:100%;margin-top:8px;background:#35373c;color:#f2f3f5;border:0;padding:8px 14px;font-size:13.5px;
-  font-weight:600;border-radius:6px;cursor:default}
+.act .pv-btns{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.act .pv-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;background:rgba(255,255,255,.09);
+  color:#f2f3f5;border:1px solid rgba(255,255,255,.04);padding:7px 12px;font-size:13px;font-weight:600;border-radius:8px;
+  text-decoration:none;cursor:pointer;transition:background .15s}
+.act .pv-btn:hover{background:rgba(255,255,255,.15);text-decoration:none}
 .act .rot-note{color:#949ba4;font-size:11.5px;margin-top:9px;padding-top:7px;border-top:1px solid rgba(255,255,255,.06)}
 .act .rot-note:empty{display:none}
 .pv-summary{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:11px 13px;font-size:12px;color:var(--muted)}
@@ -337,7 +340,7 @@ footer{border-top:1px solid var(--line);margin-top:20px}
 const $=s=>document.querySelector(s);
 let me=null, cfg=null, toastTimer=null, place=null;
 let view="home", activeTab="all", dirty=false, lastFocusId="f_details";
-let rotRows=[], gameSuggest=null, lastAuto={details:"",state:""};
+let rotRows=[], gameSuggest=null, lastAuto={details:"",state:""}, lastAutoBtns="[]";
 let autoApply=false, autoTimer=null, demoStart=Date.now()-1454000;
 let saving=false, saveQueued=false, retryTimer=null;
 
@@ -346,72 +349,73 @@ const PLATFORMS={desktop:"Desktop",ps5:"PlayStation 5",ps4:"PlayStation 4",xbox:
 const PLATFORM_LINE={xbox:"Xbox",ps5:"PlayStation",ps4:"PlayStation",meta_quest:"Meta Quest",embedded:"Console"};
 
 const APPS=[
-  ["VS Code","code.visualstudio.com","playing","Writing code"],
-  ["Cursor","cursor.com","playing","Building with AI"],
-  ["Spotify","open.spotify.com","listening","Listening to music"],
-  ["YouTube","youtube.com","watching","Watching videos"],
-  ["Twitch","twitch.tv","watching","Watching streams"],
-  ["Netflix","netflix.com","watching","Watching a show"],
-  ["GitHub","github.com","playing","Working on a repo"],
-  ["Figma","figma.com","playing","Designing UI"],
-  ["Blender","blender.org","playing","3D modeling"],
-  ["Unity","unity.com","playing","Game dev"],
-  ["Unreal Engine","unrealengine.com","playing","Game dev"],
-  ["OBS Studio","obsproject.com","streaming","Live"],
-  ["Notion","notion.so","playing","Taking notes"],
-  ["Steam","store.steampowered.com","playing","Browsing library"]
+  ["VS Code","code.visualstudio.com","playing","Writing code","Download VS Code","https://code.visualstudio.com"],
+  ["Cursor","cursor.com","playing","Building with AI","Try Cursor","https://cursor.com"],
+  ["Spotify","open.spotify.com","listening","Listening to music","Listen on Spotify","https://open.spotify.com"],
+  ["YouTube","youtube.com","watching","Watching videos","Watch on YouTube","https://youtube.com"],
+  ["Twitch","twitch.tv","watching","Watching streams","Watch on Twitch","https://twitch.tv"],
+  ["Netflix","netflix.com","watching","Watching a show","Watch on Netflix","https://netflix.com"],
+  ["GitHub","github.com","playing","Working on a repo","View GitHub","https://github.com"],
+  ["Figma","figma.com","playing","Designing UI","Open Figma","https://figma.com"],
+  ["Blender","blender.org","playing","3D modeling","Get Blender","https://blender.org"],
+  ["Unity","unity.com","playing","Game dev","Unity Engine","https://unity.com"],
+  ["Unreal Engine","unrealengine.com","playing","Game dev","Unreal Engine","https://unrealengine.com"],
+  ["OBS Studio","obsproject.com","streaming","Live","OBS Studio","https://obsproject.com"],
+  ["Notion","notion.so","playing","Taking notes","Open Notion","https://notion.so"],
+  ["Steam","store.steampowered.com","playing","Browsing library","Steam Store","https://store.steampowered.com"]
 ];
 
 const PRESETS={
-  Coding:{name:"Visual Studio Code",type:"playing",details:"Building a project",state:"In the zone",large_image:"https://www.google.com/s2/favicons?domain=code.visualstudio.com&sz=128",large_text:"Visual Studio Code"},
-  Gaming:{name:"Minecraft",type:"playing",details:"Playing Survival",state:"Overworld",large_image:"",large_text:"Minecraft"},
-  Music:{name:"Spotify",type:"listening",details:"Listening to music",state:"On repeat",large_image:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128",large_text:"Spotify"},
-  Studying:{name:"Studying",type:"playing",details:"Deep focus session",state:"No distractions",large_image:"",large_text:""},
-  Streaming:{name:"Live Stream",type:"streaming",details:"Live now",state:"Come hang out",large_image:"https://www.google.com/s2/favicons?domain=twitch.tv&sz=128",large_text:"Live"}
+  Coding:{name:"Visual Studio Code",type:"playing",details:"Building a project",state:"In the zone",large_image:"https://www.google.com/s2/favicons?domain=code.visualstudio.com&sz=128",large_text:"Visual Studio Code",buttons:[{label:"View GitHub",url:"https://github.com"}]},
+  Gaming:{name:"Minecraft",type:"playing",details:"Playing Survival",state:"Overworld",large_image:"",large_text:"Minecraft",buttons:[{label:"Minecraft",url:"https://www.minecraft.net"}]},
+  Music:{name:"Spotify",type:"listening",details:"Listening to music",state:"On repeat",large_image:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128",large_text:"Spotify",buttons:[{label:"Listen on Spotify",url:"https://open.spotify.com"}]},
+  Studying:{name:"Studying",type:"playing",details:"Deep focus session",state:"No distractions",large_image:"",large_text:"",buttons:[]},
+  Streaming:{name:"Live Stream",type:"streaming",details:"Live now",state:"Come hang out",large_image:"https://www.google.com/s2/favicons?domain=twitch.tv&sz=128",large_text:"Live",buttons:[{label:"Watch Stream",url:"https://twitch.tv"}]}
 };
 
-// Realistic in-game Rich Presence lines so picking a game immediately looks authentic on Discord.
+// Realistic in-game Rich Presence lines + buttons so picking a game immediately looks authentic on Discord.
 const GAME_PRESENCE=[
-  ["grand theft auto v","GTA Online · Free Mode","Los Santos"],
-  ["gta v","GTA Online · Free Mode","Los Santos"],
-  ["elden ring","Exploring the Lands Between","Solo"],
-  ["minecraft","Playing Survival","Overworld"],
-  ["valorant","Competitive · Ascent","In a Match"],
-  ["fortnite","Battle Royale · Zero Build","In Lobby"],
-  ["roblox","Playing an Experience","In Game"],
-  ["pubg","Squad · Erangel","In Match"],
-  ["overwatch","Competitive · Role Queue","In Game"],
-  ["league of legends","Summoner's Rift · Ranked","In Game"],
-  ["counter-strike 2","Competitive · Mirage","In a Match"],
-  ["apex legends","Trios · World's Edge","In Lobby"],
-  ["rocket league","Competitive 2v2","DFH Stadium"],
-  ["ea sports fc","Ultimate Team · Rivals","In Match"],
-  ["fifa","Ultimate Team · Rivals","In Match"],
-  ["call of duty","Multiplayer · Team Deathmatch","In a Match"],
-  ["among us","The Skeld","In Lobby"],
-  ["genshin impact","Exploring Teyvat","Adventure Rank 60"],
-  ["red dead redemption 2","Red Dead Online","New Hanover"],
-  ["cyberpunk 2077","Night City · Watson","Free Roam"],
-  ["dota 2","All Pick · Ranked","In a Match"],
-  ["forza","Horizon Festival","Free Roam"],
-  ["spider-man","New York City","Free Roam"],
-  ["god of war","Exploring the Nine Realms","Story Mode"],
-  ["witcher","The Continent · Velen","On a Contract"],
-  ["halo","Multiplayer · Arena","In Match"],
-  ["destiny","Orbit · Vanguard Ops","Fireteam"],
-  ["resident evil","Survival Horror","Story Mode"]
+  ["grand theft auto v","GTA Online · Free Mode","Los Santos",[{label:"GTA Online",url:"https://www.rockstargames.com/gta-online"},{label:"Rockstar Games",url:"https://www.rockstargames.com/gta-v"}]],
+  ["gta v","GTA Online · Free Mode","Los Santos",[{label:"GTA Online",url:"https://www.rockstargames.com/gta-online"},{label:"Rockstar Games",url:"https://www.rockstargames.com/gta-v"}]],
+  ["elden ring","Exploring the Lands Between","Solo",[{label:"ELDEN RING",url:"https://en.bandainamcoent.eu/elden-ring/elden-ring"},{label:"Fextralife Wiki",url:"https://eldenring.wiki.fextralife.com"}]],
+  ["minecraft","Playing Survival","Overworld",[{label:"Minecraft.net",url:"https://www.minecraft.net"}]],
+  ["valorant","Competitive · Ascent","In a Match",[{label:"Play VALORANT",url:"https://playvalorant.com"},{label:"Tracker.gg",url:"https://tracker.gg/valorant"}]],
+  ["fortnite","Battle Royale · Zero Build","In Lobby",[{label:"Play Fortnite",url:"https://www.fortnite.com"}]],
+  ["roblox","Playing an Experience","In Game",[{label:"Play on Roblox",url:"https://www.roblox.com"}]],
+  ["pubg","Squad · Erangel","In Match",[{label:"PUBG.com",url:"https://pubg.com"}]],
+  ["overwatch","Competitive · Role Queue","In Game",[{label:"Play Overwatch",url:"https://overwatch.blizzard.com"}]],
+  ["league of legends","Summoner's Rift · Ranked","In Game",[{label:"Play League",url:"https://www.leagueoflegends.com"}]],
+  ["counter-strike 2","Competitive · Mirage","In a Match",[{label:"Counter-Strike 2",url:"https://www.counter-strike.net"}]],
+  ["apex legends","Trios · World's Edge","In Lobby",[{label:"Play Apex Legends",url:"https://www.ea.com/games/apex-legends"}]],
+  ["rocket league","Competitive 2v2","DFH Stadium",[{label:"Rocket League",url:"https://www.rocketleague.com"}]],
+  ["ea sports fc","Ultimate Team · Rivals","In Match",[{label:"EA SPORTS FC",url:"https://www.ea.com/games/ea-sports-fc"}]],
+  ["fifa","Ultimate Team · Rivals","In Match",[{label:"EA SPORTS FC",url:"https://www.ea.com/games/ea-sports-fc"}]],
+  ["call of duty","Multiplayer · Team Deathmatch","In a Match",[{label:"Call of Duty",url:"https://www.callofduty.com"}]],
+  ["among us","The Skeld","In Lobby",[{label:"Among Us",url:"https://www.innersloth.com/games/among-us"}]],
+  ["genshin impact","Exploring Teyvat","Adventure Rank 60",[{label:"Genshin Impact",url:"https://genshin.hoyoverse.com"}]],
+  ["red dead redemption 2","Red Dead Online","New Hanover",[{label:"Red Dead Online",url:"https://www.rockstargames.com/reddeadonline"}]],
+  ["cyberpunk 2077","Night City · Watson","Free Roam",[{label:"Cyberpunk 2077",url:"https://www.cyberpunk.net"}]],
+  ["dota 2","All Pick · Ranked","In a Match",[{label:"Dota 2",url:"https://www.dota2.com"}]],
+  ["forza","Horizon Festival","Free Roam",[{label:"Forza",url:"https://forza.net"}]],
+  ["spider-man","New York City","Free Roam",[{label:"PlayStation",url:"https://www.playstation.com"}]],
+  ["god of war","Exploring the Nine Realms","Story Mode",[{label:"PlayStation",url:"https://www.playstation.com"}]],
+  ["witcher","The Continent · Velen","On a Contract",[{label:"The Witcher",url:"https://www.thewitcher.com"}]],
+  ["halo","Multiplayer · Arena","In Match",[{label:"Halo Waypoint",url:"https://www.halowaypoint.com"}]],
+  ["destiny","Orbit · Vanguard Ops","Fireteam",[{label:"Bungie.net",url:"https://www.bungie.net"}]],
+  ["resident evil","Survival Horror","Story Mode",[{label:"Resident Evil",url:"https://www.residentevil.com"}]]
 ];
-function matchGamePresence(name){
+function matchGamePresence(name,source,id){
   const n=String(name||"").toLowerCase();
-  for(const [k,d,s] of GAME_PRESENCE){ if(n.includes(k))return {details:d,state:s}; }
+  for(const [k,d,s,b] of GAME_PRESENCE){ if(n.includes(k))return {details:d,state:s,buttons:b||[]}; }
+  if(source==="steam"&&id)return {details:"In Game",state:"",buttons:[{label:"View on Steam",url:"https://store.steampowered.com/app/"+encodeURIComponent(id)}]};
   return null;
 }
 
 const DEMO_GAMES=[
-  {name:"ELDEN RING",type:"playing",platform:"ps5",details:"Shadow of the Erdtree",state:"In Limgrave · {time}",icon:"https://www.google.com/s2/favicons?domain=bandainamcoent.com&sz=128"},
-  {name:"VALORANT",type:"playing",platform:"desktop",details:"Competitive · Ascent",state:"Solo queue (1 of 5)",icon:"https://www.google.com/s2/favicons?domain=playvalorant.com&sz=128"},
-  {name:"Spotify",type:"listening",platform:"desktop",details:"Midnight City",state:"M83 · {greeting}",icon:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128"},
-  {name:"Visual Studio Code",type:"playing",platform:"desktop",details:"Editing dashboard.js",state:"Workspace · {time}",icon:"https://www.google.com/s2/favicons?domain=code.visualstudio.com&sz=128"}
+  {name:"Grand Theft Auto V",type:"playing",platform:"ps5",details:"GTA Online · Free Mode",state:"Los Santos · {time}",icon:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",buttons:[{label:"GTA Online",url:"https://www.rockstargames.com/gta-online"}]},
+  {name:"ELDEN RING",type:"playing",platform:"ps5",details:"Exploring the Lands Between",state:"Solo · {time}",icon:"https://www.google.com/s2/favicons?domain=bandainamcoent.com&sz=128",buttons:[{label:"ELDEN RING",url:"https://en.bandainamcoent.eu/elden-ring/elden-ring"}]},
+  {name:"VALORANT",type:"playing",platform:"desktop",details:"Competitive · Ascent",state:"In a Match (1 of 5)",icon:"https://www.google.com/s2/favicons?domain=playvalorant.com&sz=128",buttons:[{label:"Play VALORANT",url:"https://playvalorant.com"}]},
+  {name:"Spotify",type:"listening",platform:"desktop",details:"Midnight City",state:"M83 · {greeting}",icon:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128",buttons:[{label:"Listen on Spotify",url:"https://open.spotify.com"}]}
 ];
 let demoState={...DEMO_GAMES[0]};
 
@@ -541,6 +545,7 @@ function renderHome(loginErr){
                 +'<div class="time" id="dm_time"></div>'
               +'</div>'
             +'</div>'
+            +'<div id="dm_btns" class="pv-btns"></div>'
           +'</div>'
         +'</div>'
       +'</div>'
@@ -610,6 +615,7 @@ function renderDemo(){
   if(demoState.icon){ img.src=demoState.icon; img.style.visibility="visible"; }
   const padIcon='<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5ZM9 11H7.5v1.5H6V11H4.5V9.5H6V8h1.5v1.5H9V11Zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>';
   $("#dm_time").innerHTML=padIcon+"<span>"+fmtClock((Date.now()-demoStart)/1000)+"</span>";
+  $("#dm_btns").innerHTML=(demoState.buttons||[]).map(b=>'<a class="pv-btn" href="'+esc(b.url)+'" target="_blank" rel="noopener">'+esc(b.label)+'</a>').join("");
 }
 
 /* ---------- DASHBOARD ---------- */
@@ -666,7 +672,7 @@ function renderDashboard(){
         +'<div id="lib_status" class="lib-status">Loading popular games…</div>'
         +'<div id="lib_grid" class="lib-grid"></div>'
         +'<div class="chips" style="margin-top:10px">'
-          +APPS.map(a=>'<button type="button" class="chip" onclick="pickApp(\\''+a[0]+'\\',\\''+a[1]+'\\',\\''+a[2]+'\\',\\''+a[3]+'\\')">'
+          +APPS.map(a=>'<button type="button" class="chip" onclick="pickApp(\\''+a[0]+'\\',\\''+a[1]+'\\',\\''+a[2]+'\\',\\''+a[3]+'\\',\\''+a[4]+'\\',\\''+a[5]+'\\')">'
             +'<img src="https://www.google.com/s2/favicons?domain='+a[1]+'&sz=64" alt="" loading="lazy">'+a[0]+'</button>').join("")
         +'</div>'
         +'<div class="chips" style="margin-top:8px"><span class="subcard-hint" style="align-self:center;margin-right:2px">Presets:</span>'
@@ -735,6 +741,13 @@ function renderDashboard(){
         +'<div class="field-row">'
           +field("f_btn2","Button 2 label",cfg.buttons[1]?.label||"","Join Server",32,{clearable:true})
           +field("f_btn2u","Button 2 URL",cfg.buttons[1]?.url||"","https://…",0,{clearable:true})
+        +'</div>'
+        +'<div class="chips" style="margin-top:10px">'
+          +'<span class="subcard-hint" style="align-self:center">Quick buttons:</span>'
+          +'<button type="button" class="chip" onclick="addQuickBtn(\\'Watch Live\\',\\'https://twitch.tv\\')">+ Watch Live</button>'
+          +'<button type="button" class="chip" onclick="addQuickBtn(\\'Join Discord\\',\\'https://discord.com\\')">+ Join Discord</button>'
+          +'<button type="button" class="chip" onclick="addQuickBtn(\\'My GitHub\\',\\'https://github.com\\')">+ My GitHub</button>'
+          +'<button type="button" class="chip" onclick="clearButtons()">Clear buttons</button>'
         +'</div>'
         +'<div class="field-row">'
           +field("f_party_cur","Party — current players (0 = off)",cfg.party_current||0,"0")
@@ -832,7 +845,7 @@ function renderDashboard(){
               +'<div class="stream-url" id="pv_stream"></div>'
             +'</div>'
           +'</div>'
-          +'<div id="pv_btns"></div>'
+          +'<div id="pv_btns" class="pv-btns"></div>'
           +'<div class="rot-note" id="pv_rot"></div>'
         +'</div>'
       +'</div>'
@@ -976,6 +989,30 @@ function applySuggest(which){
   onEdit();
 }
 
+function setButtonsUI(btns){
+  const b=btns||[];
+  setField("f_btn1",b[0]?.label||""); setField("f_btn1u",b[0]?.url||"");
+  setField("f_btn2",b[1]?.label||""); setField("f_btn2u",b[1]?.url||"");
+}
+function applyAutoButtons(btns){
+  const cur=collect().buttons;
+  if(!cur.length||JSON.stringify(cur)===lastAutoBtns){
+    const next=(btns||[]).slice(0,2);
+    setButtonsUI(next);
+    lastAutoBtns=JSON.stringify(next);
+  }
+}
+function addQuickBtn(label,url){
+  if(!$("#f_btn1").value.trim()){ setField("f_btn1",label); setField("f_btn1u",url); }
+  else{ setField("f_btn2",label); setField("f_btn2u",url); }
+  onEdit();
+}
+function clearButtons(){
+  setButtonsUI([]);
+  lastAutoBtns="[]";
+  onEdit();
+}
+
 async function pickGame(el){
   const name=el.dataset.name, icon=el.dataset.icon;
   document.querySelectorAll(".lib-card").forEach(c=>c.classList.toggle("picked",c===el));
@@ -986,12 +1023,13 @@ async function pickGame(el){
   setField("f_large_text",name);
   setField("f_stream_url","");
 
-  const real=matchGamePresence(name);
+  const real=matchGamePresence(name,el.dataset.source,el.dataset.id);
   const initDet=real?real.details:"In Game";
   const initSt=real?real.state:"";
   setField("f_details",initDet);
   setField("f_state",initSt);
   lastAuto={details:initDet,state:initSt};
+  applyAutoButtons(real?.buttons||[{label:name.slice(0,32),url:"https://www.google.com/search?q="+encodeURIComponent(name)}]);
   gameSuggest=null;
   renderGameSuggest();
   markDirty(true);
@@ -1002,7 +1040,6 @@ async function pickGame(el){
     .then(info=>{
       if($("#f_name")?.value!==name)return;
       if(!real&&info&&(info.details||info.state)){
-        // For games without a curated in-game preset, apply their real metadata if user didn't edit yet.
         if($("#f_details").value===lastAuto.details&&info.details){ setField("f_details",info.details); lastAuto.details=info.details; }
         if($("#f_state").value===lastAuto.state&&info.state){ setField("f_state",info.state); lastAuto.state=info.state; }
         preview();
@@ -1014,7 +1051,7 @@ async function pickGame(el){
   else toast(name+" selected — press Start 24/7 when ready",true);
 }
 
-async function pickApp(name,domain,type,hint){
+async function pickApp(name,domain,type,hint,btnLbl,btnUrl){
   setMode("rpc");
   setType(type||"playing");
   setField("f_name",name);
@@ -1024,6 +1061,7 @@ async function pickApp(name,domain,type,hint){
   setField("f_state","");
   if((type||"playing")!=="streaming") setField("f_stream_url","");
   lastAuto={details:hint||"Active",state:""};
+  applyAutoButtons(btnLbl&&btnUrl?[{label:btnLbl,url:btnUrl}]:[]);
   gameSuggest=null;
   renderGameSuggest();
   markDirty(true);
@@ -1043,6 +1081,7 @@ async function preset(name){
   setField("f_state",p.state||"");
   if(p.type!=="streaming") setField("f_stream_url","");
   lastAuto={details:p.details||"",state:p.state||""};
+  applyAutoButtons(p.buttons||[]);
   gameSuggest=null; renderGameSuggest();
   markDirty(true);
   preview();
@@ -1063,6 +1102,7 @@ function resetClean(){
   setField("f_party_cur","0"); setField("f_party_max","0");
   turnOffRotator();
   lastAuto={details:"",state:""};
+  lastAutoBtns="[]";
   gameSuggest=null; renderGameSuggest();
   onEdit();
   toast("Fields cleared — click Save & Apply to update Discord",true);
@@ -1095,11 +1135,17 @@ function pickCity(i){
   onEdit();
 }
 
+function normUrl(u){
+  u=(u||"").trim();
+  if(!u)return "";
+  return /^https?:\\/\\//i.test(u)?u:"https://"+u;
+}
+
 function collect(){
   const v=id=>(document.getElementById(id)?.value||"").trim();
   const buttons=[];
-  if(v("f_btn1")||v("f_btn1u")) buttons.push({label:v("f_btn1"),url:v("f_btn1u")});
-  if(v("f_btn2")||v("f_btn2u")) buttons.push({label:v("f_btn2"),url:v("f_btn2u")});
+  if(v("f_btn1")||v("f_btn1u")) buttons.push({label:v("f_btn1"),url:normUrl(v("f_btn1u"))});
+  if(v("f_btn2")||v("f_btn2u")) buttons.push({label:v("f_btn2"),url:normUrl(v("f_btn2u"))});
 
   const tmode=v("f_timer");
   const timer=tmode==="elapsed";
@@ -1282,7 +1328,7 @@ function preview(){
   $("#pv_rot").textContent=rotNote;
   tickPreviewTime(c);
 
-  $("#pv_btns").innerHTML=c.buttons.filter(b=>b.label).map(b=>'<button type="button" class="pv-btn" disabled title="'+esc(b.url)+'">'+esc(b.label)+"</button>").join("");
+  $("#pv_btns").innerHTML=c.buttons.filter(b=>b.label).map(b=>'<a class="pv-btn" href="'+esc(b.url||"#")+'" target="_blank" rel="noopener" title="'+esc(b.url)+'">'+esc(b.label)+"</a>").join("");
 
   const wrap=$("#pv_imgwrap"), img=$("#pv_img"), keyEl=$("#pv_imgkey"), small=$("#pv_small");
   if(/^https?:\\/\\//.test(c.large_image)){
