@@ -1,5 +1,22 @@
 # Changelog
 
+## v2.4.0 — 2026-12-12
+
+- **Real data per game, no fake text.** Every game showed the same
+  preset leftovers because picking a game never touched details/state.
+  Now a game click clears them, then fills this game's real metadata:
+  Steam genres + "Developer · Year" (e.g. Dota 2 → "Action, Strategy,
+  Free To Play" / "Valve · 2013") via new `GET /api/game-info`, Discord
+  themes for detectable games (ELDEN RING → "Action, Fantasy, Open
+  world") enriched with Steam developer/year on an exact name match.
+  No metadata anywhere = honestly empty. Presets set only name + type;
+  app chips fill their real category (Spotify → "Music").
+- **Fix: elapsed stuck at 00:00.** Activity timestamps were sent in
+  milliseconds; Discord expects Unix seconds, so the start sat in the
+  far future. Start/end now send seconds, and the dashboard preview
+  timer ticks for real from the actual start time.
+- Tests: 16 → 17 cloud (timestamp seconds, game-info mapping), 55 Python.
+
 ## v2.3.1 — 2026-12-12
 
 - **Fix: text edits reverting minutes later (cron race).** The 2-minute

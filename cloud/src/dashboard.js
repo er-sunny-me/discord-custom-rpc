@@ -195,12 +195,14 @@ footer{border-top:1px solid var(--line-soft);margin-top:10px}
 <script>
 const $=s=>document.querySelector(s); let me=null, cfg=null, toastTimer=null;
 const TYPES={playing:"Playing",listening:"Listening to",watching:"Watching",competing:"Competing in",streaming:"Streaming"};
+// Presets only set name + type. Details/state are the user's own words —
+// a preset must never invent a status that then leaks onto every game.
 const PRESETS={
-  Coding:{name:"Visual Studio Code",type:"playing",details:"Writing code",state:"Deep focus"},
-  Gaming:{name:"Minecraft",type:"playing",details:"Survival world",state:"Solo"},
-  Music:{name:"Spotify",type:"listening",details:"Lo-fi beats",state:"Chilling"},
-  Studying:{name:"Studying",type:"playing",details:"Revision session · {elapsed}",state:"Do not disturb"},
-  Streaming:{name:"Live Stream",type:"streaming",details:"Come say hi",state:"Live now"}
+  Coding:{name:"Visual Studio Code",type:"playing",details:"",state:""},
+  Gaming:{name:"Minecraft",type:"playing",details:"",state:""},
+  Music:{name:"Spotify",type:"listening",details:"",state:""},
+  Studying:{name:"Studying",type:"playing",details:"",state:""},
+  Streaming:{name:"Live Stream",type:"streaming",details:"",state:""}
 };
 async function api(path,opts){const r=await fetch(path,opts);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||(d.errors||[]).join("\\n")||r.status);return d}
 function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
@@ -248,7 +250,7 @@ function render(){
     +'<div id="lib_status" class="lib-status">Loading popular games…</div>'
     +'<div id="lib_grid" class="lib-grid"></div>'
     +'<div class="field"><label><span>Apps &amp; tools</span></label><div class="apps-row">'
-    +APPS.map(a=>'<button type="button" class="app-chip" onclick="pickApp(\\''+a[0]+'\\',\\''+a[1]+'\\')">'
+    +APPS.map(a=>'<button type="button" class="app-chip" onclick="pickApp(\\''+a[0]+'\\',\\''+a[1]+'\\',\\''+a[2]+'\\')">'
       +'<img src="https://cdn.simpleicons.org/'+a[1]+'" alt="" loading="lazy">'+a[0]+'</button>').join("")
     +'</div></div>')
   +block("Activity","what people see first",
@@ -303,12 +305,15 @@ function render(){
   preview();
   loadGames("");
 }
-const APPS=[["VS Code","vscodium"],["Cursor","cursor"],["Spotify","spotify"],["YouTube","youtube"],
-  ["Chrome","googlechrome"],["Firefox","firefox"],["Discord","discord"],["GitHub","github"],
-  ["Twitch","twitch"],["Steam","steam"],["Netflix","netflix"],["WhatsApp","whatsapp"],
-  ["Instagram","instagram"],["X","x"],["Telegram","telegram"],["Figma","figma"],
-  ["Blender","blender"],["Unity","unity"],["Unreal Engine","unrealengine"],["OBS Studio","obsstudio"],
-  ["Notion","notion"],["Obsidian","obsidian"],["Android","android"],["Apple","apple"],["Linux","linux"]];
+const APPS=[["VS Code","vscodium","Code editor"],["Cursor","cursor","AI code editor"],["Spotify","spotify","Music"],
+  ["YouTube","youtube","Videos"],["Chrome","googlechrome","Web browser"],["Firefox","firefox","Web browser"],
+  ["Discord","discord","Chat"],["GitHub","github","Code hosting"],["Twitch","twitch","Live streams"],
+  ["Steam","steam","Games"],["Netflix","netflix","Movies & shows"],["WhatsApp","whatsapp","Messaging"],
+  ["Instagram","instagram","Photos & reels"],["X","x","Posts"],["Telegram","telegram","Messaging"],
+  ["Figma","figma","Design"],["Blender","blender","3D creation"],["Unity","unity","Game engine"],
+  ["Unreal Engine","unrealengine","Game engine"],["OBS Studio","obsstudio","Recording & streaming"],
+  ["Notion","notion","Notes"],["Obsidian","obsidian","Notes"],["Android","android","Mobile"],
+  ["Apple","apple",""],["Linux","linux","Operating system"]];
 let gameTimer=null, gameSeq=0;
 function gameSearch(){
   clearTimeout(gameTimer);
@@ -323,18 +328,37 @@ async function loadGames(q){
     if(seq!==gameSeq)return; // a newer search already won
     const games=d.games||[];
     status.textContent=games.length?(q?"":"Popular right now — search 100,000+ games from Discord + Steam"):"No game found for that search.";
-    grid.innerHTML=games.map(g=>'<button type="button" class="lib-card" onclick="pickGame(this)" data-name="'+esc(g.name)+'" data-icon="'+esc(g.icon)+'">'
+    grid.innerHTML=games.map(g=>'<button type="button" class="lib-card" onclick="pickGame(this)" data-name="'+esc(g.name)+'" data-icon="'+esc(g.icon)+'" data-id="'+esc(g.id||"")+'" data-source="'+esc(g.source||"")+'">'
       +'<img src="'+esc(g.icon)+'" alt="" loading="lazy"><span>'+esc(g.name)+'</span>'
       +'<span class="lib-src">'+(g.source==="steam"?"Steam":"Discord")+'</span></button>').join("");
   }catch(e){ if(seq===gameSeq)status.textContent="Game library could not load — "+e.message; }
 }
-function pickGame(el){ pickLogo(el.dataset.name,el.dataset.icon); }
-function pickApp(name,slug){ pickLogo(name,"https://cdn.simpleicons.org/"+slug); }
-function pickLogo(name,icon){
-  const set=(id,v)=>{const el=document.getElementById(id); if(el)el.value=v};
-  set("f_name",name); set("f_large_image",icon); set("f_large_text",name);
+const setField=(id,v)=>{const el=document.getElementById(id); if(el)el.value=v};
+async function pickGame(el){
+  const name=el.dataset.name, icon=el.dataset.icon;
+  // Name + logo now; details/state cleared immediately so leftover preset
+  // text can never ride along, then filled with this game's REAL data
+  // (genres/themes, developer, year) — or left empty if none exists.
+  setField("f_name",name); setField("f_large_image",icon); setField("f_large_text",name);
+  setField("f_details",""); setField("f_state",""); setField("f_type","playing");
   preview();
+  try{
+    const info=await api("/api/game-info?source="+encodeURIComponent(el.dataset.source)
+      +"&id="+encodeURIComponent(el.dataset.id)+"&name="+encodeURIComponent(name));
+    if(document.getElementById("f_name").value!==name)return; // user moved on
+    setField("f_details",info.details||""); setField("f_state",info.state||"");
+    preview();
+  }catch(e){ /* no metadata: empty details/state is the honest result */ }
   if(me.active){ save(); } // live: apply to Discord right away
+  else toast(name+" selected — press Start 24/7 to go live",true);
+}
+function pickApp(name,slug,category){
+  setField("f_name",name);
+  setField("f_large_image","https://cdn.simpleicons.org/"+slug);
+  setField("f_large_text",name);
+  setField("f_details",category||""); setField("f_state","");
+  preview();
+  if(me.active){ save(); }
   else toast(name+" selected — press Start 24/7 to go live",true);
 }
 function preset(name){
@@ -364,13 +388,33 @@ function preview(){
   $("#pv_kind").textContent=TYPES[c.type]+" "+c.name;
   $("#pv_type").textContent=TYPES[c.type]; $("#pv_name").textContent=c.name;
   $("#pv_details").textContent=c.details; $("#pv_state").textContent=c.state;
-  $("#pv_time").textContent=c.countdown_minutes?c.countdown_minutes+":00 left":(c.timer?"00:00 elapsed":"");
+  tickPreviewTime(c);
   $("#pv_btns").innerHTML=c.buttons.map(b=>"<button>"+esc(b.label)+"</button>").join("");
   const img=$("#pv_img");
   if(/^https:\\/\\//.test(c.large_image)){ img.src=c.large_image; img.style.display=""; }
   else { img.removeAttribute("src"); img.style.display="none"; }
   counter("f_details"); counter("f_state");
 }
+// Real ticking preview timer, from the actual start time — the same
+// elapsed/countdown Discord shows. Not live yet = counts from 00:00.
+function fmtClock(sec){
+  sec=Math.max(0,Math.floor(sec));
+  const h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), s=sec%60;
+  const mm=String(m).padStart(2,"0"), ss=String(s).padStart(2,"0");
+  return h?h+":"+mm+":"+ss:mm+":"+ss;
+}
+function tickPreviewTime(c){
+  const el=$("#pv_time"); if(!el)return;
+  c=c||collect();
+  const started=me.active&&me.started_at?me.started_at:Date.now();
+  if(c.countdown_minutes){
+    const left=(started+c.countdown_minutes*60000-Date.now())/1000;
+    el.textContent=fmtClock(left)+" left";
+  } else if(c.timer){
+    el.textContent=fmtClock((Date.now()-started)/1000)+" elapsed";
+  } else el.textContent="";
+}
+setInterval(()=>{ if(document.getElementById("pv_time"))tickPreviewTime(); },1000);
 async function save(){ try{ const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())});
   cfg=d.config;
   if(d.applied){ $("#msg").textContent=""; toast("Applied to Discord",true); }
@@ -378,7 +422,8 @@ async function save(){ try{ const d=await api("/api/config",{method:"PUT",header
     toast("Saved, but not applied — see the message below",false); }
   else { $("#msg").textContent=""; toast("Saved",true); } }
   catch(e){ $("#msg").textContent=e.message; toast("Could not save — see the message below",false); } }
-async function act(path){ try{ await save(); const d=await api(path,{method:"POST"}); me.active=d.active; render();
+async function act(path){ try{ await save(); const d=await api(path,{method:"POST"}); me.active=d.active;
+  if(d.started_at)me.started_at=d.started_at; render();
   toast(me.active?"Your status is live, 24/7":"Presence stopped",true); }
   catch(e){ $("#msg").textContent=e.message; toast("Something went wrong — see the message below",false); } }
 boot();

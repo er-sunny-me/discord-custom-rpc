@@ -155,10 +155,14 @@ export function buildActivity(cfg, applicationId, startedAtMs, nowMs) {
   if (cfg.small_text) assets.small_text = cfg.small_text.slice(0, MAX_TEXT);
   if (Object.keys(assets).length) activity.assets = assets;
 
+  // Discord activity timestamps are Unix SECONDS (Social SDK docs:
+  // SetStart(time(nullptr))). Sending milliseconds puts the start in the
+  // far future, so Discord forever shows "00:00 elapsed".
+  const startSec = Math.floor(startedAtMs / 1000);
   if (cfg.countdown_minutes > 0) {
-    activity.timestamps = { start: String(startedAtMs), end: String(startedAtMs + cfg.countdown_minutes * 60000) };
+    activity.timestamps = { start: String(startSec), end: String(startSec + cfg.countdown_minutes * 60) };
   } else if (cfg.timer) {
-    activity.timestamps = { start: String(startedAtMs) };
+    activity.timestamps = { start: String(startSec) };
   }
 
   if (cfg.buttons?.length) {
@@ -254,7 +258,7 @@ export function gameIconUrl(game) {
   return `https://cdn.discordapp.com/app-icons/${game.id}/${game.icon_hash}.png`;
 }
 
-const toResult = (g) => ({ name: g.name, icon: gameIconUrl(g), source: "discord" });
+const toResult = (g) => ({ id: String(g.id), name: g.name, icon: gameIconUrl(g), source: "discord" });
 
 /**
  * Check Discord's headless-session echo against what we sent. Discord can
@@ -277,7 +281,39 @@ export function activityEchoError(sent, data) {
 /** Steam store search item -> library result (capsule image as the logo). */
 export function steamToResult(item) {
   if (!item?.name || !item?.tiny_image) return null;
-  return { name: item.name, icon: item.tiny_image, source: "steam" };
+  return { id: String(item.id ?? ""), name: item.name, icon: item.tiny_image, source: "steam" };
+}
+
+/**
+ * Real per-game info from a Steam appdetails `data` object: genres as
+ * details, "Developer · Year" as state. Empty strings when Steam has no
+ * data — never invented text.
+ */
+export function gameInfoFromSteam(data) {
+  if (!data) return { details: "", state: "", large_image: "" };
+  const genres = (data.genres || []).map((g) => g.description).filter(Boolean);
+  const dev = (data.developers || [])[0] || "";
+  const year = String(data.release_date?.date || "").match(/\d{4}/)?.[0] || "";
+  return {
+    details: genres.slice(0, 3).join(", ").slice(0, MAX_TEXT),
+    state: [dev, year].filter(Boolean).join(" · ").slice(0, MAX_TEXT),
+    large_image: data.header_image || "",
+  };
+}
+
+/**
+ * Real per-game info from a Discord detectable entry: its themes as
+ * details (e.g. "Action, Fantasy, Open world"), no state — Discord
+ * publishes no developer/year, so state stays honestly empty unless the
+ * worker enriches it from Steam.
+ */
+export function gameInfoFromDiscord(game) {
+  if (!game) return { details: "", state: "", large_image: "" };
+  return {
+    details: (game.themes || []).slice(0, 3).join(", ").slice(0, MAX_TEXT),
+    state: "",
+    large_image: game.icon_hash ? gameIconUrl(game) : "",
+  };
 }
 
 /**

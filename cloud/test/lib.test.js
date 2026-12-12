@@ -49,7 +49,8 @@ test("buildActivity: required headless fields + buttons + timer", () => {
   assert.equal(a.application_id, "123456789");
   assert.deepEqual(a.buttons, ["Watch"]);
   assert.deepEqual(a.metadata.button_urls, ["https://example.com"]);
-  assert.equal(a.timestamps.start, String(NOW));
+  // Discord timestamps are Unix SECONDS — milliseconds = far future = 00:00
+  assert.equal(a.timestamps.start, String(Math.floor(NOW / 1000)));
 });
 
 test("buildActivity: countdown + streaming + assets", () => {
@@ -58,7 +59,8 @@ test("buildActivity: countdown + streaming + assets", () => {
   const a = buildActivity(cfg, "42", NOW, NOW);
   assert.equal(a.type, 1);
   assert.equal(a.url, "https://twitch.tv/x");
-  assert.equal(a.timestamps.end, String(NOW + 50 * 60000));
+  assert.equal(a.timestamps.start, String(Math.floor(NOW / 1000)));
+  assert.equal(a.timestamps.end, String(Math.floor(NOW / 1000) + 50 * 60));
   assert.equal(a.assets.large_image, "logo");
 });
 
@@ -132,10 +134,10 @@ test("searchGames ranks exact/prefix first, skips iconless, uses aliases", async
 
 test("mergeGameResults dedupes by name, Discord wins, Steam fills", async () => {
   const { mergeGameResults, steamToResult } = await import("../src/lib.js");
-  const discord = [{ name: "Minecraft", icon: "d.png", source: "discord" }];
+  const discord = [{ id: "9", name: "Minecraft", icon: "d.png", source: "discord" }];
   const steam = [
-    { name: "minecraft", tiny_image: "s.jpg" },
-    { name: "Hades II", tiny_image: "h.jpg" },
+    { id: 1, name: "minecraft", tiny_image: "s.jpg" },
+    { id: 2, name: "Hades II", tiny_image: "h.jpg" },
     { name: "No Image" },
   ];
   const merged = mergeGameResults(discord, steam);
@@ -185,4 +187,31 @@ test("activityEchoError also catches stale state", async () => {
     { activities: [{ name: "Valorant", details: "Ranked", state: "Solo" }] }), null);
   assert.match(activityEchoError(sent,
     { activities: [{ name: "Valorant", details: "Ranked", state: "old" }] }), /old state/);
+});
+
+test("game info mapping: real genres/themes/developer, empty when unknown", async () => {
+  const { gameInfoFromSteam, gameInfoFromDiscord, searchGames } = await import("../src/lib.js");
+  // Steam appdetails shape (Dota 2, verified live)
+  const steam = gameInfoFromSteam({
+    genres: [{ description: "Action" }, { description: "Strategy" }, { description: "Free To Play" }],
+    developers: ["Valve"],
+    release_date: { date: "Jul 9, 2013" },
+    header_image: "https://shared.akamai.steamstatic.com/header.jpg",
+  });
+  assert.equal(steam.details, "Action, Strategy, Free To Play");
+  assert.equal(steam.state, "Valve · 2013");
+  assert.match(steam.large_image, /header\.jpg/);
+  // Discord detectable shape: themes are real, no developer/year published
+  const discord = gameInfoFromDiscord(
+    { id: "5", name: "ELDEN RING", icon_hash: "x", themes: ["Action", "Fantasy", "Open world"] });
+  assert.equal(discord.details, "Action, Fantasy, Open world");
+  assert.equal(discord.state, "");
+  assert.equal(discord.large_image, "https://cdn.discordapp.com/app-icons/5/x.png");
+  // unknown game = honestly empty, never invented preset text
+  assert.deepEqual(gameInfoFromSteam(null), { details: "", state: "", large_image: "" });
+  assert.deepEqual(gameInfoFromDiscord(null), { details: "", state: "", large_image: "" });
+  assert.equal(gameInfoFromSteam({}).details, "");
+  // search results carry id + source for /api/game-info
+  const hits = searchGames([{ id: "7", name: "Minecraft", icon_hash: "b", aliases: [] }], "minecraft");
+  assert.deepEqual([hits[0].id, hits[0].source], ["7", "discord"]);
 });

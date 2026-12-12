@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -266,6 +266,54 @@ export default {
         return json({ games: mergeGameResults(discordHits, steam?.items || []) });
       }
 
+      if (path === "/api/game-info" && request.method === "GET") {
+        // Real per-game details/state — genres/themes + developer/year.
+        // No metadata anywhere = empty strings, never invented text.
+        const source = url.searchParams.get("source") || "";
+        const gid = (url.searchParams.get("id") || "").trim();
+        const gname = (url.searchParams.get("name") || "").trim();
+        const steamInfo = async (appid) => {
+          const r = await fetch("https://store.steampowered.com/api/appdetails?appids=" +
+            encodeURIComponent(appid) + "&l=english",
+            { cf: { cacheTtl: 86400, cacheEverything: true } }).catch(() => null);
+          if (!r?.ok) return null;
+          const j = await r.json().catch(() => null);
+          const entry = j?.[appid];
+          return entry?.success ? gameInfoFromSteam(entry.data) : null;
+        };
+        if (source === "steam" && /^\d+$/.test(gid)) {
+          const info = await steamInfo(gid);
+          return json(info || { details: "", state: "", large_image: "" });
+        }
+        if (source === "discord" && gid) {
+          const games = await fetch(DISCORD_API + "/applications/detectable", {
+            cf: { cacheTtl: 86400, cacheEverything: true },
+          }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          const game = Array.isArray(games) ? games.find((g) => String(g.id) === gid) : null;
+          const info = gameInfoFromDiscord(game);
+          // Enrich state (developer · year) from Steam on an exact name
+          // match; keep Discord's square icon and themes.
+          const lookup = gname || game?.name || "";
+          if (lookup) {
+            const s = await fetch("https://store.steampowered.com/api/storesearch/?term=" +
+              encodeURIComponent(lookup) + "&l=english&cc=US",
+              { cf: { cacheTtl: 3600, cacheEverything: true } })
+              .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+            const hit = (s?.items || []).find(
+              (i) => i.name?.toLowerCase() === lookup.toLowerCase());
+            if (hit?.id) {
+              const si = await steamInfo(String(hit.id));
+              if (si) {
+                if (!info.details) info.details = si.details;
+                info.state = si.state;
+              }
+            }
+          }
+          return json(info);
+        }
+        return json({ error: "source and id required" }, 400);
+      }
+
       if (path === "/api/me" && request.method === "GET")
         return json({ profile: record.profile, config: record.config, active: record.active,
                       started_at: record.started_at, last_error: record.last_error || null });
@@ -316,7 +364,7 @@ export default {
           return json({ error: record.last_error }, isPermanentAuthError(e) ? 401 : 502);
         }
         await saveUser(env, id, record, prevActive);
-        return json({ ok: true, active: true });
+        return json({ ok: true, active: true, started_at: record.started_at });
       }
 
       if (path === "/api/stop" && request.method === "POST") {
