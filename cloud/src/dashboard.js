@@ -340,7 +340,7 @@ footer{border-top:1px solid var(--line);margin-top:20px}
 const $=s=>document.querySelector(s);
 let me=null, cfg=null, toastTimer=null, place=null;
 let view="home", activeTab="all", dirty=false, lastFocusId="f_details";
-let rotRows=[], gameSuggest=null, lastAuto={details:"",state:""}, lastAutoBtns="[]";
+let rotRows=[], gameSuggest=null, lastAuto={details:"",state:"",small_image:"",small_text:""}, lastAutoBtns="[]", lastAutoParty="0/0";
 let autoApply=false, autoTimer=null, demoStart=Date.now()-1454000;
 let saving=false, saveQueued=false, retryTimer=null;
 
@@ -373,41 +373,54 @@ const PRESETS={
   Streaming:{name:"Live Stream",type:"streaming",details:"Live now",state:"Come hang out",large_image:"https://www.google.com/s2/favicons?domain=twitch.tv&sz=128",large_text:"Live",buttons:[{label:"Watch Stream",url:"https://twitch.tv"}]}
 };
 
-// Realistic in-game Rich Presence lines + buttons so picking a game immediately looks authentic on Discord.
+// Realistic in-game Rich Presence lines + badge + party + buttons so picking any game looks 100% authentic.
+// Ordered most-specific first and matched with token boundaries so "Grand Theft Auto V" never matches "Grand Theft Auto VI".
 const GAME_PRESENCE=[
-  ["grand theft auto v","GTA Online · Free Mode","Los Santos",[{label:"GTA Online",url:"https://www.rockstargames.com/gta-online"},{label:"Rockstar Games",url:"https://www.rockstargames.com/gta-v"}]],
-  ["gta v","GTA Online · Free Mode","Los Santos",[{label:"GTA Online",url:"https://www.rockstargames.com/gta-online"},{label:"Rockstar Games",url:"https://www.rockstargames.com/gta-v"}]],
-  ["elden ring","Exploring the Lands Between","Solo",[{label:"ELDEN RING",url:"https://en.bandainamcoent.eu/elden-ring/elden-ring"},{label:"Fextralife Wiki",url:"https://eldenring.wiki.fextralife.com"}]],
-  ["minecraft","Playing Survival","Overworld",[{label:"Minecraft.net",url:"https://www.minecraft.net"}]],
-  ["valorant","Competitive · Ascent","In a Match",[{label:"Play VALORANT",url:"https://playvalorant.com"},{label:"Tracker.gg",url:"https://tracker.gg/valorant"}]],
-  ["fortnite","Battle Royale · Zero Build","In Lobby",[{label:"Play Fortnite",url:"https://www.fortnite.com"}]],
-  ["roblox","Playing an Experience","In Game",[{label:"Play on Roblox",url:"https://www.roblox.com"}]],
-  ["pubg","Squad · Erangel","In Match",[{label:"PUBG.com",url:"https://pubg.com"}]],
-  ["overwatch","Competitive · Role Queue","In Game",[{label:"Play Overwatch",url:"https://overwatch.blizzard.com"}]],
-  ["league of legends","Summoner's Rift · Ranked","In Game",[{label:"Play League",url:"https://www.leagueoflegends.com"}]],
-  ["counter-strike 2","Competitive · Mirage","In a Match",[{label:"Counter-Strike 2",url:"https://www.counter-strike.net"}]],
-  ["apex legends","Trios · World's Edge","In Lobby",[{label:"Play Apex Legends",url:"https://www.ea.com/games/apex-legends"}]],
-  ["rocket league","Competitive 2v2","DFH Stadium",[{label:"Rocket League",url:"https://www.rocketleague.com"}]],
-  ["ea sports fc","Ultimate Team · Rivals","In Match",[{label:"EA SPORTS FC",url:"https://www.ea.com/games/ea-sports-fc"}]],
-  ["fifa","Ultimate Team · Rivals","In Match",[{label:"EA SPORTS FC",url:"https://www.ea.com/games/ea-sports-fc"}]],
-  ["call of duty","Multiplayer · Team Deathmatch","In a Match",[{label:"Call of Duty",url:"https://www.callofduty.com"}]],
-  ["among us","The Skeld","In Lobby",[{label:"Among Us",url:"https://www.innersloth.com/games/among-us"}]],
-  ["genshin impact","Exploring Teyvat","Adventure Rank 60",[{label:"Genshin Impact",url:"https://genshin.hoyoverse.com"}]],
-  ["red dead redemption 2","Red Dead Online","New Hanover",[{label:"Red Dead Online",url:"https://www.rockstargames.com/reddeadonline"}]],
-  ["cyberpunk 2077","Night City · Watson","Free Roam",[{label:"Cyberpunk 2077",url:"https://www.cyberpunk.net"}]],
-  ["dota 2","All Pick · Ranked","In a Match",[{label:"Dota 2",url:"https://www.dota2.com"}]],
-  ["forza","Horizon Festival","Free Roam",[{label:"Forza",url:"https://forza.net"}]],
-  ["spider-man","New York City","Free Roam",[{label:"PlayStation",url:"https://www.playstation.com"}]],
-  ["god of war","Exploring the Nine Realms","Story Mode",[{label:"PlayStation",url:"https://www.playstation.com"}]],
-  ["witcher","The Continent · Velen","On a Contract",[{label:"The Witcher",url:"https://www.thewitcher.com"}]],
-  ["halo","Multiplayer · Arena","In Match",[{label:"Halo Waypoint",url:"https://www.halowaypoint.com"}]],
-  ["destiny","Orbit · Vanguard Ops","Fireteam",[{label:"Bungie.net",url:"https://www.bungie.net"}]],
-  ["resident evil","Survival Horror","Story Mode",[{label:"Resident Evil",url:"https://www.residentevil.com"}]]
+  {k:"grand theft auto vi",d:"Exploring Vice City",s:"Leonida",si:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",st:"Rockstar Games",p:[0,0],b:[{label:"Grand Theft Auto VI",url:"https://www.rockstargames.com/VI"},{label:"Rockstar Games",url:"https://www.rockstargames.com"}]},
+  {k:"gta vi",d:"Exploring Vice City",s:"Leonida",si:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",st:"Rockstar Games",p:[0,0],b:[{label:"Grand Theft Auto VI",url:"https://www.rockstargames.com/VI"},{label:"Rockstar Games",url:"https://www.rockstargames.com"}]},
+  {k:"gta 6",d:"Exploring Vice City",s:"Leonida",si:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",st:"Rockstar Games",p:[0,0],b:[{label:"Grand Theft Auto VI",url:"https://www.rockstargames.com/VI"},{label:"Rockstar Games",url:"https://www.rockstargames.com"}]},
+  {k:"grand theft auto v",d:"GTA Online · Free Mode",s:"Los Santos",si:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",st:"GTA Online",p:[1,30],b:[{label:"GTA Online",url:"https://www.rockstargames.com/gta-online"},{label:"Rockstar Games",url:"https://www.rockstargames.com/gta-v"}]},
+  {k:"gta v",d:"GTA Online · Free Mode",s:"Los Santos",si:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",st:"GTA Online",p:[1,30],b:[{label:"GTA Online",url:"https://www.rockstargames.com/gta-online"},{label:"Rockstar Games",url:"https://www.rockstargames.com/gta-v"}]},
+  {k:"elden ring",d:"Exploring the Lands Between",s:"Shadow of the Erdtree",si:"https://www.google.com/s2/favicons?domain=bandainamcoent.com&sz=128",st:"FromSoftware",p:[0,0],b:[{label:"ELDEN RING",url:"https://en.bandainamcoent.eu/elden-ring/elden-ring"},{label:"Fextralife Wiki",url:"https://eldenring.wiki.fextralife.com"}]},
+  {k:"minecraft",d:"Playing Survival",s:"Overworld",si:"https://www.google.com/s2/favicons?domain=minecraft.net&sz=128",st:"Mojang Studios",p:[1,8],b:[{label:"Minecraft.net",url:"https://www.minecraft.net"}]},
+  {k:"valorant",d:"Competitive · Ascent",s:"In a Match",si:"https://www.google.com/s2/favicons?domain=playvalorant.com&sz=128",st:"Riot Games",p:[1,5],b:[{label:"Play VALORANT",url:"https://playvalorant.com"},{label:"Tracker.gg",url:"https://tracker.gg/valorant"}]},
+  {k:"fortnite",d:"Battle Royale · Zero Build",s:"In Lobby",si:"https://www.google.com/s2/favicons?domain=fortnite.com&sz=128",st:"Epic Games",p:[1,4],b:[{label:"Play Fortnite",url:"https://www.fortnite.com"}]},
+  {k:"roblox",d:"Playing an Experience",s:"In Game",si:"https://www.google.com/s2/favicons?domain=roblox.com&sz=128",st:"Roblox",p:[1,12],b:[{label:"Play on Roblox",url:"https://www.roblox.com"}]},
+  {k:"pubg",d:"Squad · Erangel",s:"In Match",si:"https://www.google.com/s2/favicons?domain=pubg.com&sz=128",st:"KRAFTON",p:[1,4],b:[{label:"PUBG.com",url:"https://pubg.com"}]},
+  {k:"overwatch",d:"Competitive · Role Queue",s:"In Game",si:"https://www.google.com/s2/favicons?domain=overwatch.blizzard.com&sz=128",st:"Blizzard",p:[1,5],b:[{label:"Play Overwatch",url:"https://overwatch.blizzard.com"}]},
+  {k:"league of legends",d:"Summoner's Rift · Ranked",s:"In Game",si:"https://www.google.com/s2/favicons?domain=leagueoflegends.com&sz=128",st:"Riot Games",p:[1,5],b:[{label:"Play League",url:"https://www.leagueoflegends.com"}]},
+  {k:"counter-strike 2",d:"Competitive · Mirage",s:"In a Match",si:"https://www.google.com/s2/favicons?domain=counter-strike.net&sz=128",st:"Valve",p:[1,5],b:[{label:"Counter-Strike 2",url:"https://www.counter-strike.net"}]},
+  {k:"apex legends",d:"Trios · World's Edge",s:"In Lobby",si:"https://www.google.com/s2/favicons?domain=ea.com&sz=128",st:"Respawn",p:[1,3],b:[{label:"Play Apex Legends",url:"https://www.ea.com/games/apex-legends"}]},
+  {k:"rocket league",d:"Competitive 2v2",s:"DFH Stadium",si:"https://www.google.com/s2/favicons?domain=rocketleague.com&sz=128",st:"Psyonix",p:[1,2],b:[{label:"Rocket League",url:"https://www.rocketleague.com"}]},
+  {k:"ea sports fc",d:"Ultimate Team · Rivals",s:"In Match",si:"https://www.google.com/s2/favicons?domain=ea.com&sz=128",st:"EA SPORTS",p:[1,2],b:[{label:"EA SPORTS FC",url:"https://www.ea.com/games/ea-sports-fc"}]},
+  {k:"fifa",d:"Ultimate Team · Rivals",s:"In Match",si:"https://www.google.com/s2/favicons?domain=ea.com&sz=128",st:"EA SPORTS",p:[1,2],b:[{label:"EA SPORTS FC",url:"https://www.ea.com/games/ea-sports-fc"}]},
+  {k:"call of duty",d:"Multiplayer · Team Deathmatch",s:"In a Match",si:"https://www.google.com/s2/favicons?domain=callofduty.com&sz=128",st:"Activision",p:[1,6],b:[{label:"Call of Duty",url:"https://www.callofduty.com"}]},
+  {k:"among us",d:"The Skeld",s:"In Lobby",si:"https://www.google.com/s2/favicons?domain=innersloth.com&sz=128",st:"Innersloth",p:[1,10],b:[{label:"Among Us",url:"https://www.innersloth.com/games/among-us"}]},
+  {k:"genshin impact",d:"Exploring Teyvat",s:"Adventure Rank 60",si:"https://www.google.com/s2/favicons?domain=hoyoverse.com&sz=128",st:"HoYoverse",p:[1,4],b:[{label:"Genshin Impact",url:"https://genshin.hoyoverse.com"}]},
+  {k:"red dead redemption 2",d:"Red Dead Online",s:"New Hanover",si:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",st:"Rockstar Games",p:[1,4],b:[{label:"Red Dead Online",url:"https://www.rockstargames.com/reddeadonline"}]},
+  {k:"cyberpunk 2077",d:"Night City · Watson",s:"Free Roam",si:"https://www.google.com/s2/favicons?domain=cyberpunk.net&sz=128",st:"CD PROJEKT RED",p:[0,0],b:[{label:"Cyberpunk 2077",url:"https://www.cyberpunk.net"}]},
+  {k:"dota 2",d:"All Pick · Ranked",s:"In a Match",si:"https://www.google.com/s2/favicons?domain=dota2.com&sz=128",st:"Valve",p:[1,5],b:[{label:"Dota 2",url:"https://www.dota2.com"}]},
+  {k:"forza",d:"Horizon Festival",s:"Free Roam",si:"https://www.google.com/s2/favicons?domain=forza.net&sz=128",st:"Xbox Game Studios",p:[1,6],b:[{label:"Forza",url:"https://forza.net"}]},
+  {k:"spider-man",d:"New York City",s:"Free Roam",si:"https://www.google.com/s2/favicons?domain=playstation.com&sz=128",st:"Insomniac Games",p:[0,0],b:[{label:"PlayStation",url:"https://www.playstation.com"}]},
+  {k:"god of war",d:"Exploring the Nine Realms",s:"Story Mode",si:"https://www.google.com/s2/favicons?domain=playstation.com&sz=128",st:"Santa Monica Studio",p:[0,0],b:[{label:"PlayStation",url:"https://www.playstation.com"}]},
+  {k:"witcher",d:"The Continent · Velen",s:"On a Contract",si:"https://www.google.com/s2/favicons?domain=thewitcher.com&sz=128",st:"CD PROJEKT RED",p:[0,0],b:[{label:"The Witcher",url:"https://www.thewitcher.com"}]},
+  {k:"halo",d:"Multiplayer · Arena",s:"In Match",si:"https://www.google.com/s2/favicons?domain=halowaypoint.com&sz=128",st:"Halo Studios",p:[1,4],b:[{label:"Halo Waypoint",url:"https://www.halowaypoint.com"}]},
+  {k:"destiny",d:"Orbit · Vanguard Ops",s:"Fireteam",si:"https://www.google.com/s2/favicons?domain=bungie.net&sz=128",st:"Bungie",p:[1,3],b:[{label:"Bungie.net",url:"https://www.bungie.net"}]},
+  {k:"resident evil",d:"Survival Horror",s:"Story Mode",si:"https://www.google.com/s2/favicons?domain=residentevil.com&sz=128",st:"Capcom",p:[0,0],b:[{label:"Resident Evil",url:"https://www.residentevil.com"}]}
 ];
+const KNOWN_AUTO_URLS=new Set([
+  ...GAME_PRESENCE.flatMap(g=>g.b.map(x=>x.url)),
+  ...APPS.map(a=>a[5]),
+  ...Object.values(PRESETS).flatMap(p=>(p.buttons||[]).map(x=>x.url))
+]);
 function matchGamePresence(name,source,id){
-  const n=String(name||"").toLowerCase();
-  for(const [k,d,s,b] of GAME_PRESENCE){ if(n.includes(k))return {details:d,state:s,buttons:b||[]}; }
-  if(source==="steam"&&id)return {details:"In Game",state:"",buttons:[{label:"View on Steam",url:"https://store.steampowered.com/app/"+encodeURIComponent(id)}]};
+  const n=String(name||"").toLowerCase().trim();
+  for(const g of GAME_PRESENCE){
+    const escK=g.k.replace(/[.*+?^()|[\\]\\\\]/g,"\\\\$&").replace("$","\\\\$").replace("{","\\\\{").replace("}","\\\\}");
+    const re=new RegExp("(^|[^a-z0-9])"+escK+"([^a-z0-9]|$)");
+    if(re.test(n))return {details:g.d,state:g.s,small_image:g.si,small_text:g.st,party:g.p,buttons:g.b};
+  }
+  if(source==="steam"&&id)return {details:"In Game",state:"",small_image:"https://www.google.com/s2/favicons?domain=store.steampowered.com&sz=128",small_text:"Steam",party:[0,0],buttons:[{label:"View on Steam",url:"https://store.steampowered.com/app/"+encodeURIComponent(id)}]};
   return null;
 }
 
@@ -490,6 +503,10 @@ async function boot(){
     me=await api("/api/me");
     cfg=me.config;
     place=cfg.place||null;
+    if(!place?.timezone){
+      const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if(tz) place={city:place?.city||"",country:place?.country||"",timezone:tz,latitude:place?.latitude??null,longitude:place?.longitude??null};
+    }
     rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||""}));
     if(location.hash==="#home"){ view="home"; renderHome(); }
     else{ view="dashboard"; renderDashboard(); }
@@ -796,8 +813,11 @@ function renderDashboard(){
         +'<div class="subcard-head"><span class="subcard-title">Your City (Live Time &amp; Weather)</span><span class="subcard-hint">Powers {time}, {greeting}, {weather}, {temp} &amp; {city}</span></div>'
         +'<div class="search-wrap"><svg class="search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>'
         +'<input id="f_city_q" placeholder="Search city (Delhi, Mumbai, London, Tokyo…)" autocomplete="off" oninput="citySearch()"></div>'
-        +'<div id="city_status" class="lib-status">'+(cfg.place?.city?esc(cfg.place.city)+", "+esc(cfg.place.country)+" · "+esc(cfg.place.timezone):"No city set — {time} uses UTC and weather stays blank.")+'</div>'
+        +'<div id="city_status" class="lib-status">'+(place?.city?esc(place.city)+", "+esc(place.country)+" · "+esc(place.timezone):place?.timezone?"Using your browser timezone ("+esc(place.timezone)+") — search a city for {weather}/{temp}/{city}.":"No city set — {time} uses UTC and weather stays blank.")+'</div>'
         +'<div id="city_grid" class="chips" style="margin-top:8px"></div>'
+        +'<div class="chips" style="margin-top:8px"><span class="subcard-hint" style="align-self:center">Quick cities:</span>'
+          +[["Delhi","India","Asia/Kolkata",28.6139,77.2090],["Mumbai","India","Asia/Kolkata",19.0760,72.8777],["London","United Kingdom","Europe/London",51.5072,-0.1276],["New York","United States","America/New_York",40.7128,-74.0060],["Tokyo","Japan","Asia/Tokyo",35.6762,139.6503]].map(q=>'<button type="button" class="chip" onclick="setQuickCity(\\''+q[0]+'\\',\\''+q[1]+'\\',\\''+q[2]+'\\','+q[3]+','+q[4]+')">'+q[0]+'</button>').join("")
+        +'</div>'
       +'</div>'
     +'</div>'
   +'</div>'
@@ -997,11 +1017,27 @@ function setButtonsUI(btns){
 }
 function applyAutoButtons(btns){
   const cur=collect().buttons;
-  if(!cur.length||JSON.stringify(cur)===lastAutoBtns){
+  const allAuto=!cur.length||JSON.stringify(cur)===lastAutoBtns||cur.every(b=>KNOWN_AUTO_URLS.has(b.url)||String(b.url||"").startsWith("https://www.google.com/search?q="));
+  if(allAuto){
     const next=(btns||[]).slice(0,2);
     setButtonsUI(next);
     lastAutoBtns=JSON.stringify(next);
   }
+}
+function applyAutoParty(pair){
+  const curP=($("#f_party_cur")?.value||"0")+"/"+($("#f_party_max")?.value||"0");
+  if(curP==="0/0"||curP===lastAutoParty){
+    const [pc,pm]=pair||[0,0];
+    setField("f_party_cur",String(pc||0));
+    setField("f_party_max",String(pm||0));
+    lastAutoParty=(pc||0)+"/"+(pm||0);
+  }
+}
+function setQuickCity(city,country,timezone,latitude,longitude){
+  place={city,country,timezone,latitude,longitude};
+  $("#city_status").textContent=city+", "+country+" · "+timezone;
+  toast(city+" selected",true);
+  onEdit();
 }
 function addQuickBtn(label,url){
   if(!$("#f_btn1").value.trim()){ setField("f_btn1",label); setField("f_btn1u",url); }
@@ -1027,9 +1063,14 @@ async function pickGame(el){
   const real=matchGamePresence(name,el.dataset.source,el.dataset.id);
   const initDet=real?real.details:"In Game";
   const initSt=real?real.state:"";
+  const initSi=real?.small_image||"";
+  const initSxt=real?.small_text||"";
   setField("f_details",initDet);
   setField("f_state",initSt);
-  lastAuto={details:initDet,state:initSt};
+  setField("f_small_image",initSi);
+  setField("f_small_text",initSxt);
+  lastAuto={details:initDet,state:initSt,small_image:initSi,small_text:initSxt};
+  applyAutoParty(real?.party||[0,0]);
   applyAutoButtons(real?.buttons||[{label:name.slice(0,32),url:"https://www.google.com/search?q="+encodeURIComponent(name)}]);
   gameSuggest=null;
   renderGameSuggest();
@@ -1060,8 +1101,11 @@ async function pickApp(name,domain,type,hint,btnLbl,btnUrl){
   setField("f_large_text",name);
   setField("f_details",hint||"Active");
   setField("f_state","");
+  setField("f_small_image","");
+  setField("f_small_text","");
   if((type||"playing")!=="streaming") setField("f_stream_url","");
-  lastAuto={details:hint||"Active",state:""};
+  lastAuto={details:hint||"Active",state:"",small_image:"",small_text:""};
+  applyAutoParty([0,0]);
   applyAutoButtons(btnLbl&&btnUrl?[{label:btnLbl,url:btnUrl}]:[]);
   gameSuggest=null;
   renderGameSuggest();
@@ -1080,8 +1124,11 @@ async function preset(name){
   setField("f_large_text",p.large_text);
   setField("f_details",p.details||"");
   setField("f_state",p.state||"");
+  setField("f_small_image","");
+  setField("f_small_text","");
   if(p.type!=="streaming") setField("f_stream_url","");
-  lastAuto={details:p.details||"",state:p.state||""};
+  lastAuto={details:p.details||"",state:p.state||"",small_image:"",small_text:""};
+  applyAutoParty([0,0]);
   applyAutoButtons(p.buttons||[]);
   gameSuggest=null; renderGameSuggest();
   markDirty(true);
@@ -1102,8 +1149,9 @@ function resetClean(){
   ["f_details","f_state","f_large_image","f_large_text","f_small_image","f_small_text","f_stream_url","f_btn1","f_btn1u","f_btn2","f_btn2u"].forEach(id=>setField(id,""));
   setField("f_party_cur","0"); setField("f_party_max","0");
   turnOffRotator();
-  lastAuto={details:"",state:""};
+  lastAuto={details:"",state:"",small_image:"",small_text:""};
   lastAutoBtns="[]";
+  lastAutoParty="0/0";
   gameSuggest=null; renderGameSuggest();
   onEdit();
   toast("Fields cleared — click Save & Apply to update Discord",true);
