@@ -1,0 +1,13 @@
+{
+  "client_id": "YOUR_APPLICATION_ID_HERE",
+  "details": "Coding",
+  "state": "Writing code",
+  "large_image": "code",
+  "large_text": "Visual Studio Code",
+  "small_image": "status",
+  "small_text": "Focused",
+  "buttons": [
+    { "label": "My GitHub", "url": "https://github.com/your-username" }
+  ],
+  "start_timestamp": true
+}

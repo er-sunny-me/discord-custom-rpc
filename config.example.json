@@ -1,0 +1,14 @@
+{
+  "client_id": "YOUR_APPLICATION_ID_HERE",
+  "details": "Building something cool",
+  "state": "In the zone",
+  "large_image": "logo",
+  "large_text": "My App",
+  "small_image": "status",
+  "small_text": "Online",
+  "buttons": [
+    { "label": "My GitHub", "url": "https://github.com/your-username" },
+    { "label": "My Website", "url": "https://example.com" }
+  ],
+  "start_timestamp": true
+}

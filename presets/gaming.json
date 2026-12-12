@@ -1,0 +1,11 @@
+{
+  "client_id": "YOUR_APPLICATION_ID_HERE",
+  "details": "In a match",
+  "state": "Ranked grind",
+  "large_image": "game",
+  "large_text": "My Game",
+  "small_image": "status",
+  "small_text": "Playing",
+  "party": { "current": 1, "max": 4 },
+  "start_timestamp": true
+}
