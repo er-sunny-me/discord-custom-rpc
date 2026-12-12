@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, weatherLabel, parseRetryAfter } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -338,33 +338,39 @@ export default {
           if (!r?.ok) return null;
           const j = await r.json().catch(() => null);
           const entry = j?.[appid];
-          return entry?.success ? gameInfoFromSteam(entry.data) : null;
+          if (!entry?.success) return null;
+          return { ...gameInfoFromSteam(entry.data), ...gameRichExtras(entry.data, appid) };
         };
         if (source === "steam" && /^\d+$/.test(gid)) {
           const info = await steamInfo(gid);
-          return json(info || { details: "", state: "", large_image: "" });
+          return json(info || { details: "", state: "", large_image: "", website: "", store_url: "https://store.steampowered.com/app/" + gid, developer: "", is_multiplayer: false });
         }
         if (source === "discord" && gid) {
           const games = await fetch(DISCORD_API + "/applications/detectable", {
             cf: { cacheTtl: 86400, cacheEverything: true },
           }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
           const game = Array.isArray(games) ? games.find((g) => String(g.id) === gid) : null;
-          const info = gameInfoFromDiscord(game);
-          // Enrich state (developer · year) from Steam on an exact name
-          // match; keep Discord's square icon and themes.
+          const info = { ...gameInfoFromDiscord(game), website: "", store_url: "", developer: "", is_multiplayer: false };
+          // Enrich state (developer · year), store_url, website & multiplayer from Steam.
           const lookup = gname || game?.name || "";
+          const norm = (s) => String(s || "").toLowerCase().replace(/[™®©:–—-]/g, " ").replace(/\s+/g, " ").trim();
           if (lookup) {
             const s = await fetch("https://store.steampowered.com/api/storesearch/?term=" +
               encodeURIComponent(lookup) + "&l=english&cc=US",
               { cf: { cacheTtl: 3600, cacheEverything: true } })
               .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-            const hit = (s?.items || []).find(
-              (i) => i.name?.toLowerCase() === lookup.toLowerCase());
+            const target = norm(lookup);
+            const hit = (s?.items || []).find((i) => norm(i.name) === target)
+              || (s?.items || []).find((i) => norm(i.name).startsWith(target));
             if (hit?.id) {
               const si = await steamInfo(String(hit.id));
               if (si) {
                 if (!info.details) info.details = si.details;
                 info.state = si.state;
+                info.website = si.website;
+                info.store_url = si.store_url;
+                info.developer = si.developer;
+                info.is_multiplayer = si.is_multiplayer;
               }
             }
           }

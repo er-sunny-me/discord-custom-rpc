@@ -287,6 +287,20 @@ test("CS2 details mapping: real Steam genres/developer, no preset text", () => {
   assert.equal(info.state, "Valve · 2012");
 });
 
+test("gameRichExtras extracts website, store_url, developer, multiplayer", async () => {
+  const { gameRichExtras } = await import("../src/lib.js");
+  const ex = gameRichExtras({
+    website: "https://example.com/game",
+    developers: ["Studio X"],
+    categories: [{ description: "Multi-player" }, { description: "Online PvP" }],
+  }, "12345");
+  assert.equal(ex.website, "https://example.com/game");
+  assert.equal(ex.store_url, "https://store.steampowered.com/app/12345");
+  assert.equal(ex.developer, "Studio X");
+  assert.equal(ex.is_multiplayer, true);
+  assert.equal(gameRichExtras(null, "bad").store_url, "");
+});
+
 test("parseRetryAfter extracts seconds from JSON or header", async () => {
   const { parseRetryAfter } = await import("../src/lib.js");
   assert.equal(parseRetryAfter('{"message":"You are being rate limited.","retry_after":5.965,"global":false}'), 5.965);

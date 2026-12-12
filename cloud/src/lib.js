@@ -561,6 +561,24 @@ export function searchGames(games, query, limit = 24) {
 }
 
 /**
+ * Extract rich extras from Steam appdetails (website, store URL, developer,
+ * multiplayer flag) so any of Steam's 100k+ games gets real buttons/badges/party.
+ */
+export function gameRichExtras(data, appid) {
+  const cleanId = /^\d+$/.test(String(appid || "")) ? String(appid) : "";
+  const store_url = cleanId ? `https://store.steampowered.com/app/${cleanId}` : "";
+  if (!data) {
+    return { website: "", store_url, developer: "", is_multiplayer: false };
+  }
+  const rawSite = String(data.website || "").trim();
+  const website = isHttpUrl(rawSite) ? rawSite : "";
+  const developer = (data.developers || [])[0] || "";
+  const cats = (data.categories || []).map((c) => String(c?.description || "").toLowerCase());
+  const is_multiplayer = cats.some((c) => c.includes("multi-player") || c.includes("co-op") || c.includes("pvp") || c.includes("mmo"));
+  return { website, store_url, developer, is_multiplayer };
+}
+
+/**
  * Extract Discord 429 retry_after (in seconds) from JSON body or Retry-After header.
  * Returns a positive finite number of seconds, or null if unavailable.
  */
