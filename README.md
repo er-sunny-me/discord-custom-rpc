@@ -22,12 +22,20 @@ supposed to work.
 | Open source | Closed, "all rights reserved" | **MIT, read every line** |
 | Rotator / presets / profiles | Paid or limited | **All included** |
 | Dashboard | Their website | **Local, `127.0.0.1` only** |
-| Works when PC is off | Yes (their server) | No — honest trade-off |
+| Works when PC is off | Yes (their server) | **Yes — Cloud mode, your own free server** |
 
-That last row is the one real difference: a cloud service keeps your status
-alive while your PC sleeps, because *their* computer pretends to be you.
-This tool runs on your machine, so your status is live while Discord is —
-which is also when you're actually there.
+## ☁️ Cloud mode (24/7, even with your PC off)
+
+Want the status alive while your PC sleeps? Deploy the included
+**Cloudflare Worker** ([`cloud/`](cloud/README.md)) on the free tier:
+login with Discord (official OAuth2), edit in the dashboard, press Start —
+a cron heartbeat keeps your presence up 24/7, rotator included. Tokens are
+AES-GCM-encrypted in your own KV; no user token, no selfbot, no paid plan.
+
+Honest catch, up front: Discord retired the narrow `activities.write`
+scope for new apps, so cloud mode uses the broader Social SDK scope
+`sdk.social_layer_presence` (configurable). Details, deploy steps and
+free-tier math: [`cloud/README.md`](cloud/README.md).
 
 ## Quick start
 

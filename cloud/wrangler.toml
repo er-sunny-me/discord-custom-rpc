@@ -1,0 +1,22 @@
+name = "discord-custom-rpc"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Heartbeat: re-post headless sessions + advance rotators every minute.
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "RPC_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+[vars]
+# Optional: override OAuth scopes. Default is "identify sdk.social_layer_presence"
+# (activities.write is no longer available to new Discord apps).
+# DISCORD_SCOPES = "identify sdk.social_layer_presence"
+
+# Secrets — set with: wrangler secret put DISCORD_CLIENT_ID (etc.)
+#   DISCORD_CLIENT_ID      your Discord application ID
+#   DISCORD_CLIENT_SECRET  your Discord application secret
+#   SESSION_SECRET         any long random string (encrypts stored tokens)

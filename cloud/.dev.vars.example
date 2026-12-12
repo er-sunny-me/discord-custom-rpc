@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local `wrangler dev`. Never commit real values.
+DISCORD_CLIENT_ID=your-application-id
+DISCORD_CLIENT_SECRET=your-application-secret
+SESSION_SECRET=a-long-random-string

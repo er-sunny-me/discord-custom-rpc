@@ -1,0 +1,265 @@
+// Discord Custom RPC — Cloud mode (Cloudflare Worker, free tier).
+// Official Discord OAuth2 only. No user tokens, no selfbot, ever.
+//
+// Flow: Login with Discord (OAuth2) -> edit activity in dashboard -> Start.
+// A cron trigger (every minute) re-posts the headless session so the status
+// stays alive 24/7 while your PC is off. Stop deletes the headless session.
+//
+// Secrets (wrangler secret put): DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET,
+// SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
+// KV binding: RPC_KV.
+
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, DEFAULT_CONFIG } from "./lib.js";
+import { DASHBOARD_HTML } from "./dashboard.js";
+
+const DISCORD_API = "https://discord.com/api/v10";
+// activities.write is no longer available to new apps (Discord docs, 2026).
+// The Social SDK umbrella scope is the current route to headless sessions;
+// it also grants relationships/gateway scopes this app never uses.
+const DEFAULT_SCOPES = "identify sdk.social_layer_presence";
+
+// ---------- crypto helpers ----------
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+const unb64url = (s) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
+
+async function aesKey(secret) {
+  const hash = await crypto.subtle.digest("SHA-256", enc.encode(secret));
+  return crypto.subtle.importKey("raw", hash, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function encryptJSON(secret, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(secret), enc.encode(JSON.stringify(obj)));
+  return b64url(iv) + "." + b64url(ct);
+}
+async function decryptJSON(secret, stored) {
+  const [iv, ct] = stored.split(".");
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64url(iv) }, await aesKey(secret), unb64url(ct));
+  return JSON.parse(dec.decode(pt));
+}
+async function sign(secret, value) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64url(await crypto.subtle.sign("HMAC", key, enc.encode(value)));
+}
+
+// ---------- storage ----------
+async function loadUser(env, id) {
+  const raw = await env.RPC_KV.get("user:" + id);
+  return raw ? decryptJSON(env.SESSION_SECRET, raw) : null;
+}
+async function saveUser(env, id, record) {
+  await env.RPC_KV.put("user:" + id, await encryptJSON(env.SESSION_SECRET, record));
+  const active = JSON.parse((await env.RPC_KV.get("active")) || "[]");
+  const has = active.includes(id);
+  if (record.active && !has) { active.push(id); await env.RPC_KV.put("active", JSON.stringify(active)); }
+  if (!record.active && has) await env.RPC_KV.put("active", JSON.stringify(active.filter((x) => x !== id)));
+}
+
+// ---------- discord api ----------
+async function discordToken(env, params) {
+  const res = await fetch(DISCORD_API + "/oauth2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, ...params }),
+  });
+  if (!res.ok) throw new Error("Discord token request failed (" + res.status + ")");
+  return res.json();
+}
+async function ensureFreshToken(env, id, record) {
+  if (Date.now() < record.tokens.expires_at - 60_000) return record;
+  const t = await discordToken(env, { grant_type: "refresh_token", refresh_token: record.tokens.refresh_token });
+  record.tokens = {
+    access_token: t.access_token,
+    refresh_token: t.refresh_token || record.tokens.refresh_token, // rotation
+    expires_at: Date.now() + t.expires_in * 1000,
+  };
+  await saveUser(env, id, record);
+  return record;
+}
+async function postHeadlessSession(env, record) {
+  const now = Date.now();
+  const { config } = pickRotatorEntry(record.config, record.started_at, now);
+  const activity = buildActivity(config, env.DISCORD_CLIENT_ID, record.started_at, now);
+  const body = { activities: [activity] };
+  if (record.session_token) body.token = record.session_token;
+  const res = await fetch(DISCORD_API + "/users/@me/headless-sessions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + record.tokens.access_token, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error("headless session failed (" + res.status + "): " + (await res.text()).slice(0, 200));
+  const data = await res.json();
+  if (data.token) record.session_token = data.token;
+}
+async function deleteHeadlessSession(record) {
+  if (!record.session_token) return;
+  await fetch(DISCORD_API + "/users/@me/headless-sessions/delete", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + record.tokens.access_token, "Content-Type": "application/json" },
+    body: JSON.stringify({ token: record.session_token }),
+  }).catch(() => {});
+  record.session_token = null;
+}
+
+// ---------- http helpers ----------
+const json = (obj, status = 200) =>
+  new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
+
+async function sessionUserId(env, request) {
+  const cookie = request.headers.get("Cookie") || "";
+  const m = cookie.match(/rpc_session=([^;]+)/);
+  if (!m) return null;
+  const [id, sig] = decodeURIComponent(m[1]).split(".");
+  if (!id || !sig) return null;
+  return (await sign(env.SESSION_SECRET, id)) === sig ? id : null;
+}
+
+// basic per-user rate limit (in-memory; resets when the isolate recycles)
+const hits = new Map();
+function rateLimited(id, limit = 60) {
+  const now = Date.now();
+  const arr = (hits.get(id) || []).filter((t) => now - t < 60_000);
+  arr.push(now);
+  hits.set(id, arr);
+  return arr.length > limit;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (path === "/") return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+
+    if (path === "/auth/login") {
+      const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+      const params = new URLSearchParams({
+        client_id: env.DISCORD_CLIENT_ID,
+        redirect_uri: url.origin + "/auth/callback",
+        response_type: "code",
+        scope: env.DISCORD_SCOPES || DEFAULT_SCOPES,
+        state,
+      });
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: "https://discord.com/oauth2/authorize?" + params,
+          "Set-Cookie": `rpc_state=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
+        },
+      });
+    }
+
+    if (path === "/auth/callback") {
+      const code = url.searchParams.get("code");
+      const state = url.searchParams.get("state");
+      const cookieState = (request.headers.get("Cookie") || "").match(/rpc_state=([^;]+)/)?.[1];
+      if (!code || !state || state !== cookieState) return json({ error: "bad OAuth state" }, 400);
+      const t = await discordToken(env, {
+        grant_type: "authorization_code", code, redirect_uri: url.origin + "/auth/callback",
+      });
+      const meRes = await fetch(DISCORD_API + "/users/@me", {
+        headers: { Authorization: "Bearer " + t.access_token },
+      });
+      if (!meRes.ok) return json({ error: "could not fetch Discord user" }, 502);
+      const me = await meRes.json();
+      const existing = await loadUser(env, me.id);
+      const record = existing || { config: normalizeConfig({}), active: false, started_at: 0, session_token: null };
+      record.profile = { id: me.id, username: me.username, avatar: me.avatar };
+      record.tokens = {
+        access_token: t.access_token, refresh_token: t.refresh_token,
+        expires_at: Date.now() + t.expires_in * 1000,
+      };
+      await saveUser(env, me.id, record);
+      const cookie = me.id + "." + (await sign(env.SESSION_SECRET, me.id));
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: "/",
+          "Set-Cookie": `rpc_session=${encodeURIComponent(cookie)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`,
+        },
+      });
+    }
+
+    if (path === "/auth/logout") {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: "/", "Set-Cookie": "rpc_session=; Path=/; HttpOnly; Secure; Max-Age=0" },
+      });
+    }
+
+    if (path.startsWith("/api/")) {
+      const id = await sessionUserId(env, request);
+      if (!id) return json({ error: "login required" }, 401);
+      if (rateLimited(id)) return json({ error: "slow down" }, 429);
+      let record = await loadUser(env, id);
+      if (!record) return json({ error: "session expired, login again" }, 401);
+
+      if (path === "/api/me" && request.method === "GET")
+        return json({ profile: record.profile, config: record.config, active: record.active,
+                      started_at: record.started_at, last_error: record.last_error || null });
+
+      if (path === "/api/config" && request.method === "PUT") {
+        const cfg = normalizeConfig(await request.json().catch(() => ({})));
+        const errors = validateConfig(cfg);
+        if (errors.length) return json({ errors }, 400);
+        record.config = cfg;
+        await saveUser(env, id, record);
+        if (record.active) { // apply immediately
+          record = await ensureFreshToken(env, id, record);
+          await postHeadlessSession(env, record).catch((e) => { record.last_error = e.message; });
+          await saveUser(env, id, record);
+        }
+        return json({ ok: true, config: cfg });
+      }
+
+      if (path === "/api/start" && request.method === "POST") {
+        record = await ensureFreshToken(env, id, record);
+        record.active = true;
+        record.started_at = Date.now();
+        record.last_error = null;
+        try {
+          await postHeadlessSession(env, record);
+        } catch (e) {
+          record.active = false;
+          record.last_error = e.message;
+          await saveUser(env, id, record);
+          return json({ error: e.message }, 502);
+        }
+        await saveUser(env, id, record);
+        return json({ ok: true, active: true });
+      }
+
+      if (path === "/api/stop" && request.method === "POST") {
+        record = await ensureFreshToken(env, id, record).catch(() => record);
+        await deleteHeadlessSession(record);
+        record.active = false;
+        await saveUser(env, id, record);
+        return json({ ok: true, active: false });
+      }
+
+      return json({ error: "not found" }, 404);
+    }
+
+    return json({ error: "not found" }, 404);
+  },
+
+  // Cron heartbeat: keep every active user's headless session alive,
+  // advance rotators, refresh tokens before they expire.
+  async scheduled(event, env, ctx) {
+    const active = JSON.parse((await env.RPC_KV.get("active")) || "[]");
+    for (const id of active) {
+      try {
+        let record = await loadUser(env, id);
+        if (!record?.active) continue;
+        record = await ensureFreshToken(env, id, record);
+        await postHeadlessSession(env, record);
+        record.last_error = null;
+        await saveUser(env, id, record);
+      } catch (e) {
+        const record = await loadUser(env, id).catch(() => null);
+        if (record) { record.last_error = e.message; await saveUser(env, id, record).catch(() => {}); }
+      }
+    }
+  },
+};

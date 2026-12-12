@@ -1,0 +1,158 @@
+// Pure logic for Discord Custom RPC — Cloud mode.
+// No network, no Cloudflare APIs: everything here is unit-testable with node --test.
+
+export const ACTIVITY_TYPES = {
+  playing: 0,
+  streaming: 1,
+  listening: 2,
+  watching: 3,
+  competing: 5,
+};
+
+export const DEFAULT_CONFIG = {
+  name: "Discord Custom RPC",
+  details: "Building something cool",
+  state: "",
+  type: "playing",
+  platform: "desktop",
+  large_image: "",
+  large_text: "",
+  small_image: "",
+  small_text: "",
+  buttons: [],
+  timer: true, // elapsed timer from start
+  countdown_minutes: 0, // >0 = countdown instead of elapsed
+  stream_url: "",
+  rotator: { enabled: false, interval_seconds: 60, entries: [] },
+};
+
+const MAX_TEXT = 128;
+const MAX_BUTTON_LABEL = 32;
+
+function isHttpUrl(v) {
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/** Validate one activity config. Returns array of error strings (empty = ok). */
+export function validateActivity(cfg) {
+  const errors = [];
+  if (!cfg || typeof cfg !== "object") return ["config must be an object"];
+  if (!cfg.name || typeof cfg.name !== "string" || !cfg.name.trim())
+    errors.push("name is required");
+  for (const f of ["name", "details", "state", "large_text", "small_text"]) {
+    if (cfg[f] != null && String(cfg[f]).length > MAX_TEXT)
+      errors.push(`${f} must be at most ${MAX_TEXT} characters`);
+  }
+  const type = cfg.type ?? "playing";
+  if (!(type in ACTIVITY_TYPES)) errors.push(`unknown activity type: ${type}`);
+  if (type === "streaming" && !isHttpUrl(cfg.stream_url || ""))
+    errors.push("streaming needs a valid stream_url (https://...)");
+  if (cfg.buttons != null) {
+    if (!Array.isArray(cfg.buttons) || cfg.buttons.length > 2)
+      errors.push("buttons: at most 2");
+    else
+      for (const b of cfg.buttons) {
+        if (!b.label || b.label.length > MAX_BUTTON_LABEL)
+          errors.push(`button label must be 1-${MAX_BUTTON_LABEL} characters`);
+        if (!isHttpUrl(b.url || "")) errors.push("button url must be http(s)");
+      }
+  }
+  if (cfg.countdown_minutes != null) {
+    const m = Number(cfg.countdown_minutes);
+    if (!Number.isFinite(m) || m < 0 || m > 10080)
+      errors.push("countdown_minutes must be 0-10080");
+  }
+  return errors;
+}
+
+export function validateConfig(cfg) {
+  const errors = validateActivity(cfg);
+  const r = cfg?.rotator;
+  if (r?.enabled) {
+    if (!Array.isArray(r.entries) || r.entries.length === 0)
+      errors.push("rotator needs at least one entry");
+    const iv = Number(r.interval_seconds ?? 60);
+    if (!Number.isFinite(iv) || iv < 15 || iv > 86400)
+      errors.push("rotator interval_seconds must be 15-86400");
+    for (const [i, e] of (r.entries || []).entries())
+      for (const err of validateActivity({ ...cfg, ...e, rotator: undefined }))
+        errors.push(`rotator entry ${i + 1}: ${err}`);
+  }
+  return errors;
+}
+
+/** Merge user config over defaults, keeping only known fields. */
+export function normalizeConfig(input = {}) {
+  const cfg = { ...DEFAULT_CONFIG, ...input };
+  cfg.buttons = Array.isArray(cfg.buttons) ? cfg.buttons.slice(0, 2) : [];
+  cfg.rotator = {
+    enabled: !!cfg.rotator?.enabled,
+    interval_seconds: Math.max(15, Number(cfg.rotator?.interval_seconds) || 60),
+    entries: Array.isArray(cfg.rotator?.entries) ? cfg.rotator.entries.slice(0, 20) : [],
+  };
+  return cfg;
+}
+
+/** Which rotator entry is active at `nowMs`, given the run started at `startedAtMs`. */
+export function pickRotatorEntry(cfg, startedAtMs, nowMs) {
+  const r = cfg.rotator;
+  if (!r?.enabled || !r.entries?.length) return { config: cfg, index: -1 };
+  const intervalMs = Math.max(15, r.interval_seconds) * 1000;
+  const elapsed = Math.max(0, nowMs - startedAtMs);
+  const index = Math.floor(elapsed / intervalMs) % r.entries.length;
+  return { config: normalizeConfig({ ...cfg, ...r.entries[index], rotator: cfg.rotator }), index };
+}
+
+export function fillPlaceholders(text, nowMs, startedAtMs) {
+  if (!text) return text;
+  const d = new Date(nowMs);
+  const elapsedMin = Math.max(0, Math.floor((nowMs - startedAtMs) / 60000));
+  return String(text)
+    .replaceAll("{time}", d.toISOString().slice(11, 16) + " UTC")
+    .replaceAll("{date}", d.toISOString().slice(0, 10))
+    .replaceAll("{day}", ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][d.getUTCDay()])
+    .replaceAll("{elapsed}", elapsedMin < 60 ? `${elapsedMin}m` : `${Math.floor(elapsedMin/60)}h ${elapsedMin%60}m`);
+}
+
+/**
+ * Build the activity object for POST /users/@me/headless-sessions.
+ * Discord requires name, type, platform and application_id on headless activities.
+ * Buttons travel as labels + metadata.button_urls (gateway activity format).
+ */
+export function buildActivity(cfg, applicationId, startedAtMs, nowMs) {
+  const activity = {
+    name: fillPlaceholders(cfg.name, nowMs, startedAtMs).slice(0, MAX_TEXT),
+    type: ACTIVITY_TYPES[cfg.type ?? "playing"] ?? 0,
+    platform: cfg.platform || "desktop",
+    application_id: String(applicationId),
+  };
+  const details = fillPlaceholders(cfg.details, nowMs, startedAtMs);
+  const state = fillPlaceholders(cfg.state, nowMs, startedAtMs);
+  if (details) activity.details = details.slice(0, MAX_TEXT);
+  if (state) activity.state = state.slice(0, MAX_TEXT);
+  if (activity.type === 1 && cfg.stream_url) activity.url = cfg.stream_url;
+
+  const assets = {};
+  if (cfg.large_image) assets.large_image = cfg.large_image;
+  if (cfg.large_text) assets.large_text = cfg.large_text.slice(0, MAX_TEXT);
+  if (cfg.small_image) assets.small_image = cfg.small_image;
+  if (cfg.small_text) assets.small_text = cfg.small_text.slice(0, MAX_TEXT);
+  if (Object.keys(assets).length) activity.assets = assets;
+
+  if (cfg.countdown_minutes > 0) {
+    activity.timestamps = { start: String(startedAtMs), end: String(startedAtMs + cfg.countdown_minutes * 60000) };
+  } else if (cfg.timer) {
+    activity.timestamps = { start: String(startedAtMs) };
+  }
+
+  if (cfg.buttons?.length) {
+    activity.buttons = cfg.buttons.map((b) => b.label);
+    activity.metadata = { button_urls: cfg.buttons.map((b) => b.url) };
+  }
+  return activity;
+}
