@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, DEFAULT_CONFIG } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -48,8 +48,11 @@ async function loadUser(env, id) {
   const raw = await env.RPC_KV.get("user:" + id);
   return raw ? decryptJSON(env.SESSION_SECRET, raw) : null;
 }
-async function saveUser(env, id, record) {
+// prevActive: pass the record's active flag from before this save; when it
+// did not flip, the "active" index needs no read or write at all.
+async function saveUser(env, id, record, prevActive) {
   await env.RPC_KV.put("user:" + id, await encryptJSON(env.SESSION_SECRET, record));
+  if (prevActive !== undefined && prevActive === !!record.active) return;
   const active = JSON.parse((await env.RPC_KV.get("active")) || "[]");
   const has = active.includes(id);
   if (record.active && !has) { active.push(id); await env.RPC_KV.put("active", JSON.stringify(active)); }
@@ -74,8 +77,7 @@ async function ensureFreshToken(env, id, record) {
     refresh_token: t.refresh_token || record.tokens.refresh_token, // rotation
     expires_at: Date.now() + t.expires_in * 1000,
   };
-  await saveUser(env, id, record);
-  return record;
+  return record; // caller persists; token change shows up in recordSnapshot
 }
 async function postHeadlessSession(env, record) {
   const now = Date.now();
@@ -170,7 +172,7 @@ export default {
         access_token: t.access_token, refresh_token: t.refresh_token,
         expires_at: Date.now() + t.expires_in * 1000,
       };
-      await saveUser(env, me.id, record);
+      await saveUser(env, me.id, record, !!record.active);
       const cookie = me.id + "." + (await sign(env.SESSION_SECRET, me.id));
       return new Response(null, {
         status: 302,
@@ -204,16 +206,19 @@ export default {
         const errors = validateConfig(cfg);
         if (errors.length) return json({ errors }, 400);
         record.config = cfg;
-        await saveUser(env, id, record);
-        if (record.active) { // apply immediately
-          record = await ensureFreshToken(env, id, record);
-          await postHeadlessSession(env, record).catch((e) => { record.last_error = e.message; });
-          await saveUser(env, id, record);
+        if (record.active) { // apply immediately, persist once afterwards
+          try {
+            record = await ensureFreshToken(env, id, record);
+            await postHeadlessSession(env, record);
+            record.last_error = null;
+          } catch (e) { record.last_error = e.message; }
         }
+        await saveUser(env, id, record, !!record.active);
         return json({ ok: true, config: cfg });
       }
 
       if (path === "/api/start" && request.method === "POST") {
+        const prevActive = !!record.active;
         record = await ensureFreshToken(env, id, record);
         record.active = true;
         record.started_at = Date.now();
@@ -223,18 +228,19 @@ export default {
         } catch (e) {
           record.active = false;
           record.last_error = e.message;
-          await saveUser(env, id, record);
+          await saveUser(env, id, record, prevActive);
           return json({ error: e.message }, 502);
         }
-        await saveUser(env, id, record);
+        await saveUser(env, id, record, prevActive);
         return json({ ok: true, active: true });
       }
 
       if (path === "/api/stop" && request.method === "POST") {
+        const prevActive = !!record.active;
         record = await ensureFreshToken(env, id, record).catch(() => record);
         await deleteHeadlessSession(record);
         record.active = false;
-        await saveUser(env, id, record);
+        await saveUser(env, id, record, prevActive);
         return json({ ok: true, active: false });
       }
 
@@ -249,16 +255,24 @@ export default {
   async scheduled(event, env, ctx) {
     const active = JSON.parse((await env.RPC_KV.get("active")) || "[]");
     for (const id of active) {
+      let record = null;
+      let before = null;
       try {
-        let record = await loadUser(env, id);
+        record = await loadUser(env, id);
         if (!record?.active) continue;
+        before = recordSnapshot(record);
         record = await ensureFreshToken(env, id, record);
         await postHeadlessSession(env, record);
         record.last_error = null;
-        await saveUser(env, id, record);
+        // Steady heartbeat = no KV write. Only token rotation, a token
+        // refresh, or an error-state change costs a write (free-tier cap).
+        if (recordChanged(before, record)) await saveUser(env, id, record, true);
       } catch (e) {
-        const record = await loadUser(env, id).catch(() => null);
-        if (record) { record.last_error = e.message; await saveUser(env, id, record).catch(() => {}); }
+        if (record && before !== null) {
+          record.last_error = e.message;
+          if (recordChanged(before, record))
+            await saveUser(env, id, record, true).catch(() => {});
+        }
       }
     }
   },

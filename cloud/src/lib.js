@@ -156,3 +156,25 @@ export function buildActivity(cfg, applicationId, startedAtMs, nowMs) {
   }
   return activity;
 }
+
+/**
+ * Snapshot of everything persisted for a user record. The cron heartbeat
+ * compares before/after and only writes to KV when something actually
+ * changed (session-token rotation, token refresh, error state) — a steady
+ * heartbeat costs zero KV writes, so 24/7 fits the free-tier write cap.
+ */
+export function recordSnapshot(record) {
+  return JSON.stringify({
+    profile: record.profile ?? null,
+    config: record.config ?? null,
+    active: !!record.active,
+    started_at: record.started_at ?? 0,
+    session_token: record.session_token ?? null,
+    last_error: record.last_error ?? null,
+    tokens: record.tokens ?? null,
+  });
+}
+
+export function recordChanged(beforeSnapshot, record) {
+  return recordSnapshot(record) !== beforeSnapshot;
+}

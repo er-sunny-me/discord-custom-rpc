@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.1.0 — 2026-12-12
+
+- **Cloud mode** (`cloud/`): 24/7 Rich Presence on a free Cloudflare Worker —
+  Discord OAuth2 login, dashboard, cron heartbeat, rotator, AES-GCM-encrypted
+  tokens in your own KV. No user token, no selfbot. See `cloud/README.md`
+  for the honest scope situation (`sdk.social_layer_presence`).
+- **Cloud heartbeat KV saver**: the every-minute cron now writes to KV only
+  when something changed (session-token rotation, token refresh, error
+  state) instead of once per user per minute — a steady 24/7 status fits
+  the free-tier 1k writes/day cap. Config saves persist once, and a Discord
+  hiccup while applying a config now reports `last_error` instead of a 500.
+- Tests: +2 cloud (change detection), 46 Python + 9 cloud total.
+
 ## v2.0.0 — 2026-12-12
 
 Everything, 100x. Still local, still open source, still no token.

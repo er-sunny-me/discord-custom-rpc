@@ -71,11 +71,14 @@ Local dev: copy `.dev.vars.example` to `.dev.vars`, fill it in,
 - Cron every minute = 1,440 invocations/day, each re-posting one headless
   session per active user. Even 50 active users ≈ 72k Discord calls/day
   inside ~1,440 Worker invocations — comfortably free for personal/small use.
-- KV free: 100k reads + 1k writes/day. Each heartbeat writes once per active
-  user per minute, so ~1 active user ≈ 1,440 writes/day — slightly over the
-  free write cap. If you hit it, change the cron in `wrangler.toml` to
-  `*/2 * * * *` (every 2 minutes, 720 writes/day): presence stays up,
-  rotator steps just land on 2-minute boundaries.
+- KV free: 100k reads + 1k writes/day. The heartbeat only writes when
+  something actually changed — Discord rotating the session token, an OAuth
+  token refresh, or an error appearing/clearing. A steady status costs
+  **zero writes per heartbeat**, so 24/7 fits the free cap. (If Discord ever
+  starts rotating the session token every minute, writes return to
+  ~1,440/day for one user; then change the cron in `wrangler.toml` to
+  `*/2 * * * *` — presence stays up, rotator steps land on 2-minute
+  boundaries.)
 
 ## How it works
 

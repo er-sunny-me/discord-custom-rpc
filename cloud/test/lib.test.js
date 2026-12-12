@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   validateActivity, validateConfig, normalizeConfig,
-  pickRotatorEntry, buildActivity, fillPlaceholders, DEFAULT_CONFIG,
+  pickRotatorEntry, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -64,4 +64,27 @@ test("buildActivity: countdown + streaming + assets", () => {
 test("placeholders fill time/elapsed", () => {
   const out = fillPlaceholders("up {elapsed} on {day}", NOW, NOW - 90 * 60000);
   assert.match(out, /up 1h 30m on /);
+});
+
+test("recordChanged: steady heartbeat needs no KV write", () => {
+  const record = { profile: { id: "1" }, config: normalizeConfig({}), active: true,
+    started_at: NOW, session_token: "tok", last_error: null,
+    tokens: { access_token: "a", refresh_token: "r", expires_at: NOW + 1000 } };
+  const before = recordSnapshot(record);
+  assert.equal(recordChanged(before, structuredClone(record)), false);
+  // unrelated extra fields do not count as a change
+  assert.equal(recordChanged(before, { ...structuredClone(record), scratch: 1 }), false);
+});
+
+test("recordChanged: token rotation, refresh and errors do write", () => {
+  const record = { config: normalizeConfig({}), active: true, started_at: NOW,
+    session_token: "tok", last_error: null, tokens: { access_token: "a" } };
+  const before = recordSnapshot(record);
+  assert.ok(recordChanged(before, { ...record, session_token: "tok2" }));
+  assert.ok(recordChanged(before, { ...record, tokens: { access_token: "b" } }));
+  assert.ok(recordChanged(before, { ...record, last_error: "boom" }));
+  assert.ok(recordChanged(before, { ...record, active: false }));
+  // clearing a previous error is a change worth persisting once
+  const errored = recordSnapshot({ ...record, last_error: "boom" });
+  assert.ok(recordChanged(errored, record));
 });
