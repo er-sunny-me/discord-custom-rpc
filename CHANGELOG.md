@@ -1,5 +1,36 @@
 # Changelog
 
+## v2.18.0 — 2026-12-13
+
+- **Profile schedule: switch profiles by the clock, local + cloud.**
+  Profiles and quiet hours existed, but changing setup by time of day
+  still meant clicking — Work in the morning, Chill in the evening,
+  every day. `profile_schedule: [{"time": "09:00", "profile": "work",
+  "days": [1,2,3,4,5]}, {"time": "18:00", "profile": "chill"}]` now
+  does it automatically (days 0=Sunday … 6=Saturday, absent = daily,
+  max 20 entries; editor in both dashboards). Semantics are identical
+  in both modes: each boundary fires exactly once, starting after a
+  switch time catches up to the profile that should be live, and a
+  manual switch sticks until the next scheduled time. The schedule is
+  global automation — it lives in the main config, survives every
+  profile switch, is never stored inside a profile snapshot, and
+  travels in backups (same shape both modes). A scheduled profile
+  that doesn't exist is reported once per boundary and the current
+  status stays; editing the schedule re-evaluates immediately. Local
+  switches persist to `config.json` and print in the CLI; cloud uses
+  the city timezone, switches on the 2-minute heartbeat (one KV write
+  per switch, steady heartbeat stays zero-write), and also catches up
+  on Start. A switch inside quiet hours lands hidden and returns
+  wearing the new profile.
+- Tests: 140 → 153 Python (due-boundary/weekday/tie logic, validation,
+  catch-up + manual-sticks + edited-schedule + missing-profile +
+  quiet-hours engine behaviour, profile-strip, API preservation,
+  backup round-trip, dashboard fill→collect under node) and 42 → 44
+  cloud (due entry in timezone, validation, profile-strip, backup).
+  Cross-verified: a local backup with a schedule parses through the
+  real cloud `parseBackup`, and both modes resolve the same boundary
+  key for the same instant.
+
 ## v2.17.0 — 2026-12-13
 
 - **Backup bridge: local ⇄ cloud.** Cloud mode could export/import its

@@ -54,7 +54,15 @@ export const DEFAULT_CONFIG = {
   quiet_hours: { enabled: false, start: "23:00", end: "07:00", days: [0, 1, 2, 3, 4, 5, 6] },
   // Config place for {time}/{weather}/{city}... placeholders (Open-Meteo).
   place: { city: "", country: "", timezone: "", latitude: null, longitude: null },
+  // Profile schedule: switch to a saved profile by the clock, e.g.
+  // [{ time: "09:00", profile: "Work", days: [1,2,3,4,5] },
+  //  { time: "18:00", profile: "Chill" }] (days 0=Sunday, absent = daily).
+  // Global automation: it lives in the main config, survives profile
+  // switches, and is never stored inside a profile snapshot.
+  profile_schedule: [],
 };
+
+export const MAX_SCHEDULE = 20;
 
 const MAX_TEXT = 128;
 const MAX_BUTTON_LABEL = 32;
@@ -156,6 +164,21 @@ export function validateConfig(cfg) {
         errors.push(`rotator entry ${i + 1}: ${err}`);
     }
   }
+  const schedule = cfg?.profile_schedule;
+  if (schedule != null) {
+    if (!Array.isArray(schedule) || schedule.length > MAX_SCHEDULE)
+      errors.push(`profile_schedule must be a list of at most ${MAX_SCHEDULE} entries`);
+    else for (const [i, e] of schedule.entries()) {
+      if (parseHHMM(e?.time) === null)
+        errors.push(`profile schedule entry ${i + 1}: time must be 24-hour HH:MM (e.g. 09:00)`);
+      const nameError = validateProfileName(e?.profile);
+      if (nameError)
+        errors.push(`profile schedule entry ${i + 1}: profile — ${nameError}`);
+      if (e?.days != null && (!Array.isArray(e.days) || e.days.length === 0
+          || e.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)))
+        errors.push(`profile schedule entry ${i + 1}: days must be weekday numbers 0-6 (0=Sunday; omit for every day)`);
+    }
+  }
   return errors;
 }
 
@@ -166,6 +189,27 @@ const ENTRY_KEYS = [
   "buttons", "timer", "countdown_minutes", "mode", "custom_status",
   "party_current", "party_max",
 ];
+
+/**
+ * Schedule entries, whitelist-shaped but not silently repaired: a bad
+ * time/profile/days stays visible so validateConfig can refuse it with
+ * a reason instead of the entry quietly vanishing on save/import.
+ */
+function normalizeSchedule(input) {
+  if (!Array.isArray(input)) return [];
+  // No cap here: validateConfig refuses >MAX_SCHEDULE with a reason,
+  // so an over-long list is never silently trimmed on save/import.
+  return input.map((e) => {
+    const out = {
+      time: String(e?.time || "").trim(),
+      profile: String(e?.profile || "").trim(),
+    };
+    if (Array.isArray(e?.days))
+      out.days = [...new Set(e.days)].sort((a, b) => a - b);
+    else if (e?.days != null) out.days = e.days; // validateConfig refuses it
+    return out;
+  });
+}
 
 function normalizeButtons(buttons) {
   if (!Array.isArray(buttons)) return [];
@@ -217,6 +261,7 @@ export function normalizeConfig(input = {}) {
   cfg.party_current = Math.max(0, Math.floor(Number(cfg.party_current) || 0));
   cfg.party_max = Math.max(0, Math.floor(Number(cfg.party_max) || 0));
   cfg.autostop_minutes = Math.max(0, Math.floor(Number(cfg.autostop_minutes) || 0));
+  cfg.profile_schedule = normalizeSchedule(cfg.profile_schedule);
   const q = cfg.quiet_hours || {};
   cfg.quiet_hours = {
     enabled: !!q.enabled,
@@ -263,7 +308,9 @@ export function normalizeProfiles(input) {
   for (const [name, cfg] of Object.entries(input)) {
     if (Object.keys(out).length >= MAX_PROFILES) break;
     if (validateProfileName(name) || !cfg || typeof cfg !== "object") continue;
-    out[name.trim()] = normalizeConfig(cfg);
+    const normalized = normalizeConfig(cfg);
+    normalized.profile_schedule = []; // schedule is global, not per-profile
+    out[name.trim()] = normalized;
   }
   return out;
 }
@@ -324,6 +371,7 @@ export function parseBackup(input) {
       continue;
     }
     const cfg = normalizeConfig(raw);
+    cfg.profile_schedule = []; // schedule lives in the main config only
     for (const e of validateConfig(cfg)) errors.push(`profile "${name.trim()}": ${e}`);
     profiles[name.trim()] = cfg;
   }
@@ -465,6 +513,50 @@ export function isQuietTime(cfg, nowMs) {
     return false;
   }
   return normalizeQuietDays(q.days).includes(startDay);
+}
+
+/**
+ * Latest profile-schedule boundary at or before `nowMs`, in the place
+ * timezone (UTC when unset — same rule as quiet hours). Returns
+ * { key, profile } or null. The key names one concrete boundary
+ * ("2026-12-13 09:00 Work") so the heartbeat can fire each boundary
+ * exactly once: a manual switch sticks until the next boundary, while
+ * starting after a boundary catches up to the profile that should be
+ * live. Looks back 8 days, so a weekdays-only schedule still resolves
+ * on Sunday. Same semantics as local mode's due_schedule_entry.
+ */
+export function dueScheduleEntry(cfg, nowMs) {
+  const schedule = cfg?.profile_schedule;
+  if (!Array.isArray(schedule) || !schedule.length) return null;
+  const parts = tzParts(nowMs, cfg.place?.timezone);
+  const nowMinutes = (Number(parts.time.slice(0, 2)) % 24) * 60
+    + Number(parts.time.slice(3, 5));
+  const today = DAYS.indexOf(parts.day);
+  const [y, m, d] = parts.date.split("-").map(Number);
+  let best = null; // { date, minutes, profile }
+  for (const entry of schedule) {
+    const minutes = parseHHMM(entry?.time);
+    const profile = String(entry?.profile || "").trim();
+    if (minutes === null || !profile) continue;
+    const days = Array.isArray(entry.days)
+      ? entry.days.filter((x) => Number.isInteger(x) && x >= 0 && x <= 6)
+      : null;
+    for (let back = 0; back < 8; back++) {
+      const weekday = ((today - back) % 7 + 7) % 7;
+      if (days && !days.includes(weekday)) continue;
+      if (back === 0 && minutes > nowMinutes) continue; // still ahead today
+      const date = new Date(Date.UTC(y, m - 1, d - back))
+        .toISOString().slice(0, 10);
+      if (!best || date > best.date
+          || (date === best.date && minutes >= best.minutes))
+        best = { date, minutes, profile }; // last listed wins ties
+      break; // only this entry's most recent boundary can win
+    }
+  }
+  if (!best) return null;
+  const hh = String(Math.floor(best.minutes / 60)).padStart(2, "0");
+  const mm = String(best.minutes % 60).padStart(2, "0");
+  return { key: `${best.date} ${hh}:${mm} ${best.profile}`, profile: best.profile };
 }
 
 function tzParts(nowMs, timezone) {
@@ -651,6 +743,7 @@ export function recordSnapshot(record) {
     session_token: record.session_token ?? null,
     last_error: record.last_error ?? null,
     quiet: !!record.quiet,
+    schedule_fired: record.schedule_fired ?? null,
     tokens: record.tokens ?? null,
   });
 }

@@ -4,7 +4,7 @@ import {
   validateActivity, validateConfig, normalizeConfig,
   pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
-  parseHHMM, isQuietTime,
+  parseHHMM, isQuietTime, dueScheduleEntry,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -558,4 +558,62 @@ test("normalizeConfig drops unknown keys everywhere", () => {
   assert.equal(cfg.quiet_hours.junk, undefined);
   assert.equal(cfg.place.junk, undefined);
   assert.equal(cfg.place.city, "Delhi");
+});
+
+test("profile schedule: due entry, weekdays, timezone", () => {
+  const cfg = normalizeConfig({
+    profile_schedule: [
+      { time: "09:00", profile: "Work", days: [1, 2, 3, 4, 5] },
+      { time: "18:00", profile: "Chill" },
+    ],
+    place: { timezone: "Asia/Kolkata" },
+  });
+  // Dec 2026 IST: 11=Fri, 12=Sat, 13=Sun, 14=Mon.
+  const ist = (d, h, m = 0) => Date.UTC(2026, 11, d, h, m) - 5.5 * 3600_000;
+  assert.equal(dueScheduleEntry(cfg, ist(14, 8, 59)).profile, "Chill");
+  assert.deepEqual(dueScheduleEntry(cfg, ist(14, 9, 0)),
+    { key: "2026-12-14 09:00 Work", profile: "Work" });
+  assert.equal(dueScheduleEntry(cfg, ist(14, 17, 59)).profile, "Work");
+  assert.equal(dueScheduleEntry(cfg, ist(14, 18, 0)).profile, "Chill");
+  // Saturday 10:00: no Work today, last boundary Friday 18:00.
+  assert.deepEqual(dueScheduleEntry(cfg, ist(12, 10, 0)),
+    { key: "2026-12-11 18:00 Chill", profile: "Chill" });
+  assert.equal(dueScheduleEntry(normalizeConfig({}), ist(14, 10)), null);
+  // Tie at the same time: last listed wins (same as local mode).
+  const tie = normalizeConfig({ profile_schedule: [
+    { time: "09:00", profile: "First" }, { time: "09:00", profile: "Second" }] });
+  assert.equal(dueScheduleEntry(tie, Date.UTC(2026, 11, 14, 10)).profile, "Second");
+});
+
+test("profile schedule: validation refuses junk, profiles never carry it", () => {
+  assert.deepEqual(validateConfig(normalizeConfig(
+    { profile_schedule: [{ time: "09:00", profile: "Work", days: [1, 2] }] })), []);
+  for (const bad of [[{ time: "9am", profile: "Work" }],
+                     [{ time: "09:00", profile: "" }],
+                     [{ time: "09:00", profile: "Work", days: [] }],
+                     [{ time: "09:00", profile: "Work", days: [7] }],
+                     Array.from({ length: 21 },
+                       () => ({ time: "09:00", profile: "Work" }))])
+    assert.ok(validateConfig(normalizeConfig({ profile_schedule: bad })).length,
+      JSON.stringify(bad));
+  // Unknown keys inside an entry are dropped, never stored.
+  const cfg = normalizeConfig({ profile_schedule: [
+    { time: "09:00", profile: "Work", token: "junk" }] });
+  assert.deepEqual(cfg.profile_schedule, [{ time: "09:00", profile: "Work" }]);
+  // A profile snapshot never carries the schedule; backup keeps it
+  // only on the main config.
+  const backup = makeBackup(cfg, { Work: cfg });
+  assert.deepEqual(backup.config.profile_schedule,
+    [{ time: "09:00", profile: "Work" }]);
+  assert.deepEqual(backup.profiles.Work.profile_schedule, []);
+  const parsed = parseBackup(backup);
+  assert.equal(parsed.errors, undefined);
+  assert.deepEqual(parsed.config.profile_schedule,
+    [{ time: "09:00", profile: "Work" }]);
+  assert.deepEqual(parsed.profiles.Work.profile_schedule, []);
+  // A junk schedule in a backup refuses the whole import.
+  const junk = parseBackup({ format: BACKUP_FORMAT, version: 1,
+    config: { name: "ok", profile_schedule: [{ time: "9am", profile: "W" }] },
+    profiles: {} });
+  assert.ok(junk.errors.some((e) => e.includes("profile schedule")));
 });

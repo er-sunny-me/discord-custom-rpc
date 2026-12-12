@@ -108,6 +108,14 @@ small{color:var(--muted)}
 <div class="btns"><button class="ghost" onclick="saveProfile()">Save profile</button></div>
 <small>Saving captures the form as-is, even before Save &amp; apply, and
 never changes your live status. Same name again = update that profile.</small>
+<h3 style="margin-top:20px">Profile schedule</h3>
+<div id="sched_rows"></div>
+<div class="btns"><button class="ghost" onclick="addSchedRow()">+ Add scheduled switch</button></div>
+<datalist id="profile_names"></datalist>
+<small>Switch profiles by the clock — e.g. Work at 09:00 on weekdays,
+Chill at 18:00. Starting after a switch time catches up at once; a
+manual switch sticks until the next scheduled time. Save &amp; apply
+to use it.</small>
 <h3 style="margin-top:20px">Backup — local ⇄ cloud</h3>
 <div class="btns"><button class="ghost" onclick="exportBackup()">Export backup</button>
 <button class="ghost" onclick="document.getElementById('backup_file').click()">Import backup</button>
@@ -125,6 +133,7 @@ const $=id=>document.getElementById(id);
 const FIELDS=["client_id","activity_type","platform","details","state","large_image",
 "large_text","small_image","small_text","stream_url"];
 let cfg={};
+let schedRows=[];
 function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
  $("activity_type").value=c.activity_type||"playing";
  // An epoch start_timestamp (timer already running since a fixed time)
@@ -151,7 +160,37 @@ function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
  $("rot_shuffle").checked=!!r.shuffle;
  $("rot_interval").value=r.interval_seconds||30;
  if(r.entries)$("rot_entries").value=JSON.stringify(r.entries,null,1);
- cityStatus();preview();}
+ schedRows=(c.profile_schedule||[]).map(e=>({time:e.time||"09:00",
+  profile:e.profile||"",days:Array.isArray(e.days)?e.days.slice():null}));
+ renderSched();cityStatus();preview();}
+const DAY_PRESETS={every:null,weekdays:[1,2,3,4,5],weekends:[0,6]};
+function schedPreset(days){if(!days||days.length===7)return "every";
+ if(JSON.stringify(days)==="[1,2,3,4,5]")return "weekdays";
+ if(JSON.stringify(days)==="[0,6]")return "weekends";return "custom";}
+function renderSched(){const box=$("sched_rows");box.innerHTML="";
+ if(!schedRows.length){box.innerHTML="<small>No scheduled switches.</small>";return;}
+ schedRows.forEach((r,i)=>{const row=document.createElement("div");
+  row.className="row";row.style.gridTemplateColumns="110px 1fr 1fr auto";
+  row.style.marginBottom="8px";
+  const time=document.createElement("input");time.type="time";time.value=r.time;
+  time.oninput=()=>{r.time=time.value;};
+  const prof=document.createElement("input");prof.value=r.profile;
+  prof.placeholder="Profile name";prof.setAttribute("list","profile_names");
+  prof.oninput=()=>{r.profile=prof.value;};
+  const days=document.createElement("select");
+  [["every","Every day"],["weekdays","Weekdays"],["weekends","Weekends"]]
+   .forEach(([v,label])=>{const o=document.createElement("option");
+    o.value=v;o.textContent=label;days.appendChild(o);});
+  if(schedPreset(r.days)==="custom"){const o=document.createElement("option");
+   o.value="custom";o.textContent="Custom days (from config)";days.appendChild(o);}
+  days.value=schedPreset(r.days);
+  days.onchange=()=>{if(days.value!=="custom")r.days=DAY_PRESETS[days.value];};
+  const del=document.createElement("button");del.className="danger";
+  del.textContent="×";del.title="Remove this scheduled switch";
+  del.onclick=()=>{schedRows.splice(i,1);renderSched();};
+  row.append(time,prof,days,del);box.appendChild(row);});}
+function addSchedRow(){schedRows.push({time:"09:00",profile:"",days:[1,2,3,4,5]});
+ renderSched();}
 function cityStatus(){const p=cfg.place||{};
  $("city_status").textContent=p.city?p.city+", "+(p.country||"")+" — weather placeholders live.":
   "No city set — weather placeholders stay empty.";
@@ -206,6 +245,11 @@ function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim()
   if($("rot_shuffle").checked)c.rotator.shuffle=true;}
   catch(e){if($("rot_enabled").checked)throw e;c.rotator=cfg.rotator;}}
  else delete c.rotator;
+ const sched=schedRows.filter(r=>r.profile.trim()).map(r=>{
+  if(!r.time)throw new Error("Profile schedule: every switch needs a time.");
+  const e={time:r.time,profile:r.profile.trim()};
+  if(r.days&&r.days.length<7)e.days=r.days;return e;});
+ if(sched.length)c.profile_schedule=sched;else delete c.profile_schedule;
  return c;}
 function preview(){const t=$("activity_type").value;
  $("p_kind").textContent={playing:"Playing",listening:"Listening to",watching:"Watching",
@@ -228,6 +272,9 @@ async function save(){try{await api("/api/config",{config:collect()});
  note("Saved and applied ✓");status();}catch(e){note(e.message,true);}}
 async function act(p){try{await api(p,{});note("Done ✓");status();}catch(e){note(e.message,true);}}
 function fillSelect(id,names,selected){const el=$(id);el.innerHTML="";
+ if(id==="profiles"){const dl=$("profile_names");dl.innerHTML="";
+  names.forEach(n=>{const o=document.createElement("option");
+   o.value=n;dl.appendChild(o);});}
  (names.length?names:["(none)"]).forEach(n=>{const o=document.createElement("option");
   o.textContent=n;o.value=n;el.appendChild(o);});
  if(selected&&names.includes(selected))el.value=selected;}
@@ -273,7 +320,8 @@ async function status(){try{const s=await api("/api/status");
   s.running?"● waiting for Discord":
   s.auto_stopped?"● auto-stopped":"● stopped";
  el.className="pill "+(s.connected?"on":"off");
- if(s.last_error&&!s.connected)note(s.last_error,true);}catch(e){}}
+ if(s.schedule_error)note(s.schedule_error,true);
+ else if(s.last_error&&!s.connected)note(s.last_error,true);}catch(e){}}
 (async()=>{try{fill((await api("/api/config")).config);
  fillSelect("profiles",(await api("/api/profiles")).profiles);
  fillSelect("presets",(await api("/api/presets")).presets);

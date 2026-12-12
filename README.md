@@ -99,6 +99,18 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   profile) as one JSON file you can keep or share as a setup; importing
   replaces both, applies live when your status is on, and a backup never
   contains tokens.
+- **Profile schedule** — switch profiles by the clock:
+  `profile_schedule: [{"time": "09:00", "profile": "work", "days": [1,2,3,4,5]},
+  {"time": "18:00", "profile": "chill"}]` (`days` 0=Sunday … 6=Saturday,
+  absent = every day). Work profile on weekday mornings, Chill in the
+  evening, no clicks. Starting after a switch time catches up to the
+  profile that should be live; a manual switch sticks until the next
+  scheduled time. The schedule is global automation — it survives every
+  profile switch and is never stored inside a profile (profiles stay
+  pure status snapshots, quiet hours and all). A scheduled profile that
+  doesn't exist is reported once and your current status stays. Editor
+  in both dashboards; cloud uses your city timezone and switches land
+  on the 2-minute heartbeat. The schedule also travels in backups.
 - **Backup — local ⇄ cloud** — both dashboards export/import the *same*
   backup file, so your setup moves between local and cloud mode without
   retyping: export here, import in the cloud dashboard (or the reverse).
@@ -183,6 +195,7 @@ and v1 configs need no changes.
 | `rotator` | `{enabled, interval_seconds, entries[], shuffle}` — entry may add `duration_seconds`; `shuffle: true` = fresh random order every cycle, each entry once |
 | `autostop_minutes` | Stop + clear after N minutes (0/absent = never, max 43200) |
 | `quiet_hours` | `{"enabled", "start": "23:00", "end": "07:00", "days": [1,2,3,4,5]}` — status hides inside the window on those start-days (0=Sun, absent = daily), returns by itself |
+| `profile_schedule` | `[{"time": "09:00", "profile": "work", "days": [1,2,3,4,5]}]` — switch to that profile at that time on those days (0=Sun, absent = daily, max 20); manual switches stick until the next scheduled time |
 | `place` | `{"city", "country", "latitude", "longitude"}` for `{weather}`/`{temp}`/`{city}` (dashboard city search fills it) |
 
 ## FAQ
@@ -208,8 +221,8 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 140 tests, no Discord needed
-cd cloud && node --test                   # 42 cloud tests
+python -m unittest discover -s tests -v   # 153 tests, no Discord needed
+cd cloud && node --test                   # 44 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

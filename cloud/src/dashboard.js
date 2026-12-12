@@ -340,7 +340,7 @@ footer{border-top:1px solid var(--line);margin-top:20px}
 const $=s=>document.querySelector(s);
 let me=null, cfg=null, toastTimer=null, place=null;
 let view="home", activeTab="all", dirty=false, lastFocusId="f_details";
-let rotRows=[], gameSuggest=null, lastAuto={details:"",state:"",small_image:"",small_text:""}, lastAutoBtns="[]", lastAutoParty="0/0";
+let rotRows=[], schedRows=[], gameSuggest=null, lastAuto={details:"",state:"",small_image:"",small_text:""}, lastAutoBtns="[]", lastAutoParty="0/0";
 let autoApply=false, autoTimer=null, demoStart=Date.now()-1454000;
 let saving=false, saveQueued=false, retryTimer=null;
 
@@ -544,6 +544,7 @@ async function boot(){
       if(tz) place={city:place?.city||"",country:place?.country||"",timezone:tz,latitude:place?.latitude??null,longitude:place?.longitude??null};
     }
     rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
+    schedRows=schedFromCfg(cfg);
     if(location.hash==="#home"){ view="home"; renderHome(); }
     else{ view="dashboard"; renderDashboard(); }
   }catch(e){
@@ -713,6 +714,13 @@ function renderDashboard(){
     +'<div class="chips" style="margin-top:10px">'
       +'<input id="f_profile_name" placeholder="Profile name (e.g. Work)" maxlength="40" style="max-width:220px">'
       +'<button type="button" class="btn ghost sm" onclick="saveProfile()">Save current as profile</button>'
+    +'</div>'
+    +'<div style="margin-top:14px"><span class="subcard-title">Profile schedule</span> '
+    +'<span class="subcard-hint">Switch profiles by the clock — Work at 09:00 on weekdays, Chill at 18:00. Starting after a switch time catches up; a manual switch sticks until the next scheduled time. Uses your city timezone; switches land on the 2-minute heartbeat.</span></div>'
+    +'<div id="sched_list" style="margin-top:8px"></div>'
+    +'<datalist id="profile_names"></datalist>'
+    +'<div class="chips" style="margin-top:8px">'
+      +'<button type="button" class="btn ghost sm" onclick="addSchedRow()">+ Add scheduled switch</button>'
     +'</div>'
     +'<div class="chips" style="margin-top:10px">'
       +'<button type="button" class="btn ghost sm" onclick="exportBackup()" title="Download config + all profiles as one JSON file">Export backup</button>'
@@ -959,6 +967,7 @@ function renderDashboard(){
   else if(p.accent_color!=null)bn.style.background="#"+Number(p.accent_color).toString(16).padStart(6,"0");
 
   renderRotatorList();
+  renderSchedList();
   switchTab(activeTab);
   preview();
   loadGames("");
@@ -1035,6 +1044,34 @@ function renderRotatorList(){
     +'</div>').join("");
 }
 function addRotRow(){ rotRows.push({details:"",state:"",duration:""}); renderRotatorList(); onEdit(); }
+
+const DAY_PRESETS={every:null,weekdays:[1,2,3,4,5],weekends:[0,6]};
+function schedFromCfg(c){return (c?.profile_schedule||[]).map(e=>({time:e.time||"09:00",
+  profile:e.profile||"",days:Array.isArray(e.days)?e.days.slice():null}));}
+function schedPreset(days){if(!days||days.length===7)return "every";
+  if(JSON.stringify(days)==="[1,2,3,4,5]")return "weekdays";
+  if(JSON.stringify(days)==="[0,6]")return "weekends";return "custom";}
+function renderSchedList(){
+  const box=$("#sched_list");
+  if(!box)return;
+  const dl=$("#profile_names");
+  if(dl)dl.innerHTML=(me?.profiles||[]).map(n=>'<option value="'+esc(n)+'">').join("");
+  if(!schedRows.length){box.innerHTML='<span class="subcard-hint">No scheduled switches.</span>';return;}
+  box.innerHTML=schedRows.map((r,i)=>{
+    const preset=schedPreset(r.days);
+    const opts=[["every","Every day"],["weekdays","Weekdays"],["weekends","Weekends"]]
+      .concat(preset==="custom"?[["custom","Custom days (from backup)"]]:[])
+      .map(o=>'<option value="'+o[0]+'"'+(preset===o[0]?" selected":"")+'>'+o[1]+'</option>').join("");
+    return '<div class="rot-item" style="grid-template-columns:120px 1fr 1fr auto;margin-bottom:8px">'
+    +'<input type="time" value="'+esc(r.time)+'" title="Switch time" oninput="schedRows['+i+'].time=this.value;onEdit()">'
+    +'<input placeholder="Profile name" list="profile_names" value="'+esc(r.profile)+'" oninput="schedRows['+i+'].profile=this.value;onEdit()">'
+    +'<select onchange="setSchedDays('+i+',this.value)">'+opts+'</select>'
+    +'<button type="button" class="icon-btn" onclick="delSchedRow('+i+')" title="Remove">✕</button>'
+    +'</div>';}).join("");
+}
+function setSchedDays(i,v){ if(v!=="custom")schedRows[i].days=DAY_PRESETS[v]; onEdit(); }
+function addSchedRow(){ schedRows.push({time:"09:00",profile:"",days:[1,2,3,4,5]}); renderSchedList(); onEdit(); }
+function delSchedRow(i){ schedRows.splice(i,1); renderSchedList(); onEdit(); }
 function delRotRow(i){ rotRows.splice(i,1); renderRotatorList(); onEdit(); }
 
 function onEdit(){
@@ -1340,6 +1377,9 @@ function collect(){
     quiet_hours:{enabled:v("f_quiet_on")==="1",start:v("f_quiet_start")||"23:00",end:v("f_quiet_end")||"07:00",
       days:[...document.querySelectorAll(".f_quiet_day")].filter(el=>el.checked).map(el=>Number(el.value))},
     place:place||{city:"",country:"",timezone:"",latitude:null,longitude:null},
+    profile_schedule:schedRows.filter(r=>r.profile.trim()).map(r=>{
+      const e={time:r.time||"09:00",profile:r.profile.trim()};
+      if(r.days&&r.days.length<7)e.days=r.days;return e;}),
     rotator:{enabled:v("f_rot_on")==="1",interval_seconds:Math.max(15,Number(v("f_interval"))||60),entries,shuffle:v("f_rot_shuffle")==="1"}
   };
 }
@@ -1642,6 +1682,7 @@ async function applyProfile(name){
     if(d.echoed!==undefined)me.echoed=d.echoed;
     place=cfg.place||null;
     rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
+    schedRows=schedFromCfg(cfg);
     renderDashboard(); markDirty(false);
     toast(d.applied?'Profile "'+name+'" is live ✓':'Profile "'+name+'" loaded ✓',true);
     if(d.last_error)$("#msg").textContent=d.last_error;
@@ -1670,6 +1711,7 @@ async function importBackup(input){
     if(d.echoed!==undefined)me.echoed=d.echoed;
     place=cfg.place||null;
     rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
+    schedRows=schedFromCfg(cfg);
     renderDashboard(); markDirty(false);
     toast(d.applied?"Backup imported and live ✓":"Backup imported ✓",true);
     if(d.last_error)$("#msg").textContent=d.last_error;

@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.17.0"
+VERSION = "2.18.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
@@ -76,7 +76,9 @@ ACTIVITY_KEYS = frozenset({
     "start_timestamp", "end_timestamp",
 })
 CONFIG_KEYS = ACTIVITY_KEYS | {"client_id", "rotator", "autostop_minutes", "place",
-                               "quiet_hours"}
+                               "quiet_hours", "profile_schedule"}
+SCHEDULE_KEYS = frozenset({"time", "profile", "days"})
+MAX_SCHEDULE = 20  # same cap as cloud mode
 QUIET_KEYS = frozenset({"enabled", "start", "end", "days"})
 ROTATOR_KEYS = frozenset({"enabled", "interval_seconds", "entries", "shuffle"})
 # Same shape as cloud mode's place (dashboard city search fills it).
@@ -249,6 +251,39 @@ def validate_config(config: dict) -> dict:
                     '"quiet_hours" start and end must differ (equal = never '
                     "quiet; set enabled to false instead).")
 
+    schedule = config.get("profile_schedule")
+    if schedule is not None:
+        if not isinstance(schedule, list) or len(schedule) > MAX_SCHEDULE:
+            raise ConfigError(
+                f'"profile_schedule" must be a list of at most {MAX_SCHEDULE} '
+                'entries like {"time": "09:00", "profile": "work", '
+                '"days": [1, 2, 3, 4, 5]}.')
+        for i, entry in enumerate(schedule, 1):
+            if not isinstance(entry, dict):
+                raise ConfigError(f"Profile schedule entry {i} must be an object.")
+            _check_unknown_keys(entry, SCHEDULE_KEYS,
+                                where=f"Profile schedule entry {i}: ")
+            if parse_hhmm(entry.get("time")) is None:
+                raise ConfigError(
+                    f'Profile schedule entry {i}: "time" must be 24-hour '
+                    '"HH:MM" (e.g. "09:00").')
+            entry["time"] = str(entry["time"]).strip()
+            try:
+                entry["profile"] = validate_profile_name(entry.get("profile"))
+            except ConfigError as exc:
+                raise ConfigError(
+                    f'Profile schedule entry {i}: "profile" — {exc}') from exc
+            days = entry.get("days")
+            if days is not None:
+                if (not isinstance(days, list) or not days or any(
+                        isinstance(d, bool) or not isinstance(d, int)
+                        or not 0 <= d <= 6 for d in days)):
+                    raise ConfigError(
+                        f'Profile schedule entry {i}: "days" must be a '
+                        "non-empty list of weekday numbers 0-6 "
+                        "(0=Sunday … 6=Saturday; omit it for every day).")
+                entry["days"] = sorted(set(days))
+
     place = config.get("place")
     if place is not None:
         if not isinstance(place, dict):
@@ -405,6 +440,9 @@ def save_profile(name: str, config: dict,
     always loads.
     """
     cleaned = validate_profile_name(name)
+    # The schedule is global automation, not part of a status snapshot:
+    # it lives in the main config and survives every profile switch.
+    config = {k: v for k, v in config.items() if k != "profile_schedule"}
     validated = validate_config(config)
     profiles_dir.mkdir(parents=True, exist_ok=True)
     path = profiles_dir / f"{cleaned}.json"
@@ -593,6 +631,7 @@ def local_to_cloud_config(config: dict, warnings: list[str],
                         "days": [0, 1, 2, 3, 4, 5, 6]},
         "place": {"city": "", "country": "", "timezone": "",
                   "latitude": None, "longitude": None},
+        "profile_schedule": [],
     }
     cloud.update(out)
     quiet = config.get("quiet_hours")
@@ -615,6 +654,11 @@ def local_to_cloud_config(config: dict, warnings: list[str],
     if config.get("rotator"):
         cloud["rotator"] = _rotator_local_to_cloud(
             config["rotator"], warnings, where)
+    if config.get("profile_schedule"):
+        # Same shape in both modes; profile names travel as-is, so the
+        # schedule fires only where a profile with that name exists.
+        cloud["profile_schedule"] = json.loads(
+            json.dumps(config["profile_schedule"]))
     return cloud
 
 
@@ -722,6 +766,8 @@ def cloud_to_local_config(cfg: dict, client_id: str, warnings: list[str],
         if rotator.get("shuffle"):
             converted_rotator["shuffle"] = True
         out["rotator"] = converted_rotator
+    if cfg.get("profile_schedule"):
+        out["profile_schedule"] = cfg["profile_schedule"]
     return validate_config(out)
 
 
@@ -892,6 +938,47 @@ def in_quiet_hours(config: dict, now: float) -> bool:
     valid = {d for d in days if isinstance(d, int) and not isinstance(d, bool)
              and 0 <= d <= 6} if isinstance(days, list) else set()
     return start_day in valid
+
+
+def due_schedule_entry(config: dict, now: float) -> tuple[str, str] | None:
+    """Latest profile-schedule boundary at or before `now` (local time).
+
+    Returns (boundary_key, profile_name) or None. The key names one
+    concrete boundary ("2026-12-13 09:00 work"), so the engine can fire
+    each boundary exactly once: a manual profile switch then sticks
+    until the next boundary, while starting the app after a boundary
+    catches up to the profile that should be live. Looks back 8 days,
+    so a weekdays-only schedule still resolves on Sunday.
+    """
+    schedule = config.get("profile_schedule") or []
+    if not schedule:
+        return None
+    moment = datetime.fromtimestamp(now)
+    best = None  # (boundary datetime, profile)
+    for entry in schedule:
+        minutes = parse_hhmm(entry.get("time"))
+        profile = entry.get("profile")
+        if minutes is None or not profile:
+            continue
+        days = entry.get("days")
+        valid = ({d for d in days if isinstance(d, int)
+                  and not isinstance(d, bool) and 0 <= d <= 6}
+                 if isinstance(days, list) else None)
+        for back in range(8):
+            day = moment.date().fromordinal(moment.date().toordinal() - back)
+            weekday = (day.weekday() + 1) % 7  # 0=Sunday … 6=Saturday
+            if valid is not None and weekday not in valid:
+                continue
+            boundary = datetime(day.year, day.month, day.day,
+                                minutes // 60, minutes % 60)
+            if boundary > moment:
+                continue  # today's slot is still ahead; try yesterday
+            if best is None or boundary >= best[0]:  # last listed wins ties
+                best = (boundary, str(profile))
+            break  # only this entry's most recent boundary can win
+    if best is None:
+        return None
+    return f"{best[0]:%Y-%m-%d %H:%M} {best[1]}", best[1]
 
 
 def _parse_date(value: str) -> date | None:
@@ -1301,10 +1388,18 @@ class PresenceEngine:
     """
 
     def __init__(self, config: dict, presence_factory=None, clock=time.time,
-                 weather_cache: WeatherCache | None = None):
+                 weather_cache: WeatherCache | None = None,
+                 profile_loader=None, on_schedule_switch=None):
         self._lock = threading.Lock()
         self._factory = presence_factory or (lambda cid: Presence(cid))
         self._clock = clock
+        # Profile schedule: loader(name) -> config dict; the switch
+        # callback persists the new config (must not call the engine).
+        self._profile_loader = profile_loader
+        self._on_schedule_switch = on_schedule_switch
+        self._schedule_fired: str | None = None
+        self.scheduled_profile: str | None = None
+        self.schedule_error: str | None = None
         self._weather = weather_cache or WeatherCache(clock=clock)
         self.config = validate_config(json.loads(json.dumps(config)))
         self.rpc = None
@@ -1333,7 +1428,10 @@ class PresenceEngine:
                 "quiet": self.running and in_quiet_hours(self.config, now),
                 "quiet_hours": self.config.get("quiet_hours") or
                     {"enabled": False, "start": "23:00", "end": "07:00"},
-                "last_error": self.last_error,
+                "profile_schedule": self.config.get("profile_schedule") or [],
+                "scheduled_profile": self.scheduled_profile,
+                "schedule_error": self.schedule_error,
+                "last_error": self.schedule_error or self.last_error,
                 "activity": {k: (v.name.lower() if hasattr(v, "name") else v)
                              for k, v in activity.items()},
                 "rotator": {
@@ -1366,8 +1464,56 @@ class PresenceEngine:
         with self._lock:
             if config["client_id"] != self.config["client_id"]:
                 self._close_locked()
+            if (config.get("profile_schedule")
+                    != self.config.get("profile_schedule")):
+                # Edited schedule: re-evaluate from scratch, so the
+                # profile that should be live now catches up at once.
+                # An unchanged schedule keeps its fired boundary, which
+                # is what lets a manual switch stick until the next one.
+                self._schedule_fired = None
             self.config = config
             self._last_sent = None  # force resend on next tick
+
+    def _apply_due_schedule(self, now: float) -> None:
+        """Switch to the scheduled profile when a boundary passes.
+
+        Caller holds the lock. Runs before the quiet-hours check, so a
+        switch inside quiet hours still lands (hidden) and the status
+        returns wearing the new profile. A missing/broken profile is
+        reported once per boundary and the current status stays.
+        """
+        due = due_schedule_entry(self.config, now)
+        if due is None or due[0] == self._schedule_fired:
+            return
+        self._schedule_fired = due[0]  # fire once, even on failure
+        name = due[1]
+        if self._profile_loader is None:
+            self.schedule_error = (f'Profile schedule: cannot switch to '
+                                   f'"{name}" (no profile loader).')
+            return
+        try:
+            profile = self._profile_loader(name)
+            merged = dict(profile)
+            schedule = self.config.get("profile_schedule")
+            if schedule:
+                merged["profile_schedule"] = schedule
+            else:
+                merged.pop("profile_schedule", None)
+            merged = validate_config(json.loads(json.dumps(merged)))
+        except Exception as exc:  # missing file, bad JSON, invalid config
+            self.schedule_error = f"Profile schedule: {exc}"
+            return
+        if merged["client_id"] != self.config["client_id"]:
+            self._close_locked()
+        self.config = merged
+        self.scheduled_profile = name
+        self.schedule_error = None
+        self._last_sent = None  # force resend on next tick
+        if self._on_schedule_switch is not None:
+            try:
+                self._on_schedule_switch(merged, name)
+            except Exception:
+                pass  # persistence must never kill the presence loop
 
     def start(self, background: bool = True) -> None:
         with self._lock:
@@ -1429,6 +1575,7 @@ class PresenceEngine:
                 self.auto_stopped = True
                 self._stop_locked()
                 return
+            self._apply_due_schedule(now)
             if in_quiet_hours(self.config, now):
                 # Quiet hours: hide the status, keep running — it comes
                 # back by itself when the window ends.
@@ -1472,26 +1619,42 @@ def run(config: dict, config_path: Path | None = None) -> int:
         print("pypresence is not installed. Run: pip install -r requirements.txt",
               file=sys.stderr)
         return 1
-    engine = PresenceEngine(config)
+    persist = config_path is not None and config_path.resolve().parent not in (
+        PROFILES_DIR.resolve(), PRESETS_DIR.resolve())
+    mtime = config_path.stat().st_mtime if config_path and config_path.exists() else None
+
+    def _persist_switch(new_config, _name):
+        nonlocal mtime
+        if persist:
+            save_config(config_path, new_config)
+            mtime = config_path.stat().st_mtime  # our own write, not an edit
+
+    engine = PresenceEngine(config, profile_loader=load_profile,
+                            on_schedule_switch=_persist_switch)
     engine.start(background=False)
     print(f"Discord Custom RPC v{VERSION} — press Ctrl+C to stop.")
     if config_path:
         print(f"Watching {config_path} — edits apply automatically.")
-    mtime = config_path.stat().st_mtime if config_path and config_path.exists() else None
     last_status = None
     try:
         while engine.running:
             engine.tick()
-            status = (engine.connected, engine.last_error, engine.quiet)
+            status = (engine.connected,
+                      engine.schedule_error or engine.last_error,
+                      engine.quiet, engine.scheduled_profile)
             if status != last_status:
+                previous = last_status[3] if last_status else None
                 last_status = status
-                if engine.quiet:
+                if engine.scheduled_profile != previous:
+                    print(f"Profile schedule: switched to "
+                          f'"{engine.scheduled_profile}".')
+                elif engine.quiet:
                     quiet = engine.config.get("quiet_hours") or {}
                     print(f"Quiet hours — status hidden until {quiet.get('end')}.")
                 elif engine.connected:
                     print("Connected to Discord — activity set.")
-                elif engine.last_error:
-                    print(engine.last_error)
+                elif engine.schedule_error or engine.last_error:
+                    print(engine.schedule_error or engine.last_error)
             if config_path and config_path.exists():
                 current = config_path.stat().st_mtime
                 if mtime is not None and current != mtime:
@@ -1553,6 +1716,15 @@ def handle_api(method: str, path: str, body: dict | None,
             return 200, {"ok": True, "status": ctx.engine.status()}
         if method == "POST" and path == "/api/profile":
             config = load_profile(str(body.get("name", "")), ctx.profiles_dir)
+            # The schedule is global automation: switching profiles by
+            # hand must not delete it (it fires again at the next
+            # boundary; until then the manual choice sticks).
+            schedule = ctx.engine.config.get("profile_schedule")
+            if schedule:
+                config["profile_schedule"] = schedule
+            else:
+                config.pop("profile_schedule", None)
+            config = validate_config(config)
             save_config(ctx.config_path, config)
             ctx.engine.apply_config(config)
             return 200, {"ok": True, "config": config, "status": ctx.engine.status()}
@@ -1699,7 +1871,9 @@ def serve_dashboard(config: dict, config_path: Path, port: int = 8767) -> int:
         print("pypresence is not installed. Run: pip install -r requirements.txt",
               file=sys.stderr)
         return 1
-    engine = PresenceEngine(config)
+    engine = PresenceEngine(
+        config, profile_loader=load_profile,
+        on_schedule_switch=lambda cfg, _name: save_config(config_path, cfg))
     engine.start()
     ctx = DashboardContext(engine, config_path)
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(ctx))

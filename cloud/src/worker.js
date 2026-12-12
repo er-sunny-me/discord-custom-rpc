@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, validateProfileName, normalizeProfiles, MAX_PROFILES, makeBackup, parseBackup } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, dueScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, makeBackup, parseBackup } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -199,6 +199,30 @@ async function deleteHeadlessSession(record) {
     body: JSON.stringify({ token: record.session_token }),
   }).catch(() => {});
   record.session_token = null;
+}
+
+// Profile schedule: when a boundary has passed since the last fired
+// one, swap record.config to that profile (the schedule itself is
+// preserved — it is global automation, not part of the snapshot).
+// Returns true when the record changed and must be saved. A missing
+// profile is reported once per boundary; the current status stays.
+// Caller decides how the new config reaches Discord (applyIfActive,
+// the heartbeat's quiet/apply flow, or /api/start).
+function applyDueSchedule(record) {
+  const due = dueScheduleEntry(record.config, Date.now());
+  if (!due || due.key === record.schedule_fired) return false;
+  record.schedule_fired = due.key; // fire once, even on failure
+  const profiles = normalizeProfiles(record.profiles);
+  if (!(due.profile in profiles)) {
+    record.last_error = `Profile schedule: profile "${due.profile}" `
+      + "not found — save it or fix the schedule.";
+    return true;
+  }
+  record.config = { ...profiles[due.profile],
+                    profile_schedule: record.config.profile_schedule || [] };
+  record.profiles = profiles;
+  record.last_error = null;
+  return true;
 }
 
 // After record.config changes (profile apply, backup import): push it to
@@ -431,6 +455,9 @@ export default {
         const cfg = normalizeConfig(await request.json().catch(() => ({})));
         const errors = validateConfig(cfg);
         if (errors.length) return json({ errors }, 400);
+        if (JSON.stringify(cfg.profile_schedule)
+            !== JSON.stringify(record.config?.profile_schedule || []))
+          record.schedule_fired = null; // edited: catch up at next heartbeat
         record.config = cfg;
         record.config_updated_at = Date.now();
         const prevActive = !!record.active;
@@ -485,6 +512,7 @@ export default {
         const profiles = normalizeProfiles(record.profiles);
         if (!(name in profiles) && Object.keys(profiles).length >= MAX_PROFILES)
           return json({ error: `profile limit reached (${MAX_PROFILES}) — delete one first` }, 400);
+        cfg.profile_schedule = []; // schedule lives in the main config only
         profiles[name] = cfg;
         record.profiles = profiles;
         record.config_updated_at = Date.now();
@@ -510,7 +538,10 @@ export default {
         const profiles = normalizeProfiles(record.profiles);
         if (!(name in profiles)) return json({ error: "no such profile" }, 404);
         record.profiles = profiles;
-        record.config = profiles[name];
+        // Manual switch must not delete the schedule; it fires again
+        // at the next boundary, and until then this choice sticks.
+        record.config = { ...profiles[name],
+          profile_schedule: record.config?.profile_schedule || [] };
         record.config_updated_at = Date.now();
         const prevActive = !!record.active;
         const { record: appliedRecord, applied, retryAfter } =
@@ -550,6 +581,7 @@ export default {
         if (result.errors) return json({ errors: result.errors }, 400);
         record.config = result.config;
         record.profiles = result.profiles;
+        record.schedule_fired = null; // imported schedule catches up
         record.config_updated_at = Date.now();
         const prevActive = !!record.active;
         const { record: appliedRecord, applied, retryAfter } =
@@ -569,6 +601,7 @@ export default {
         record.started_at = Date.now();
         record.config_updated_at = Date.now();
         record.last_error = null;
+        applyDueSchedule(record); // start wearing the scheduled profile
         if (isQuietTime(record.config, Date.now())) {
           // Start inside quiet hours: arm it, stay hidden, heartbeat
           // posts it when the window ends. Not an error.
@@ -634,16 +667,21 @@ export default {
           record = latestStop; // user just edited; honour the newer config
           if (!record.active) continue;
         }
+        before = recordSnapshot(record);
+        // Profile schedule: switch first, so the new profile's own
+        // quiet hours govern whether it shows or stays hidden.
+        const scheduleChanged = applyDueSchedule(record);
         // Quiet hours: hide the presence inside the window, keep the
         // record active so it returns by itself when the window ends.
         if (isQuietTime(record.config, Date.now())) {
           const latestQuiet = await loadUser(env, id).catch(() => null);
           if (!isNewerConfig(latestQuiet, record)) {
-            if (record.session_token || !record.quiet) {
+            if (record.session_token || !record.quiet || scheduleChanged) {
               record = await ensureFreshToken(env, id, record).catch(() => record);
               await deleteHeadlessSession(record);
               record.quiet = true;
-              record.last_error = null;
+              // Keep a just-fired schedule error visible; otherwise clear.
+              if (!scheduleChanged) record.last_error = null;
               await saveUser(env, id, record, true);
             }
             continue; // already hidden: no Discord call, no KV write
@@ -652,7 +690,6 @@ export default {
           if (!record.active) continue;
           if (isQuietTime(record.config, Date.now())) continue;
         }
-        before = recordSnapshot(record);
         record = await applyStatus(env, id, record);
         record.quiet = false;
         record.last_error = null;
