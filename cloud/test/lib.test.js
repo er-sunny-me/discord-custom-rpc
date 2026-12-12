@@ -457,3 +457,43 @@ test("dashboard inline script is valid JS", async () => {
   const script = DASHBOARD_HTML.match(/<script>([\s\S]*)<\/script>/)[1];
   assert.doesNotThrow(() => new Function(script));
 });
+
+import { validateProfileName, normalizeProfiles, MAX_PROFILES, mergeHeartbeatRecord } from "../src/lib.js";
+
+test("profile names: required, capped, no control characters", () => {
+  assert.ok(validateProfileName(""));
+  assert.ok(validateProfileName("   "));
+  assert.ok(validateProfileName(null));
+  assert.ok(validateProfileName("x".repeat(41)));
+  assert.ok(validateProfileName("bad\nname"));
+  assert.equal(validateProfileName("Work"), null);
+  assert.equal(validateProfileName("  Chill 🎮  "), null);
+});
+
+test("normalizeProfiles keeps valid profiles as normalized configs, drops junk, caps count", () => {
+  const out = normalizeProfiles({
+    Work: { name: "VS Code", details: "Coding" },
+    "": { name: "nope" },
+    Junk: "not an object",
+    AlsoJunk: null,
+  });
+  assert.deepEqual(Object.keys(out), ["Work"]);
+  assert.equal(out.Work.details, "Coding");
+  assert.equal(out.Work.rotator.enabled, false); // defaults filled
+  assert.deepEqual(normalizeProfiles(null), {});
+  assert.deepEqual(normalizeProfiles([1, 2]), {});
+  const many = Object.fromEntries(
+    Array.from({ length: MAX_PROFILES + 5 }, (_, i) => ["p" + i, { name: "x" }]));
+  assert.equal(Object.keys(normalizeProfiles(many)).length, MAX_PROFILES);
+});
+
+test("profiles survive heartbeat merge and count as record changes", () => {
+  const heartbeat = { config: { name: "old" }, config_updated_at: 100, tokens: { a: 1 } };
+  const latest = { config: { name: "old" }, config_updated_at: 200,
+                   profiles: { Work: { name: "VS Code" } } };
+  const merged = mergeHeartbeatRecord(heartbeat, latest);
+  assert.equal(merged.configWasNewer, true);
+  assert.deepEqual(merged.record.profiles, { Work: { name: "VS Code" } });
+  const before = recordSnapshot({ config: {}, profiles: {} });
+  assert.ok(recordChanged(before, { config: {}, profiles: { Work: {} } }));
+});

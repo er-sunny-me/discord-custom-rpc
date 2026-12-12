@@ -706,6 +706,16 @@ function renderDashboard(){
     +'<span class="subcard-hint" id="rt_sync">'+(me.active?"Live on Discord":"Ready to start")+'</span>'
   +'</div>'
 
+  +'<div class="subcard" style="margin-bottom:14px">'
+    +'<div class="subcard-head"><span class="subcard-title">Profiles</span>'
+    +'<span class="subcard-hint">Save this setup as Work / Gaming / Chill — switch in one click</span></div>'
+    +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
+    +'<div class="chips" style="margin-top:10px">'
+      +'<input id="f_profile_name" placeholder="Profile name (e.g. Work)" maxlength="40" style="max-width:220px">'
+      +'<button type="button" class="btn ghost sm" onclick="saveProfile()">Save current as profile</button>'
+    +'</div>'
+  +'</div>'
+
   +'<div id="rpc_workspace" class="'+(isCustom?"hidden":"")+'">'
     +'<div class="tabs">'
       +'<button type="button" class="tab active" data-tab="all" onclick="switchTab(\\'all\\')">All Options</button>'
@@ -1597,6 +1607,48 @@ setInterval(async()=>{
     preview();
   }catch(e){}
 },15000);
+
+function profileChipsHtml(){
+  const names=me?.profiles||[];
+  if(!names.length)return '<span class="subcard-hint">No profiles yet — set up a status, name it, save it.</span>';
+  return names.map(n=>'<span class="chips" style="gap:2px">'
+    +'<button type="button" class="chip" data-name="'+esc(n)+'" onclick="applyProfile(this.dataset.name)" title="Switch to this profile">'+esc(n)+'</button>'
+    +'<button type="button" class="chip" data-name="'+esc(n)+'" onclick="deleteProfile(this.dataset.name)" title="Delete profile" aria-label="Delete profile '+esc(n)+'">×</button>'
+    +'</span>').join("");
+}
+function renderProfileChips(){ const el=$("#profile_chips"); if(el)el.innerHTML=profileChipsHtml(); }
+async function saveProfile(){
+  const name=($("#f_profile_name")?.value||"").trim();
+  if(!name){ toast("Name the profile first",false); return; }
+  try{
+    const d=await api("/api/profiles",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name,config:collect()})});
+    me.profiles=d.profiles; renderProfileChips();
+    const inp=$("#f_profile_name"); if(inp)inp.value="";
+    toast('Profile "'+name+'" saved ✓',true);
+  }catch(e){ toast(e.message,false); }
+}
+async function applyProfile(name){
+  try{
+    const d=await api("/api/profiles/apply",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name})});
+    cfg=d.config; me.profiles=d.profiles; me.active=d.active;
+    if(d.echoed!==undefined)me.echoed=d.echoed;
+    place=cfg.place||null;
+    rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
+    renderDashboard(); markDirty(false);
+    toast(d.applied?'Profile "'+name+'" is live ✓':'Profile "'+name+'" loaded ✓',true);
+    if(d.last_error)$("#msg").textContent=d.last_error;
+  }catch(e){ toast(e.message,false); }
+}
+async function deleteProfile(name){
+  try{
+    const d=await api("/api/profiles/delete",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name})});
+    me.profiles=d.profiles; renderProfileChips();
+    toast('Profile "'+name+'" deleted',true);
+  }catch(e){ toast(e.message,false); }
+}
 
 async function save(isRetry){
   clearTimeout(autoTimer);

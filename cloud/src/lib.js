@@ -202,6 +202,37 @@ export function normalizeConfig(input = {}) {
 }
 
 /**
+ * Saved profiles (cloud parity with local profiles/): named snapshots of
+ * the whole config — "Work", "Gaming", "Chill" — switchable in one click
+ * without retyping fields. Stored on the user record, capped so one
+ * record stays small in KV.
+ */
+export const MAX_PROFILES = 20;
+export const MAX_PROFILE_NAME = 40;
+
+/** Returns an error string, or null when the profile name is usable. */
+export function validateProfileName(name) {
+  const n = typeof name === "string" ? name.trim() : "";
+  if (!n) return "profile name is required";
+  if (n.length > MAX_PROFILE_NAME)
+    return `profile name must be at most ${MAX_PROFILE_NAME} characters`;
+  if (/[\u0000-\u001f\u007f]/.test(n)) return "profile name has invalid characters";
+  return null;
+}
+
+/** Keep only validly-named profiles, each a normalized config, capped. */
+export function normalizeProfiles(input) {
+  const out = {};
+  if (!input || typeof input !== "object" || Array.isArray(input)) return out;
+  for (const [name, cfg] of Object.entries(input)) {
+    if (Object.keys(out).length >= MAX_PROFILES) break;
+    if (validateProfileName(name) || !cfg || typeof cfg !== "object") continue;
+    out[name.trim()] = normalizeConfig(cfg);
+  }
+  return out;
+}
+
+/**
  * How long each rotator entry stays up, in seconds: the entry's own
  * duration_seconds when set, else the rotator interval. One status can
  * hold for 5 minutes and the next flash for 15s in the same cycle.
@@ -514,6 +545,7 @@ export function recordSnapshot(record) {
   return JSON.stringify({
     profile: record.profile ?? null,
     config: record.config ?? null,
+    profiles: record.profiles ?? null,
     active: !!record.active,
     started_at: record.started_at ?? 0,
     config_updated_at: record.config_updated_at ?? 0,

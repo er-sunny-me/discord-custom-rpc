@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.13.0 — 2026-12-12
+
+- **Cloud profiles.** Local mode always had `profiles/`; cloud now matches:
+  save the current dashboard setup as a named profile (Work / Gaming /
+  Chill, up to 20) and switch in one click — applying to Discord
+  immediately when live, respecting quiet hours (applying inside the
+  window arms it hidden), and just loading the fields when stopped.
+  Saving captures the form as-is, even before Save. Profile writes bump
+  the record's last-write-wins clock and profiles join the heartbeat
+  snapshot, so a concurrent cron heartbeat can never wipe them.
+  Names are validated (1–40 chars); the 21st profile is refused with a
+  hint instead of silently dropping one.
+- Tests: 35 → 38 cloud (name validation, junk/cap handling in
+  normalizeProfiles, heartbeat-merge survival). Python unchanged at 112.
+
 ## v2.12.0 — 2026-12-12
 
 - **Rotator shuffle (local + cloud).** New optional `rotator.shuffle`:

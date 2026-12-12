@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, validateProfileName, normalizeProfiles, MAX_PROFILES } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -399,6 +399,7 @@ export default {
         return json({ profile: record.profile, config: record.config, active: record.active,
                       started_at: record.started_at, last_error: record.last_error || null,
                       quiet: !!record.active && isQuietTime(record.config, Date.now()),
+                      profiles: Object.keys(normalizeProfiles(record.profiles)),
                       echoed: record.last_echo || null });
 
       if (path === "/api/config" && request.method === "PUT") {
@@ -441,6 +442,76 @@ export default {
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, config: cfg, applied, active: !!record.active,
                       retry_after: retryAfter, last_error: record.last_error || null,
+                      echoed: record.last_echo || null });
+      }
+
+      // Saved profiles: named config snapshots, one-click switching.
+      // Saving/deleting bumps config_updated_at too — it is the record's
+      // last-write-wins clock, so a concurrent heartbeat merge can never
+      // write back a stale record that wipes the profiles.
+      if (path === "/api/profiles" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        const nameError = validateProfileName(name);
+        if (nameError) return json({ error: nameError }, 400);
+        const cfg = normalizeConfig(body.config || record.config || {});
+        const errors = validateConfig(cfg);
+        if (errors.length) return json({ errors }, 400);
+        const profiles = normalizeProfiles(record.profiles);
+        if (!(name in profiles) && Object.keys(profiles).length >= MAX_PROFILES)
+          return json({ error: `profile limit reached (${MAX_PROFILES}) — delete one first` }, 400);
+        profiles[name] = cfg;
+        record.profiles = profiles;
+        record.config_updated_at = Date.now();
+        await saveUser(env, id, record, !!record.active);
+        return json({ ok: true, profiles: Object.keys(profiles) });
+      }
+
+      if (path === "/api/profiles/delete" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        const profiles = normalizeProfiles(record.profiles);
+        if (!(name in profiles)) return json({ error: "no such profile" }, 404);
+        delete profiles[name];
+        record.profiles = profiles;
+        record.config_updated_at = Date.now();
+        await saveUser(env, id, record, !!record.active);
+        return json({ ok: true, profiles: Object.keys(profiles) });
+      }
+
+      if (path === "/api/profiles/apply" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        const profiles = normalizeProfiles(record.profiles);
+        if (!(name in profiles)) return json({ error: "no such profile" }, 404);
+        record.profiles = profiles;
+        record.config = profiles[name];
+        record.config_updated_at = Date.now();
+        const prevActive = !!record.active;
+        let applied = false;
+        let retryAfter = null;
+        if (record.active && isQuietTime(record.config, Date.now())) {
+          record = await ensureFreshToken(env, id, record).catch(() => record);
+          await deleteHeadlessSession(record);
+          record.quiet = true;
+          record.last_error = null;
+        } else if (record.active) {
+          try {
+            record = await applyStatus(env, id, record, true);
+            record.quiet = false;
+            record.last_error = null;
+            applied = true;
+          } catch (e) {
+            if (isPermanentAuthError(e)) { record.active = false; record.last_error = LOGIN_EXPIRED; }
+            else record.last_error = e.message;
+            if (e.status === 429 && e.retryAfter) retryAfter = e.retryAfter;
+          }
+        }
+        await saveUser(env, id, record, prevActive);
+        return json({ ok: true, config: record.config, applied,
+                      active: !!record.active, retry_after: retryAfter,
+                      profiles: Object.keys(profiles),
+                      last_error: record.last_error || null,
                       echoed: record.last_echo || null });
       }
 
