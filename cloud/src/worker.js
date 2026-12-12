@@ -16,7 +16,7 @@ const DISCORD_API = "https://discord.com/api/v10";
 // activities.write is no longer available to new apps (Discord docs, 2026).
 // The Social SDK umbrella scope is the current route to headless sessions;
 // it also grants relationships/gateway scopes this app never uses.
-const DEFAULT_SCOPES = "identify sdk.social_layer_presence";
+const DEFAULT_SCOPES = "openid sdk.social_layer_presence";
 
 // ---------- crypto helpers ----------
 const enc = new TextEncoder();
@@ -156,7 +156,9 @@ export default {
       const code = url.searchParams.get("code");
       const state = url.searchParams.get("state");
       const cookieState = (request.headers.get("Cookie") || "").match(/rpc_state=([^;]+)/)?.[1];
-      if (!code || !state || state !== cookieState) return json({ error: "bad OAuth state" }, 400);
+      const oauthError = url.searchParams.get("error");
+      if (oauthError) return Response.redirect(url.origin + "/?login_error=" + encodeURIComponent(oauthError), 302);
+      if (!code || !state || state !== cookieState) return Response.redirect(url.origin + "/?login_error=state_mismatch", 302);
       const t = await discordToken(env, {
         grant_type: "authorization_code", code, redirect_uri: url.origin + "/auth/callback",
       });

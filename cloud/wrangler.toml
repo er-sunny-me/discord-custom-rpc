@@ -12,9 +12,9 @@ binding = "RPC_KV"
 id = "7b6c810a78534cfe9398f67ab9800e02"
 
 [vars]
-# Optional: override OAuth scopes. Default is "identify sdk.social_layer_presence"
+# Optional: override OAuth scopes. Default is "openid sdk.social_layer_presence"
 # (activities.write is no longer available to new Discord apps).
-# DISCORD_SCOPES = "identify sdk.social_layer_presence"
+# DISCORD_SCOPES = "openid sdk.social_layer_presence"
 
 # Secrets — set with: wrangler secret put DISCORD_CLIENT_ID (etc.)
 #   DISCORD_CLIENT_ID      your Discord application ID
