@@ -1,22 +1,21 @@
-// Cloud dashboard, embedded — no build step, no CDN.
+// Cloud dashboard + Home page, embedded — no build step, no CDN.
 // Clean dark slate design, Discord blurple accent, live green only when active.
 export const DASHBOARD_HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Custom RPC — Live Dashboard</title>
+<title>Custom RPC — 24/7 Discord Rich Presence</title>
 <style>
 :root{
-  --bg:#0b0d12; --bg-glow:rgba(88,101,242,.11); --panel:#13161f; --panel-2:#191d28; --panel-3:#1f2432;
-  --line:rgba(255,255,255,.08); --line-strong:rgba(255,255,255,.14);
+  --bg:#0b0d12; --bg-glow:rgba(88,101,242,.12); --panel:#13161f; --panel-2:#191d28; --panel-3:#1f2432;
+  --line:rgba(255,255,255,.08); --line-strong:rgba(255,255,255,.15);
   --text:#f3f4f6; --muted:#9ca3af; --faint:#6b7280;
-  --accent:#5865f2; --accent-hover:#4752c4; --accent-soft:rgba(88,101,242,.15);
+  --accent:#5865f2; --accent-hover:#4752c4; --accent-soft:rgba(88,101,242,.16);
   --live:#23a55a; --live-text:#57c785; --live-soft:rgba(35,165,90,.14);
   --warn:#f0b232; --warn-soft:rgba(240,178,50,.12);
   --danger:#ed4245; --danger-soft:rgba(237,66,69,.14);
-  --radius:14px;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:radial-gradient(900px 420px at 78% -60px,var(--bg-glow),transparent 65%),var(--bg);
+body{margin:0;background:radial-gradient(950px 460px at 78% -60px,var(--bg-glow),transparent 65%),var(--bg);
   color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   font-size:14.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
 a{color:#93a1ff;text-decoration:none} a:hover{text-decoration:underline}
@@ -26,12 +25,17 @@ a{color:#93a1ff;text-decoration:none} a:hover{text-decoration:underline}
 .topbar{position:sticky;top:0;z-index:30;background:rgba(11,13,18,.86);backdrop-filter:blur(12px);
   border-bottom:1px solid var(--line)}
 .topbar-in{max-width:1160px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.logo{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:700;font-size:15.5px;letter-spacing:-.02em}
+.logo{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:700;font-size:15.5px;letter-spacing:-.02em;cursor:pointer}
 .logo:hover{text-decoration:none}
 .logo-mark{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#5865f2,#404eed);
   display:grid;place-items:center;flex:none;box-shadow:0 4px 14px rgba(88,101,242,.35)}
 .badge{font-size:11.5px;font-weight:600;color:var(--muted);background:var(--panel-2);
   border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.nav-links{display:flex;align-items:center;gap:4px;margin-left:6px}
+.nav-link{background:transparent;border:0;color:var(--muted);font:inherit;font-size:13.5px;font-weight:600;
+  padding:6px 11px;border-radius:8px;cursor:pointer;transition:all .15s}
+.nav-link:hover{color:var(--text);background:var(--panel-2);text-decoration:none}
+.nav-link.active{color:var(--text);background:var(--panel-3)}
 .topbar .spacer{flex:1}
 .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .user-pill{display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 5px;border-radius:999px;
@@ -49,71 +53,125 @@ a{color:#93a1ff;text-decoration:none} a:hover{text-decoration:underline}
 
 /* ---------- layout ---------- */
 .wrap{max-width:1160px;margin:0 auto;padding:24px 20px 80px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;align-items:start}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 365px;gap:22px;align-items:start}
 @media(max-width:940px){.grid{grid-template-columns:1fr}}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;
   box-shadow:0 16px 40px rgba(0,0,0,.32)}
 @media(max-width:560px){.panel{padding:15px}}
 
+/* ---------- HOME / LANDING PAGE ---------- */
+.hero{display:grid;grid-template-columns:minmax(0,1.08fr) 370px;gap:34px;align-items:center;padding:26px 0 38px}
+@media(max-width:920px){.hero{grid-template-columns:1fr;padding:12px 0 28px}}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;
+  background:var(--accent-soft);border:1px solid rgba(88,101,242,.35);color:#c7ceff;font-size:12.5px;font-weight:600}
+.eyebrow .pulse{width:7px;height:7px;border-radius:50%;background:var(--live);box-shadow:0 0 0 3px rgba(35,165,90,.28)}
+.hero h1{font-size:clamp(30px,4.4vw,46px);line-height:1.08;letter-spacing:-.03em;margin:16px 0 14px;font-weight:800}
+.hero p.lead{color:var(--muted);font-size:16px;line-height:1.6;margin:0 0 22px;max-width:540px}
+.hero-cta{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.trust-row{display:flex;gap:14px;flex-wrap:wrap;margin-top:20px;color:var(--muted);font-size:13px}
+.trust-row span{display:inline-flex;align-items:center;gap:6px}
+.trust-row svg{color:var(--live-text)}
+
+.demo-box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;
+  box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.demo-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px}
+.demo-head span{font-size:12px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.demo-controls{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+
+.section-hd{margin:34px 0 16px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.section-hd h2{margin:0;font-size:21px;letter-spacing:-.02em}
+.section-hd span{color:var(--muted);font-size:13.5px}
+.feat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:860px){.feat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.feat-grid{grid-template-columns:1fr}}
+.feat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;transition:border-color .15s,transform .15s}
+.feat:hover{border-color:var(--line-strong);transform:translateY(-2px)}
+.feat-ico{width:34px;height:34px;border-radius:9px;background:var(--accent-soft);color:#b8c0ff;
+  display:grid;place-items:center;margin-bottom:11px;font-size:16px}
+.feat h3{margin:0 0 6px;font-size:15px;font-weight:700}
+.feat p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
+
+.steps-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:760px){.steps-grid{grid-template-columns:1fr}}
+.step-card{background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:18px}
+.step-num{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:999px;
+  background:var(--accent);color:#fff;font-size:12.5px;font-weight:700;margin-bottom:10px}
+.step-card h3{margin:0 0 5px;font-size:15px}
+.step-card p{margin:0;color:var(--muted);font-size:13.5px}
+
+.faq-list{display:flex;flex-direction:column;gap:8px}
+.faq-item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 16px}
+.faq-item summary{cursor:pointer;font-weight:600;font-size:14.5px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.faq-item p{margin:10px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55}
+
 /* ---------- mode & tabs ---------- */
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:16px}
+  padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:14px}
 .seg{display:inline-flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
 .seg button{background:transparent;border:0;color:var(--muted);padding:6px 13px;border-radius:7px;
   font-size:13px;font-weight:600;cursor:pointer;transition:all .15s}
 .seg button:hover{color:var(--text)}
 .seg button.active{background:var(--panel-3);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.35)}
 
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
-.tab{background:transparent;border:1px solid transparent;color:var(--muted);padding:7px 13px;border-radius:9px;
-  font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:all .15s}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.tab{background:transparent;border:1px solid transparent;color:var(--muted);padding:6px 12px;border-radius:9px;
+  font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:all .15s}
 .tab:hover{background:var(--panel-2);color:var(--text)}
 .tab.active{background:var(--accent-soft);color:#b8c0ff;border-color:rgba(88,101,242,.35)}
 .tab .t-badge{font-size:11px;padding:1px 6px;border-radius:999px;background:var(--panel-3);color:var(--muted)}
 .tab.active .t-badge{background:rgba(88,101,242,.3);color:#dce0ff}
 
-/* ---------- presets & quick bar ---------- */
-.subcard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:16px}
+/* ---------- cards & chips ---------- */
+.subcard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:15px;margin-bottom:14px}
 .subcard-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
-.subcard-title{font-size:13px;font-weight:650;color:var(--text);letter-spacing:-.01em}
+.subcard-title{font-size:13.5px;font-weight:650;color:var(--text);letter-spacing:-.01em}
 .subcard-hint{font-size:12px;color:var(--faint)}
 .chips{display:flex;gap:7px;flex-wrap:wrap}
 .chip{background:var(--panel-3);border:1px solid var(--line);color:var(--text);border-radius:999px;
-  padding:5px 12px;font:inherit;font-size:12.5px;font-weight:550;cursor:pointer;display:inline-flex;align-items:center;gap:7px;
+  padding:5px 11px;font:inherit;font-size:12.5px;font-weight:550;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
   transition:border-color .15s,background .15s,transform .08s}
 .chip:hover{border-color:var(--line-strong);background:#252b3b}
 .chip:active{transform:translateY(1px)}
 .chip img{width:15px;height:15px;border-radius:3px;object-fit:contain}
 .chip.accent{background:var(--accent-soft);border-color:rgba(88,101,242,.38);color:#c7ceff}
 .chip.accent:hover{background:rgba(88,101,242,.24)}
+.chip .live-val{color:var(--live-text);font-weight:600;font-size:11.5px;padding-left:4px;border-left:1px solid var(--line)}
+
+/* ---------- live bar ---------- */
+.rt-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  background:rgba(35,165,90,.07);border:1px solid rgba(35,165,90,.22);border-radius:11px;padding:9px 12px;margin-bottom:14px;font-size:12.5px}
+.rt-vals{display:flex;gap:12px;flex-wrap:wrap;align-items:center;color:var(--muted)}
+.rt-vals b{color:var(--text);font-weight:600}
+.switch-lbl{display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--text);margin:0}
+.switch-lbl input{width:auto;margin:0;accent-color:var(--live)}
 
 /* ---------- game library ---------- */
 .search-wrap{position:relative}
 .search-wrap input{padding-left:34px}
 .search-ico{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--faint);pointer-events:none}
-.lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-top:10px;
-  max-height:240px;overflow-y:auto;padding-right:2px}
+.lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px;margin-top:10px;
+  max-height:220px;overflow-y:auto;padding-right:2px}
 .lib-grid::-webkit-scrollbar{width:6px}
 .lib-grid::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:999px}
-.lib-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 7px 9px;
-  display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer;color:var(--text);
+.lib-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 6px 8px;
+  display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;color:var(--text);
   font:inherit;text-align:center;transition:border-color .15s,background .15s,transform .1s}
 .lib-card:hover{border-color:rgba(88,101,242,.5);background:var(--panel-3);transform:translateY(-1px)}
 .lib-card.picked{border-color:var(--accent);background:var(--accent-soft)}
-.lib-card img{width:40px;height:40px;border-radius:9px;object-fit:cover;background:#0f1118}
-.lib-card span{font-size:12px;font-weight:550;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lib-card img{width:38px;height:38px;border-radius:9px;object-fit:cover;background:#0f1118}
+.lib-card span{font-size:11.5px;font-weight:550;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .lib-src{font-size:10px;font-weight:600;color:var(--faint);background:var(--panel-2);border:1px solid var(--line);
   border-radius:999px;padding:0 6px;line-height:1.6}
 .lib-status{color:var(--faint);font-size:12.5px;margin-top:8px}
 .lib-status:empty{display:none}
 
 /* ---------- form fields ---------- */
-.field{margin-top:14px}
+.field{margin-top:12px}
 .field:first-child{margin-top:0}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:560px){.field-row{grid-template-columns:1fr}}
 label{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;font-weight:600;
-  color:var(--muted);margin-bottom:6px}
+  color:var(--muted);margin-bottom:5px}
 .count{font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums;font-weight:500}
 .count.over{color:var(--danger);font-weight:700}
 .input-wrap{position:relative;display:flex;align-items:center;gap:8px}
@@ -130,23 +188,20 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 .has-clear input{padding-right:34px}
 .img-thumb{width:38px;height:38px;border-radius:8px;object-fit:cover;background:var(--bg);border:1px solid var(--line);flex:none}
 
-/* ---------- type pills ---------- */
 .type-pills{display:flex;gap:6px;flex-wrap:wrap}
 .type-pill{background:var(--bg);border:1px solid var(--line);color:var(--muted);border-radius:8px;
-  padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:all .15s}
+  padding:6px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:all .15s}
 .type-pill:hover{border-color:var(--line-strong);color:var(--text)}
 .type-pill.active{background:var(--accent);border-color:var(--accent);color:#fff}
 
-/* ---------- banners / suggestions ---------- */
 .banner-note{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
   padding:10px 12px;border-radius:10px;font-size:13px;margin-bottom:14px;border:1px solid}
 .banner-warn{background:var(--warn-soft);border-color:rgba(240,178,50,.35);color:#f7d07a}
 .banner-info{background:var(--accent-soft);border-color:rgba(88,101,242,.35);color:#c7ceff}
 .suggest-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px;
-  padding:9px 11px;border-radius:9px;background:var(--panel-2);border:1px dashed var(--line-strong);font-size:12.5px}
+  padding:9px 11px;border-radius:9px;background:var(--panel);border:1px dashed var(--line-strong);font-size:12.5px}
 .suggest-bar .s-lbl{color:var(--muted);font-weight:600}
 
-/* ---------- rotator builder ---------- */
 .rot-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .rot-item{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;
   background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px}
@@ -156,9 +211,9 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
   padding:8px 10px;cursor:pointer;font-size:13px;font-weight:600}
 .icon-btn:hover{color:var(--danger);border-color:rgba(237,66,69,.45);background:var(--danger-soft)}
 
-/* ---------- buttons ---------- */
 button.btn{font:inherit;font-weight:600;font-size:13.5px;border-radius:9px;padding:9px 16px;cursor:pointer;
   border:1px solid transparent;display:inline-flex;align-items:center;gap:7px;transition:all .15s}
+button.btn.lg{padding:11px 20px;font-size:14.5px}
 button.primary{background:var(--accent);color:#fff}
 button.primary:hover{background:var(--accent-hover)}
 button.live-btn{background:var(--live);color:#fff}
@@ -173,7 +228,7 @@ button:disabled{opacity:.5;cursor:default}
 .err{color:#ff8a8c;background:var(--danger-soft);border:1px solid rgba(237,66,69,.35);border-radius:9px;
   padding:10px 12px;white-space:pre-wrap;margin-top:14px;font-size:13px}
 .err:empty{display:none}
-.hint-box{color:var(--muted);font-size:12.5px;margin-top:12px;line-height:1.55}
+.hint-box{color:var(--muted);font-size:12.5px;margin-top:10px;line-height:1.55}
 .hint-box code{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:1px 6px;
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:#c7ceff}
 
@@ -181,7 +236,7 @@ button:disabled{opacity:.5;cursor:default}
 .preview-col{position:sticky;top:76px}
 @media(max-width:940px){.preview-col{position:static}}
 .preview-head{display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px}
-.preview-label{font-size:12.5px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.preview-label{font-size:12px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .popout{background:#111214;border-radius:14px;overflow:hidden;box-shadow:0 18px 44px rgba(0,0,0,.6);
   border:1px solid rgba(255,255,255,.07);font-family:"gg sans","Noto Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .popout .banner{height:68px;background:#5865f2;background-size:cover;background-position:center}
@@ -229,16 +284,8 @@ button:disabled{opacity:.5;cursor:default}
 .pv-summary summary{cursor:pointer;font-weight:600;color:var(--text);user-select:none}
 .pv-summary pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#b5bac1}
 
-/* ---------- login ---------- */
-.login{max-width:440px;margin:64px auto 0}
-.login .panel{padding:30px}
-.login h2{font-size:21px;letter-spacing:-.02em;margin:0 0 10px}
-.login p{color:var(--muted);margin:0 0 22px;font-size:14.5px}
-.login .fine{color:var(--faint);font-size:12.5px;margin:18px 0 0}
 .loading{color:var(--muted);padding:16px 4px}
-
-/* ---------- footer / toast ---------- */
-footer{border-top:1px solid var(--line);margin-top:16px}
+footer{border-top:1px solid var(--line);margin-top:20px}
 .footer-in{max-width:1160px;margin:0 auto;padding:18px 20px;display:flex;gap:14px;flex-wrap:wrap;
   color:var(--faint);font-size:13px;align-items:center}
 .footer-in .spacer{flex:1}
@@ -253,13 +300,20 @@ footer{border-top:1px solid var(--line);margin-top:16px}
 </style></head><body>
 
 <header class="topbar"><div class="topbar-in">
-  <a class="logo" href="/">
+  <a class="logo" href="#home" onclick="openHome();return false">
     <span class="logo-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="9" width="4" height="9" rx="2" fill="#fff"/><rect x="10" y="4" width="4" height="14" rx="2" fill="#fff" opacity=".8"/><rect x="17" y="12" width="4" height="6" rx="2" fill="#fff" opacity=".55"/></svg></span>
     Custom RPC
   </a>
   <span class="badge">Cloud 24/7</span>
+  <nav class="nav-links" id="nav_links">
+    <button type="button" class="nav-link" id="nav_home" onclick="openHome()">Home</button>
+    <button type="button" class="nav-link hidden" id="nav_dash" onclick="openDashboard()">Dashboard</button>
+  </nav>
   <span id="top_status" class="pill hidden"><span class="dot"></span><span id="top_status_txt">Stopped</span></span>
   <span class="spacer"></span>
+  <div id="top_guest" class="top-actions hidden">
+    <a href="/auth/login"><button type="button" class="btn primary sm">Log in with Discord</button></a>
+  </div>
   <div id="top_actions" class="top-actions hidden">
     <button type="button" id="btn_save" class="btn ghost sm" onclick="save()">Save changes</button>
     <button type="button" id="btn_power" class="btn live-btn sm" onclick="togglePower()">Start 24/7</button>
@@ -268,7 +322,7 @@ footer{border-top:1px solid var(--line);margin-top:16px}
 </div></header>
 
 <div class="wrap">
-  <div id="app"><p class="loading">Loading your dashboard…</p></div>
+  <div id="app"><p class="loading">Loading Custom RPC…</p></div>
 </div>
 
 <footer><div class="footer-in">
@@ -282,14 +336,14 @@ footer{border-top:1px solid var(--line);margin-top:16px}
 <script>
 const $=s=>document.querySelector(s);
 let me=null, cfg=null, toastTimer=null, place=null;
-let activeTab="activity", dirty=false, lastFocusId="f_details";
+let view="home", activeTab="all", dirty=false, lastFocusId="f_details";
 let rotRows=[], gameSuggest=null, lastAuto={details:"",state:""};
+let autoApply=false, autoTimer=null, demoStart=Date.now()-1454000;
 
 const TYPES={playing:"Playing",listening:"Listening to",watching:"Watching",streaming:"Streaming",competing:"Competing in"};
 const PLATFORMS={desktop:"Desktop",ps5:"PlayStation 5",ps4:"PlayStation 4",xbox:"Xbox",meta_quest:"Meta Quest (VR)",android:"Android (Mobile)",ios:"iOS (Mobile)",samsung:"Samsung",embedded:"Console (Embedded)"};
 const PLATFORM_LINE={xbox:"Xbox",ps5:"PlayStation",ps4:"PlayStation",meta_quest:"Meta Quest",embedded:"Console"};
 
-// PNG icons via Google favicon service so Discord's external image proxy renders them cleanly (unlike raw SVGs).
 const APPS=[
   ["VS Code","code.visualstudio.com","playing","Writing code"],
   ["Cursor","cursor.com","playing","Building with AI"],
@@ -315,11 +369,29 @@ const PRESETS={
   Streaming:{name:"Live Stream",type:"streaming",large_image:"https://www.google.com/s2/favicons?domain=twitch.tv&sz=128",large_text:"Live"}
 };
 
-const PLACEHOLDERS=[
-  ["{time}","Current time"],["{date}","Today's date"],["{day}","Weekday"],["{greeting}","Good morning/evening"],
-  ["{weather}","Live weather"],["{temp}","Temperature"],["{city}","Your city"],
-  ["{elapsed}","Session duration"],["{countdown:2027-01-01}","Days left"],["{random:GG,WP,HF}","Random pick"]
+const DEMO_GAMES=[
+  {name:"ELDEN RING",type:"playing",platform:"ps5",details:"Shadow of the Erdtree",state:"In Limgrave · {time}",icon:"https://www.google.com/s2/favicons?domain=bandainamcoent.com&sz=128"},
+  {name:"VALORANT",type:"playing",platform:"desktop",details:"Competitive · Ascent",state:"Solo queue (1 of 5)",icon:"https://www.google.com/s2/favicons?domain=playvalorant.com&sz=128"},
+  {name:"Spotify",type:"listening",platform:"desktop",details:"Midnight City",state:"M83 · {greeting}",icon:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128"},
+  {name:"Visual Studio Code",type:"playing",platform:"desktop",details:"Editing dashboard.js",state:"Workspace · {time}",icon:"https://www.google.com/s2/favicons?domain=code.visualstudio.com&sz=128"}
 ];
+let demoState={...DEMO_GAMES[0]};
+
+const PLACEHOLDERS=[
+  ["{time}","Time"],["{date}","Date"],["{day}","Day"],["{greeting}","Greeting"],
+  ["{weather}","Weather"],["{temp}","Temp"],["{city}","City"],
+  ["{elapsed}","Elapsed"],["{countdown:2027-01-01}","Countdown"],["{random:GG,WP,HF}","Random"]
+];
+
+const PLATFORM_ICON={
+  desktop:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  xbox:'<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 4.2c-.7-.6-1.6-.9-2.5-.7-1.6.4-3.1 1.7-4.4 3.3C10.7 7.2 9.2 5.9 7.6 5.5c-.9-.2-1.8.1-2.5.7C6.4 8.6 8.9 11 12 13.4c3.1-2.4 5.6-4.8 6.9-7.2ZM12 15.2c-2.6 2-4.7 4.4-5.7 6.6A10 10 0 0 0 17.7 21.8C16.7 19.6 14.6 17.2 12 15.2Z" transform="scale(.92) translate(1 1)"/></svg>',
+  ps5:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 4.2v15.6l3.4 1.1V8.4c0-1.1.4-1.6 1.1-1.3.7.2.9.9.9 2v4.6c2.2 1.1 3.9 0 3.9-2.9 0-3-1.1-4.3-4.2-5.4L9.5 4.2Zm-1.2 11L3 17.1c-.9.3-1.5.9-1.5 1.5 0 .8 1 1.4 2.4 1.4 1.1 0 2.3-.3 3.4-.7l1-.4v-2.1l-1 .4c-.8.3-1.8.4-2.4.2-.5-.1-.6-.4 0-.7l3.4-1.2v-2.3Zm7.5 1.6-1.3.5v2l1.4-.5c1.5-.5 3.2-.6 4.1-.2.5.2.5.5-.1.8l-5.4 2v2l7-2.6c1-.4 1.6-1 1.6-1.6 0-.9-1.2-1.6-3-1.7-1.5-.1-3.1.2-4.3.6Z"/></svg>',
+  meta_quest:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="10" rx="5"/><path d="M8 12h.01M16 12h.01"/></svg>',
+  android:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+  embedded:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5Z"/></svg>'
+};
+PLATFORM_ICON.ps4=PLATFORM_ICON.ps5; PLATFORM_ICON.ios=PLATFORM_ICON.android; PLATFORM_ICON.samsung=PLATFORM_ICON.android;
 
 async function api(path,opts){
   const r=await fetch(path,opts);
@@ -341,6 +413,35 @@ function markDirty(v){
   b.className="btn sm "+(dirty?"primary":"ghost");
 }
 
+function updateTopBar(){
+  $("#nav_home").classList.toggle("active",view==="home");
+  if(me){
+    const p=me.profile;
+    $("#nav_dash").classList.remove("hidden");
+    $("#nav_dash").classList.toggle("active",view==="dashboard");
+    $("#top_guest").classList.add("hidden");
+    $("#top_status").classList.remove("hidden");
+    $("#top_status").className="pill"+(me.active?" on":"");
+    $("#top_status_txt").textContent=me.active?"Live 24/7":"Stopped";
+    $("#top_actions").classList.remove("hidden");
+    const pwr=$("#btn_power");
+    pwr.textContent=me.active?"Stop":"Start 24/7";
+    pwr.className="btn sm "+(me.active?"stop":"live-btn");
+    const av=p.avatar?'<img src="https://cdn.discordapp.com/avatars/'+p.id+'/'+p.avatar+'.png?size=64" alt="">'
+      :'<span class="u-init">'+esc(p.username[0].toUpperCase())+'</span>';
+    $("#top_user").innerHTML=av+'<span>'+esc(p.global_name||p.username)+'</span><a href="/auth/logout">Log out</a>';
+    markDirty(dirty);
+  }else{
+    $("#nav_dash").classList.add("hidden");
+    $("#top_status").classList.add("hidden");
+    $("#top_actions").classList.add("hidden");
+    $("#top_guest").classList.remove("hidden");
+  }
+}
+
+function openHome(){ view="home"; renderHome(); }
+function openDashboard(){ if(!me)return; view="dashboard"; renderDashboard(); }
+
 async function boot(){
   const err=new URLSearchParams(location.search).get("login_error");
   try{
@@ -348,20 +449,132 @@ async function boot(){
     cfg=me.config;
     place=cfg.place||null;
     rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||""}));
-    render();
+    if(location.hash==="#home"){ view="home"; renderHome(); }
+    else{ view="dashboard"; renderDashboard(); }
   }catch(e){
-    $("#top_status").classList.add("hidden");
-    $("#top_actions").classList.add("hidden");
-    $("#app").innerHTML='<div class="login"><div class="panel">'
-    +'<h2>Set your Discord status, effortlessly.</h2>'
-    +'<p>Keep a clean Rich Presence or custom status live 24/7 — even when your PC is off. Uses Discord\\'s official OAuth2 API only.</p>'
-    +'<a href="/auth/login"><button class="btn primary"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.2.4a18 18 0 0 1 4.5 2.3 15.6 15.6 0 0 0-13.4 0A18 18 0 0 1 10.8 3.4L10.6 3a19.8 19.8 0 0 0-4.9 1.5C2.6 9.1 2 13.6 2.4 18a19.9 19.9 0 0 0 6 3l.5-.7a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4a12.9 12.9 0 0 1-2 1l.5.7a19.9 19.9 0 0 0 6-3c.5-5.1-.8-9.5-3.8-13.6ZM8.7 15.3c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Zm6.6 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Z"/></svg>Log in with Discord</button></a>'
-    +'<p class="fine">You can revoke access anytime in Discord Settings → Authorized Apps. Your password and token are never accessed.</p>'
-    +(err?'<div class="err">Login did not finish ('+esc(err)+'). Please try again.</div>':"")
-    +'</div></div>';
+    me=null;
+    view="home";
+    renderHome(err);
   }
 }
 
+/* ---------- HOME / LANDING PAGE ---------- */
+function renderHome(loginErr){
+  updateTopBar();
+  const ctaBtn=me
+    ?'<button type="button" class="btn primary lg" onclick="openDashboard()">Open Dashboard →</button>'
+    :'<a href="/auth/login"><button type="button" class="btn primary lg"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.2.4a18 18 0 0 1 4.5 2.3 15.6 15.6 0 0 0-13.4 0A18 18 0 0 1 10.8 3.4L10.6 3a19.8 19.8 0 0 0-4.9 1.5C2.6 9.1 2 13.6 2.4 18a19.9 19.9 0 0 0 6 3l.5-.7a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4a12.9 12.9 0 0 1-2 1l.5.7a19.9 19.9 0 0 0 6-3c.5-5.1-.8-9.5-3.8-13.6ZM8.7 15.3c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Zm6.6 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Z"/></svg>Log in with Discord</button></a>';
+  const check='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>';
+
+  $("#app").innerHTML=''
+  +(loginErr?'<div class="err" style="margin-bottom:18px">Discord login did not finish ('+esc(loginErr)+'). Please try again.</div>':"")
+  +'<section class="hero">'
+    +'<div>'
+      +'<span class="eyebrow"><span class="pulse"></span> Official Discord OAuth2 · Free &amp; Open Source</span>'
+      +'<h1>Your Discord Rich Presence, live 24/7.</h1>'
+      +'<p class="lead">Show any game, platform, live clock, weather, or custom status on your Discord profile — even while your PC is off. Zero downloads, zero tokens, instant live updates.</p>'
+      +'<div class="hero-cta">'+ctaBtn
+        +'<a href="#features"><button type="button" class="btn ghost lg">Explore features</button></a>'
+      +'</div>'
+      +'<div class="trust-row">'
+        +'<span>'+check+'No token or password</span>'
+        +'<span>'+check+'100,000+ games</span>'
+        +'<span>'+check+'PlayStation / Xbox / PC</span>'
+        +'<span>'+check+'Real-time preview</span>'
+      +'</div>'
+    +'</div>'
+    +'<div class="demo-box">'
+      +'<div class="demo-head"><span>Interactive Real-Time Preview</span><span class="pill on" style="padding:2px 8px;font-size:11px"><span class="dot"></span>Live</span></div>'
+      +'<div class="popout">'
+        +'<div class="banner"></div>'
+        +'<div class="body">'
+          +'<div class="avatar-wrap"><div class="avatar">R</div><span class="presence on"></span></div>'
+          +'<div class="displayname">Your Profile</div>'
+          +'<div class="username">discord_user</div>'
+          +'<div class="sec-lbl">Current activity</div>'
+          +'<div class="act">'
+            +'<div class="act-top"><div class="kind2" id="dm_type"></div><span class="dots">•••</span></div>'
+            +'<div class="act-main">'
+              +'<div class="act-imgwrap"><img class="act-img" id="dm_img" alt="" onerror="this.style.visibility=\\'hidden\\'"></div>'
+              +'<div class="act-text">'
+                +'<div class="name" id="dm_name"></div>'
+                +'<div class="line" id="dm_details"></div>'
+                +'<div class="line" id="dm_state"></div>'
+                +'<div class="time" id="dm_time"></div>'
+              +'</div>'
+            +'</div>'
+          +'</div>'
+        +'</div>'
+      +'</div>'
+      +'<div class="demo-controls">'
+        +'<div class="chips">'
+          +DEMO_GAMES.map((g,i)=>'<button type="button" class="chip" onclick="pickDemo('+i+')">'+esc(g.name)+'</button>').join("")
+        +'</div>'
+        +'<div class="field-row">'
+          +'<input id="dm_in_det" value="'+esc(demoState.details)+'" placeholder="Details ({time}, {greeting})" oninput="demoState.details=this.value;renderDemo()">'
+          +'<select id="dm_in_plat" onchange="demoState.platform=this.value;renderDemo()">'
+            +["ps5","xbox","desktop","android"].map(k=>'<option value="'+k+'" '+(demoState.platform===k?"selected":"")+'>'+PLATFORMS[k]+'</option>').join("")
+          +'</select>'
+        +'</div>'
+      +'</div>'
+    +'</div>'
+  +'</section>'
+
+  +'<section id="features">'
+    +'<div class="section-hd"><h2>Everything you need for a clean Discord status</h2><span>Built to feel effortless — zero clutter</span></div>'
+    +'<div class="feat-grid">'
+      +'<div class="feat"><div class="feat-ico">🎮</div><h3>100,000+ Games &amp; Apps</h3><p>Search Discord\\'s detectable library and Steam catalog with automatic icons — without overwriting your own text.</p></div>'
+      +'<div class="feat"><div class="feat-ico">🕹️</div><h3>Real Platform Badges</h3><p>Show Playing on PlayStation 5, PS4, Xbox, Desktop, Meta Quest, or Mobile directly in your Discord activity header.</p></div>'
+      +'<div class="feat"><div class="feat-ico">⏱️</div><h3>Real-Time Placeholders</h3><p>Insert live <code>{time}</code>, <code>{weather}</code>, <code>{temp}</code>, <code>{greeting}</code>, <code>{elapsed}</code>, and countdowns.</p></div>'
+      +'<div class="feat"><div class="feat-ico">🔄</div><h3>Visual Status Rotator</h3><p>Cycle through multiple statuses automatically on your chosen schedule with a simple row-by-row editor.</p></div>'
+      +'<div class="feat"><div class="feat-ico">☁️</div><h3>24/7 Cloud Heartbeat</h3><p>Runs continuously on Cloudflare Workers cron so your presence stays live even when your computer is turned off.</p></div>'
+      +'<div class="feat"><div class="feat-ico">🔒</div><h3>Official OAuth2 Only</h3><p>Never asks for your password or Discord user token. Revoke permission anytime in Discord Authorized Apps.</p></div>'
+    +'</div>'
+  +'</section>'
+
+  +'<section>'
+    +'<div class="section-hd"><h2>Live in under 30 seconds</h2><span>Three simple steps</span></div>'
+    +'<div class="steps-grid">'
+      +'<div class="step-card"><span class="step-num">1</span><h3>Log in with Discord</h3><p>Authorize securely through Discord\\'s official OAuth2 screen.</p></div>'
+      +'<div class="step-card"><span class="step-num">2</span><h3>Pick game &amp; customize</h3><p>Choose a game, platform, timer, buttons, and real-time placeholders with instant preview.</p></div>'
+      +'<div class="step-card"><span class="step-num">3</span><h3>Press Start 24/7</h3><p>Your Rich Presence goes live immediately and stays active around the clock.</p></div>'
+    +'</div>'
+  +'</section>'
+
+  +'<section>'
+    +'<div class="section-hd"><h2>Questions</h2><span>Straight answers</span></div>'
+    +'<div class="faq-list">'
+      +'<details class="faq-item"><summary>Is this safe for my Discord account?</summary><p>Yes. It uses Discord\\'s official OAuth2 Headless Sessions API — never selfbots, never user tokens, and never asks for your password.</p></details>'
+      +'<details class="faq-item"><summary>Does my PC need to stay on?</summary><p>No. Once you press Start 24/7, a cloud heartbeat keeps your status alive even when your PC is asleep or shut down.</p></details>'
+      +'<details class="faq-item"><summary>Can I change my status while it is live?</summary><p>Yes. Edit any field and press Save &amp; Apply (or turn on Auto-apply live) to update Discord immediately.</p></details>'
+    +'</div>'
+  +'</section>';
+
+  renderDemo();
+}
+
+function pickDemo(i){
+  demoState={...DEMO_GAMES[i]};
+  const d=$("#dm_in_det"), p=$("#dm_in_plat");
+  if(d)d.value=demoState.details;
+  if(p)p.value=demoState.platform;
+  renderDemo();
+}
+function renderDemo(){
+  if(view!=="home"||!$("#dm_name"))return;
+  const verb=TYPES[demoState.type]||"Playing";
+  const onLine=PLATFORM_LINE[demoState.platform]?" on "+PLATFORM_LINE[demoState.platform]:"";
+  $("#dm_type").innerHTML=(PLATFORM_ICON[demoState.platform]||"")+"<span>"+esc(verb+onLine)+"</span>";
+  $("#dm_name").textContent=demoState.name;
+  $("#dm_details").textContent=fillPreview(demoState.details,{place:{timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"}});
+  $("#dm_state").textContent=fillPreview(demoState.state,{place:{timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"}});
+  const img=$("#dm_img");
+  if(demoState.icon){ img.src=demoState.icon; img.style.visibility="visible"; }
+  const padIcon='<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5ZM9 11H7.5v1.5H6V11H4.5V9.5H6V8h1.5v1.5H9V11Zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>';
+  $("#dm_time").innerHTML=padIcon+"<span>"+fmtClock((Date.now()-demoStart)/1000)+"</span>";
+}
+
+/* ---------- DASHBOARD ---------- */
 function field(id,label,val,ph,max,opts={}){
   const count=max?'<span class="count" id="c_'+id+'"></span>':"";
   const clr=opts.clearable?'<button type="button" class="clear-btn" title="Clear" onclick="clearInput(\\''+id+'\\')">×</button>':"";
@@ -372,23 +585,7 @@ function field(id,label,val,ph,max,opts={}){
     +clr+thumb+'</div></div>';
 }
 
-function updateTopBar(){
-  const p=me.profile;
-  const st=$("#top_status");
-  st.classList.remove("hidden");
-  st.className="pill"+(me.active?" on":"");
-  $("#top_status_txt").textContent=me.active?"Live 24/7":"Stopped";
-  $("#top_actions").classList.remove("hidden");
-  const pwr=$("#btn_power");
-  pwr.textContent=me.active?"Stop":"Start 24/7";
-  pwr.className="btn sm "+(me.active?"stop":"live-btn");
-  const av=p.avatar?'<img src="https://cdn.discordapp.com/avatars/'+p.id+'/'+p.avatar+'.png?size=64" alt="">'
-    :'<span class="u-init">'+esc(p.username[0].toUpperCase())+'</span>';
-  $("#top_user").innerHTML=av+'<span>'+esc(p.global_name||p.username)+'</span><a href="/auth/logout">Log out</a>';
-  markDirty(dirty);
-}
-
-function render(){
+function renderDashboard(){
   updateTopBar();
   const p=me.profile;
   const av=p.avatar?'<img src="https://cdn.discordapp.com/avatars/'+p.id+'/'+p.avatar+'.png?size=128" alt="">':esc(p.username[0].toUpperCase());
@@ -402,23 +599,30 @@ function render(){
       +'<button type="button" id="m_custom" class="'+(isCustom?"active":"")+'" onclick="setMode(\\'custom\\')">Custom Status</button>'
     +'</div>'
     +'<div class="chips">'
+      +'<label class="switch-lbl" title="Automatically push edits to Discord while live"><input type="checkbox" id="chk_auto" '+(autoApply?"checked":"")+' onchange="autoApply=this.checked"> Auto-apply live</label>'
       +'<button type="button" class="chip" onclick="resetClean()" title="Clear details, state, images, buttons and party">Reset fields</button>'
     +'</div>'
   +'</div>'
 
+  +'<div class="rt-bar" id="rt_bar">'
+    +'<div class="rt-vals" id="rt_vals">Loading real-time values…</div>'
+    +'<span class="subcard-hint" id="rt_sync">'+(me.active?"Live on Discord":"Ready to start")+'</span>'
+  +'</div>'
+
   +'<div id="rpc_workspace" class="'+(isCustom?"hidden":"")+'">'
     +'<div class="tabs">'
-      +'<button type="button" class="tab active" data-tab="activity" onclick="switchTab(\\'activity\\')">Activity</button>'
+      +'<button type="button" class="tab active" data-tab="all" onclick="switchTab(\\'all\\')">All Options</button>'
+      +'<button type="button" class="tab" data-tab="activity" onclick="switchTab(\\'activity\\')">Activity &amp; Games</button>'
       +'<button type="button" class="tab" data-tab="media" onclick="switchTab(\\'media\\')">Images &amp; Buttons</button>'
       +'<button type="button" class="tab" data-tab="rotator" onclick="switchTab(\\'rotator\\')">Timer &amp; Rotator <span class="t-badge" id="rot_badge">'+(cfg.rotator?.enabled?"ON":"OFF")+'</span></button>'
-      +'<button type="button" class="tab" data-tab="place" onclick="switchTab(\\'place\\')">City &amp; Placeholders</button>'
+      +'<button type="button" class="tab" data-tab="place" onclick="switchTab(\\'place\\')">City &amp; Weather</button>'
     +'</div>'
 
-    // TAB 1: ACTIVITY
-    +'<div id="tab_activity" class="tab-pane">'
+    // SECTION 1: ACTIVITY & GAMES
+    +'<div id="sec_activity" class="sec-pane">'
       +'<div class="subcard">'
         +'<div class="subcard-head"><span class="subcard-title">Quick pick — Games &amp; Apps</span>'
-        +'<span class="subcard-hint">Sets name &amp; icon cleanly without unwanted text</span></div>'
+        +'<span class="subcard-hint">Clean name + logo without forced tags</span></div>'
         +'<div class="search-wrap"><svg class="search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>'
         +'<input id="f_game_q" placeholder="Search 100,000+ games (ELDEN RING, Valorant, GTA V…)" autocomplete="off" oninput="gameSearch()"></div>'
         +'<div id="lib_status" class="lib-status">Loading popular games…</div>'
@@ -433,48 +637,51 @@ function render(){
       +'</div>'
 
       +'<div id="rot_active_banner" class="banner-note banner-warn '+(cfg.rotator?.enabled?"":"hidden")+'">'
-        +'<span><strong>Rotator is active</strong> — Details &amp; State are cycling automatically from Timer &amp; Rotator.</span>'
+        +'<span><strong>Rotator is active</strong> — Details &amp; State are cycling automatically below.</span>'
         +'<span class="chips"><button type="button" class="btn ghost sm" onclick="switchTab(\\'rotator\\')">Edit</button>'
         +'<button type="button" class="btn ghost sm" onclick="turnOffRotator()">Turn off</button></span>'
       +'</div>'
 
-      +'<div class="field-row">'
-        +field("f_name","Activity name",cfg.name,"ELDEN RING, Visual Studio Code…",128,{clearable:true})
-        +'<div class="field"><label for="f_platform"><span>Platform badge</span></label>'
-          +'<select id="f_platform" onchange="onEdit()">'
-            +Object.keys(PLATFORMS).map(k=>'<option value="'+k+'" '+(cfg.platform===k?"selected":"")+'>'+PLATFORMS[k]+'</option>').join("")
-          +'</select></div>'
-      +'</div>'
-
-      +'<div class="field"><label><span>Activity type</span></label>'
-        +'<div class="type-pills" id="type_pills">'
-          +Object.keys(TYPES).map(t=>'<button type="button" class="type-pill '+((cfg.type||"playing")===t?"active":"")+'" data-type="'+t+'" onclick="setType(\\''+t+'\\')">'+TYPES[t].replace(" to","").replace(" in","")+'</button>').join("")
+      +'<div class="subcard">'
+        +'<div class="subcard-head"><span class="subcard-title">Activity &amp; Real-Time Text</span><span class="subcard-hint">Updates live preview as you type</span></div>'
+        +'<div class="field-row">'
+          +field("f_name","Activity name",cfg.name,"ELDEN RING, Visual Studio Code…",128,{clearable:true})
+          +'<div class="field"><label for="f_platform"><span>Platform badge</span></label>'
+            +'<select id="f_platform" onchange="onEdit()">'
+              +Object.keys(PLATFORMS).map(k=>'<option value="'+k+'" '+(cfg.platform===k?"selected":"")+'>'+PLATFORMS[k]+'</option>').join("")
+            +'</select></div>'
         +'</div>'
-        +'<input type="hidden" id="f_type" value="'+esc(cfg.type||"playing")+'">'
-      +'</div>'
 
-      +'<div id="stream_wrap" class="field '+(cfg.type==="streaming"?"":"hidden")+'">'
-        +field("f_stream_url","Stream URL (Twitch / YouTube)",cfg.stream_url,"https://twitch.tv/username",0,{clearable:true})
-      +'</div>'
+        +'<div class="field"><label><span>Activity type</span></label>'
+          +'<div class="type-pills" id="type_pills">'
+            +Object.keys(TYPES).map(t=>'<button type="button" class="type-pill '+((cfg.type||"playing")===t?"active":"")+'" data-type="'+t+'" onclick="setType(\\''+t+'\\')">'+TYPES[t].replace(" to","").replace(" in","")+'</button>').join("")
+          +'</div>'
+          +'<input type="hidden" id="f_type" value="'+esc(cfg.type||"playing")+'">'
+        +'</div>'
 
-      +'<div class="field-row">'
-        +field("f_details","Details (Line 1)",cfg.details,"Optional — e.g. Ranked solo or {greeting}",128,{clearable:true})
-        +field("f_state","State (Line 2)",cfg.state,"Optional — e.g. In lobby or {time}",128,{clearable:true})
-      +'</div>'
+        +'<div id="stream_wrap" class="field '+(cfg.type==="streaming"?"":"hidden")+'">'
+          +field("f_stream_url","Stream URL (Twitch / YouTube)",cfg.stream_url,"https://twitch.tv/username",0,{clearable:true})
+        +'</div>'
 
-      +'<div id="game_suggest" class="suggest-bar hidden"></div>'
+        +'<div class="field-row">'
+          +field("f_details","Details (Line 1)",cfg.details,"Optional — e.g. Ranked solo or {greeting}",128,{clearable:true})
+          +field("f_state","State (Line 2)",cfg.state,"Optional — e.g. In lobby or {time}",128,{clearable:true})
+        +'</div>'
 
-      +'<div class="field"><label><span>Insert live placeholder into focused box</span></label>'
-        +'<div class="chips">'
-          +PLACEHOLDERS.map(x=>'<button type="button" class="chip" title="'+esc(x[1])+'" onclick="insertToken(\\''+esc(x[0])+'\\')">+ '+esc(x[0])+'</button>').join("")
+        +'<div id="game_suggest" class="suggest-bar hidden"></div>'
+
+        +'<div class="field"><label><span>Real-time options (click to insert into focused box)</span></label>'
+          +'<div class="chips" id="ph_live_chips">'
+            +PLACEHOLDERS.map((x,idx)=>'<button type="button" class="chip" data-tok="'+esc(x[0])+'" onclick="insertToken(\\''+esc(x[0])+'\\')">+ '+esc(x[0])+'<span class="live-val" id="phv_'+idx+'"></span></button>').join("")
+          +'</div>'
         +'</div>'
       +'</div>'
     +'</div>'
 
-    // TAB 2: MEDIA & BUTTONS
-    +'<div id="tab_media" class="tab-pane hidden">'
+    // SECTION 2: MEDIA & BUTTONS
+    +'<div id="sec_media" class="sec-pane">'
       +'<div class="subcard">'
-        +'<div class="subcard-head"><span class="subcard-title">Images</span><span class="subcard-hint">Paste an HTTPS PNG/JPG URL or Discord asset key</span></div>'
+        +'<div class="subcard-head"><span class="subcard-title">Images, Buttons &amp; Party</span><span class="subcard-hint">Optional artwork, clickable links, and party size</span></div>'
         +'<div class="field-row">'
           +field("f_large_image","Large image URL or key",cfg.large_image,"https://… or asset_key",0,{clearable:true,thumb:true})
           +field("f_large_text","Large image hover text",cfg.large_text,"Hover tooltip",128,{clearable:true})
@@ -483,9 +690,6 @@ function render(){
           +field("f_small_image","Small corner badge URL or key",cfg.small_image,"Optional badge icon",0,{clearable:true,thumb:true})
           +field("f_small_text","Small badge hover text",cfg.small_text,"Optional tooltip",128,{clearable:true})
         +'</div>'
-      +'</div>'
-      +'<div class="subcard">'
-        +'<div class="subcard-head"><span class="subcard-title">Buttons (up to 2)</span><span class="subcard-hint">Shown under your activity</span></div>'
         +'<div class="field-row">'
           +field("f_btn1","Button 1 label",cfg.buttons[0]?.label||"","Watch / Profile",32,{clearable:true})
           +field("f_btn1u","Button 1 URL",cfg.buttons[0]?.url||"","https://…",0,{clearable:true})
@@ -494,20 +698,17 @@ function render(){
           +field("f_btn2","Button 2 label",cfg.buttons[1]?.label||"","Join Server",32,{clearable:true})
           +field("f_btn2u","Button 2 URL",cfg.buttons[1]?.url||"","https://…",0,{clearable:true})
         +'</div>'
-      +'</div>'
-      +'<div class="subcard" style="margin-bottom:0">'
-        +'<div class="subcard-head"><span class="subcard-title">Party size</span><span class="subcard-hint">Set Max to 0 to hide</span></div>'
         +'<div class="field-row">'
-          +field("f_party_cur","Current players",cfg.party_current||0,"0")
-          +field("f_party_max","Max players",cfg.party_max||0,"0")
+          +field("f_party_cur","Party — current players (0 = off)",cfg.party_current||0,"0")
+          +field("f_party_max","Party — max players",cfg.party_max||0,"0")
         +'</div>'
       +'</div>'
     +'</div>'
 
-    // TAB 3: TIMER & ROTATOR
-    +'<div id="tab_rotator" class="tab-pane hidden">'
+    // SECTION 3: TIMER & ROTATOR
+    +'<div id="sec_rotator" class="sec-pane">'
       +'<div class="subcard">'
-        +'<div class="subcard-head"><span class="subcard-title">Timer &amp; AutoStop</span><span class="subcard-hint">Shown in green below your status</span></div>'
+        +'<div class="subcard-head"><span class="subcard-title">Timer, AutoStop &amp; Status Rotator</span><span class="subcard-hint">Real-time clock &amp; automatic cycling</span></div>'
         +'<div class="field-row">'
           +'<div class="field"><label for="f_timer"><span>Timer display</span></label>'
             +'<select id="f_timer" onchange="onTimerModeChange()">'
@@ -519,40 +720,32 @@ function render(){
             +field("f_countdown","Countdown minutes",cfg.countdown_minutes||30,"30")
           +'</div>'
         +'</div>'
-        +field("f_autostop","AutoStop after minutes (0 = run 24/7 until stopped)",cfg.autostop_minutes||0,"0")
-      +'</div>'
-
-      +'<div class="subcard" style="margin-bottom:0">'
-        +'<div class="subcard-head">'
-          +'<div><span class="subcard-title">Status Rotator</span> <span class="subcard-hint">Cycle through multiple lines automatically</span></div>'
-          +'<select id="f_rot_on" style="width:auto;padding:5px 28px 5px 10px;font-size:13px" onchange="onRotatorToggle()">'
-            +'<option value="0" '+(!cfg.rotator.enabled?"selected":"")+'>Off</option>'
-            +'<option value="1" '+(cfg.rotator.enabled?"selected":"")+'>On</option>'
-          +'</select>'
+        +'<div class="field-row">'
+          +field("f_autostop","AutoStop after minutes (0 = never)",cfg.autostop_minutes||0,"0")
+          +'<div class="field"><label for="f_rot_on"><span>Status Rotator</span></label>'
+            +'<select id="f_rot_on" onchange="onRotatorToggle()">'
+              +'<option value="0" '+(!cfg.rotator.enabled?"selected":"")+'>Off</option>'
+              +'<option value="1" '+(cfg.rotator.enabled?"selected":"")+'>On (cycles lines below)</option>'
+            +'</select></div>'
         +'</div>'
-        +field("f_interval","Rotate every (seconds, min 15)",cfg.rotator.interval_seconds||60,"60")
-        +'<div class="field"><label><span>Statuses to cycle</span></label>'
-          +'<div id="rot_list" class="rot-list"></div>'
-          +'<div style="margin-top:10px"><button type="button" class="btn ghost sm" onclick="addRotRow()">+ Add status line</button></div>'
+        +'<div id="rot_panel" class="'+(cfg.rotator.enabled?"":"hidden")+'">'
+          +field("f_interval","Rotate every (seconds, min 15)",cfg.rotator.interval_seconds||60,"60")
+          +'<div class="field"><label><span>Statuses to cycle</span></label>'
+            +'<div id="rot_list" class="rot-list"></div>'
+            +'<div style="margin-top:10px"><button type="button" class="btn ghost sm" onclick="addRotRow()">+ Add status line</button></div>'
+          +'</div>'
         +'</div>'
       +'</div>'
     +'</div>'
 
-    // TAB 4: LOCATION & PLACEHOLDERS
-    +'<div id="tab_place" class="tab-pane hidden">'
-      +'<div class="subcard">'
-        +'<div class="subcard-head"><span class="subcard-title">Your City</span><span class="subcard-hint">Powers {time}, {greeting}, {weather}, {temp} &amp; {city}</span></div>'
+    // SECTION 4: CITY & WEATHER
+    +'<div id="sec_place" class="sec-pane">'
+      +'<div class="subcard" style="margin-bottom:0">'
+        +'<div class="subcard-head"><span class="subcard-title">Your City (Live Time &amp; Weather)</span><span class="subcard-hint">Powers {time}, {greeting}, {weather}, {temp} &amp; {city}</span></div>'
         +'<div class="search-wrap"><svg class="search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>'
         +'<input id="f_city_q" placeholder="Search city (Delhi, Mumbai, London, Tokyo…)" autocomplete="off" oninput="citySearch()"></div>'
         +'<div id="city_status" class="lib-status">'+(cfg.place?.city?esc(cfg.place.city)+", "+esc(cfg.place.country)+" · "+esc(cfg.place.timezone):"No city set — {time} uses UTC and weather stays blank.")+'</div>'
         +'<div id="city_grid" class="chips" style="margin-top:8px"></div>'
-      +'</div>'
-      +'<div class="hint-box">'
-        +'Available placeholders:<br>'
-        +'<code>{time}</code> <code>{date}</code> <code>{day}</code> <code>{greeting}</code> '
-        +'<code>{weather}</code> <code>{temp}</code> <code>{city}</code> <code>{country}</code> '
-        +'<code>{elapsed}</code> <code>{uptime}</code> <code>{countdown:2027-01-01}</code> '
-        +'<code>{countup:2026-01-01}</code> <code>{age:2004-04-04}</code> <code>{random:GG,WP,HF}</code>'
       +'</div>'
     +'</div>'
   +'</div>'
@@ -565,7 +758,7 @@ function render(){
       +field("f_cs_emoji","Emoji (paste any emoji)",cfg.custom_status?.emoji_name||"","🔥",0,{clearable:true})
       +field("f_cs_emoji_id","Discord custom emoji ID (optional)",cfg.custom_status?.emoji_id||"","1234567890",0,{clearable:true})
     +'</div>'
-    +'<div class="field"><label><span>Insert placeholder</span></label><div class="chips">'
+    +'<div class="field"><label><span>Insert real-time placeholder</span></label><div class="chips">'
       +PLACEHOLDERS.map(x=>'<button type="button" class="chip" onclick="insertToken(\\''+esc(x[0])+'\\',\\'f_cs_msg\\')">+ '+esc(x[0])+'</button>').join("")
     +'</div></div>'
   +'</div>'
@@ -577,9 +770,9 @@ function render(){
   // RIGHT COLUMN: LIVE DISCORD PREVIEW
   +'<div class="preview-col">'
     +'<div class="preview-head"><span class="preview-label">Live Discord Preview</span>'
-      +'<span class="badge">'+(me.active?"Live":"Preview")+'</span></div>'
+      +'<span class="pill '+(me.active?"on":"")+'" style="padding:2px 9px;font-size:11.5px"><span class="dot"></span><span id="pv_live_lbl">'+(me.active?"Live on Discord":"Preview")+'</span></span></div>'
     +'<div class="popout"><div class="banner" id="pv_banner"></div><div class="body">'
-      +'<div class="avatar-wrap"><div class="avatar">'+av+'</div><span class="presence '+(me.active?"on":"")+'"></span></div>'
+      +'<div class="avatar-wrap"><div class="avatar">'+av+'</div><span id="pv_dot" class="presence '+(me.active?"on":"")+'"></span></div>'
       +'<div class="displayname">'+esc(p.global_name||p.username)+'</div>'
       +'<div class="username">'+esc(p.username)+'</div>'
       +'<div class="custom-line" id="pv_custom"></div>'
@@ -633,7 +826,9 @@ function setMode(m){
 function switchTab(t){
   activeTab=t;
   document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));
-  document.querySelectorAll(".tab-pane").forEach(p=>p.classList.toggle("hidden",p.id!=="tab_"+t));
+  const map={all:["sec_activity","sec_media","sec_rotator","sec_place"],activity:["sec_activity"],media:["sec_media"],rotator:["sec_rotator"],place:["sec_place"]};
+  const show=map[t]||map.all;
+  document.querySelectorAll(".sec-pane").forEach(p=>p.classList.toggle("hidden",!show.includes(p.id)));
 }
 
 function setType(t){
@@ -672,12 +867,10 @@ function onRotatorToggle(){
   const on=$("#f_rot_on").value==="1";
   $("#rot_badge").textContent=on?"ON":"OFF";
   $("#rot_active_banner").classList.toggle("hidden",!on);
+  $("#rot_panel").classList.toggle("hidden",!on);
   onEdit();
 }
-function turnOffRotator(){
-  $("#f_rot_on").value="0";
-  onRotatorToggle();
-}
+function turnOffRotator(){ $("#f_rot_on").value="0"; onRotatorToggle(); }
 
 function renderRotatorList(){
   const box=$("#rot_list");
@@ -695,6 +888,13 @@ function delRotRow(i){ rotRows.splice(i,1); renderRotatorList(); onEdit(); }
 function onEdit(){
   markDirty(true);
   preview();
+  if(autoApply&&me?.active){
+    clearTimeout(autoTimer);
+    const s=$("#rt_sync"); if(s)s.textContent="Syncing…";
+    autoTimer=setTimeout(()=>save(),1100);
+  }else{
+    const s=$("#rt_sync"); if(s&&me?.active)s.textContent="Unsaved edits — click Save & Apply";
+  }
 }
 
 const setField=(id,v)=>{const el=document.getElementById(id); if(el)el.value=v};
@@ -748,7 +948,6 @@ async function pickGame(el){
   setField("f_name",name);
   setField("f_large_image",icon);
   setField("f_large_text",name);
-  // Clear only previously auto-filled lines so user's custom text is respected and old game tags never leak.
   if($("#f_details").value===lastAuto.details) setField("f_details","");
   if($("#f_state").value===lastAuto.state) setField("f_state","");
   lastAuto={details:"",state:""};
@@ -756,7 +955,6 @@ async function pickGame(el){
   renderGameSuggest();
   onEdit();
 
-  // Fetch optional real metadata as clickable suggestions (never forced onto Discord automatically).
   api("/api/game-info?source="+encodeURIComponent(el.dataset.source)
     +"&id="+encodeURIComponent(el.dataset.id)+"&name="+encodeURIComponent(name))
     .then(info=>{
@@ -834,7 +1032,7 @@ function pickCity(i){
   const c=cityResults[i]; if(!c)return;
   place={city:c.city,country:c.country,timezone:c.timezone,latitude:c.latitude,longitude:c.longitude};
   $("#city_grid").innerHTML="";
-  $("#city_status").textContent=c.city+", "+c.country+" · "+c.timezone+" (unsaved — click Save)";
+  $("#city_status").textContent=c.city+", "+c.country+" · "+c.timezone;
   toast(c.city+" selected",true);
   onEdit();
 }
@@ -842,10 +1040,8 @@ function pickCity(i){
 function collect(){
   const v=id=>(document.getElementById(id)?.value||"").trim();
   const buttons=[];
-  if(v("f_btn1")&&v("f_btn1u")) buttons.push({label:v("f_btn1"),url:v("f_btn1u")});
-  else if(v("f_btn1")||v("f_btn1u")) buttons.push({label:v("f_btn1"),url:v("f_btn1u")});
-  if(v("f_btn2")&&v("f_btn2u")) buttons.push({label:v("f_btn2"),url:v("f_btn2u")});
-  else if(v("f_btn2")||v("f_btn2u")) buttons.push({label:v("f_btn2"),url:v("f_btn2u")});
+  if(v("f_btn1")||v("f_btn1u")) buttons.push({label:v("f_btn1"),url:v("f_btn1u")});
+  if(v("f_btn2")||v("f_btn2u")) buttons.push({label:v("f_btn2"),url:v("f_btn2u")});
 
   const tmode=v("f_timer");
   const timer=tmode==="elapsed";
@@ -884,16 +1080,6 @@ function counter(id,max){
   c.className="count"+(n>max?" over":"");
 }
 
-const PLATFORM_ICON={
-  desktop:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
-  xbox:'<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 4.2c-.7-.6-1.6-.9-2.5-.7-1.6.4-3.1 1.7-4.4 3.3C10.7 7.2 9.2 5.9 7.6 5.5c-.9-.2-1.8.1-2.5.7C6.4 8.6 8.9 11 12 13.4c3.1-2.4 5.6-4.8 6.9-7.2ZM12 15.2c-2.6 2-4.7 4.4-5.7 6.6A10 10 0 0 0 17.7 21.8C16.7 19.6 14.6 17.2 12 15.2Z" transform="scale(.92) translate(1 1)"/></svg>',
-  ps5:'<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 4.2v15.6l3.4 1.1V8.4c0-1.1.4-1.6 1.1-1.3.7.2.9.9.9 2v4.6c2.2 1.1 3.9 0 3.9-2.9 0-3-1.1-4.3-4.2-5.4L9.5 4.2Zm-1.2 11L3 17.1c-.9.3-1.5.9-1.5 1.5 0 .8 1 1.4 2.4 1.4 1.1 0 2.3-.3 3.4-.7l1-.4v-2.1l-1 .4c-.8.3-1.8.4-2.4.2-.5-.1-.6-.4 0-.7l3.4-1.2v-2.3Zm7.5 1.6-1.3.5v2l1.4-.5c1.5-.5 3.2-.6 4.1-.2.5.2.5.5-.1.8l-5.4 2v2l7-2.6c1-.4 1.6-1 1.6-1.6 0-.9-1.2-1.6-3-1.7-1.5-.1-3.1.2-4.3.6Z"/></svg>',
-  meta_quest:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="10" rx="5"/><path d="M8 12h.01M16 12h.01"/></svg>',
-  android:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
-  embedded:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5Z"/></svg>'
-};
-PLATFORM_ICON.ps4=PLATFORM_ICON.ps5; PLATFORM_ICON.ios=PLATFORM_ICON.android; PLATFORM_ICON.samsung=PLATFORM_ICON.android;
-
 let pvWeather={key:"",weather:"",temp:""};
 function weatherLabelClient(code){
   const c=Number(code);
@@ -921,8 +1107,8 @@ async function fetchPreviewWeather(c){
 
 function fillPreview(text,c){
   if(!text)return "";
-  const now=Date.now(), started=me.active&&me.started_at?me.started_at:now;
-  const tz=c.place?.timezone||"UTC";
+  const now=Date.now(), started=me?.active&&me?.started_at?me.started_at:now;
+  const tz=c?.place?.timezone||"UTC";
   let time="",date="",day="",hour=0;
   try{
     const parts=new Intl.DateTimeFormat("en-GB",{timeZone:tz,hour12:false,weekday:"long",
@@ -949,11 +1135,30 @@ function fillPreview(text,c){
       return String(Math.max(0,a))})
     .replaceAll("{time}",time).replaceAll("{date}",date).replaceAll("{day}",day)
     .replaceAll("{greeting}",greeting)
-    .replaceAll("{city}",c.place?.city||"").replaceAll("{country}",c.place?.country||"")
+    .replaceAll("{city}",c?.place?.city||"").replaceAll("{country}",c?.place?.country||"")
     .replaceAll("{weather}",pvWeather.weather).replaceAll("{temp}",pvWeather.temp)
     .replaceAll("{elapsed}",dur(now-started)).replaceAll("{uptime}",dur(now-started))
     .replaceAll("{session}",dur(now-started))
     .replace(/\\s{2,}/g," ").trim();
+}
+
+function updateLiveBar(c){
+  const rt=$("#rt_vals");
+  if(!rt)return;
+  const now=Date.now(), started=me?.active&&me?.started_at?me.started_at:now;
+  const t=fillPreview("{time}",c), g=fillPreview("{greeting}",c);
+  const w=pvWeather.weather?(pvWeather.weather+(pvWeather.temp?" · "+pvWeather.temp:"")):"No city set";
+  const up=fmtClock((now-started)/1000);
+  rt.innerHTML='<span>Time: <b>'+esc(t)+'</b></span>'
+    +'<span>Greeting: <b>'+esc(g)+'</b></span>'
+    +'<span>Weather: <b>'+esc(w)+'</b></span>'
+    +'<span>Session: <b>'+esc(up)+'</b></span>';
+  PLACEHOLDERS.forEach((x,idx)=>{
+    const el=document.getElementById("phv_"+idx);
+    if(!el)return;
+    const val=fillPreview(x[0],c);
+    el.textContent=val||"—";
+  });
 }
 
 function onPvImgErr(){
@@ -977,10 +1182,11 @@ function updateThumbs(c){
 }
 
 function preview(){
-  if(!document.getElementById("f_name"))return;
+  if(view!=="dashboard"||!document.getElementById("f_name"))return;
   const c=collect();
   fetchPreviewWeather(c);
   updateThumbs(c);
+  updateLiveBar(c);
   counter("f_name",128); counter("f_details",128); counter("f_state",128);
   counter("f_large_text",128); counter("f_small_text",128);
   counter("f_btn1",32); counter("f_btn2",32); counter("f_cs_msg",128);
@@ -1051,7 +1257,7 @@ function fmtClock(sec){
 function tickPreviewTime(c){
   const el=$("#pv_time"); if(!el)return;
   c=c||collect();
-  const started=me.active&&me.started_at?me.started_at:Date.now();
+  const started=me?.active&&me?.started_at?me.started_at:Date.now();
   const padIcon='<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5ZM9 11H7.5v1.5H6V11H4.5V9.5H6V8h1.5v1.5H9V11Zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>';
   if(c.countdown_minutes){
     const left=(started+c.countdown_minutes*60000-Date.now())/1000;
@@ -1060,18 +1266,42 @@ function tickPreviewTime(c){
     el.innerHTML=padIcon+"<span>"+fmtClock((Date.now()-started)/1000)+"</span>";
   }else el.innerHTML="";
 }
-setInterval(()=>{ if(document.getElementById("pv_time"))tickPreviewTime(); },1000);
-setInterval(()=>{ if(document.getElementById("f_name"))preview(); },15000);
+
+// Real-time 1s loop: ticks demo timer on Home, and live preview + real-time chips on Dashboard.
+setInterval(()=>{
+  if(view==="home") renderDemo();
+  else if(view==="dashboard"&&document.getElementById("f_name")){
+    const c=collect();
+    tickPreviewTime(c);
+    updateLiveBar(c);
+  }
+},1000);
+
+// Poll live server state every 15s while active so errors/autostop reflect in real time.
+setInterval(async()=>{
+  if(!me||view!=="dashboard")return;
+  try{
+    const fresh=await api("/api/me");
+    me.active=fresh.active; me.started_at=fresh.started_at; me.last_error=fresh.last_error;
+    updateTopBar();
+    const dot=$("#pv_dot"), lbl=$("#pv_live_lbl");
+    if(dot)dot.className="presence "+(me.active?"on":"");
+    if(lbl)lbl.textContent=me.active?"Live on Discord":"Preview";
+    if(me.last_error&&$("#msg"))$("#msg").textContent=me.last_error;
+    preview();
+  }catch(e){}
+},15000);
 
 async function save(){
   try{
     const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())});
     cfg=d.config;
     markDirty(false);
-    if(d.applied){ $("#msg").textContent=""; toast("Applied to Discord ✓",true); }
+    const s=$("#rt_sync");
+    if(d.applied){ $("#msg").textContent=""; if(s)s.textContent="Synced to Discord ✓"; toast("Applied to Discord ✓",true); }
     else if(me.active){ $("#msg").textContent=d.last_error||"Saved, but Discord did not confirm the update.";
-      toast("Saved, see message below",false); }
-    else{ $("#msg").textContent=""; toast("Saved ✓",true); }
+      if(s)s.textContent="Sync issue"; toast("Saved, see message below",false); }
+    else{ $("#msg").textContent=""; if(s)s.textContent="Saved (stopped)"; toast("Saved ✓",true); }
   }catch(e){
     $("#msg").textContent=e.message;
     toast("Could not save — check errors",false);
@@ -1087,6 +1317,10 @@ async function togglePower(){
     me.active=d.active;
     if(d.started_at)me.started_at=d.started_at;
     updateTopBar();
+    const dot=$("#pv_dot"), lbl=$("#pv_live_lbl"), s=$("#rt_sync");
+    if(dot)dot.className="presence "+(me.active?"on":"");
+    if(lbl)lbl.textContent=me.active?"Live on Discord":"Preview";
+    if(s)s.textContent=me.active?"Live on Discord":"Stopped";
     preview();
     toast(me.active?"Status is live 24/7 ✓":"Presence stopped",true);
   }catch(e){
