@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -232,6 +232,19 @@ export default {
       if (rateLimited(id)) return json({ error: "slow down" }, 429);
       let record = await loadUser(env, id);
       if (!record) return json({ error: "session expired, login again" }, 401);
+
+      if (path === "/api/games" && request.method === "GET") {
+        // Discord's detectable-games list (~13MB, 25,000+ games). The
+        // Cloudflare edge cache holds it for a day, so Discord is hit at
+        // most once daily per colo no matter how much searching happens.
+        const res = await fetch(DISCORD_API + "/applications/detectable", {
+          cf: { cacheTtl: 86400, cacheEverything: true },
+        }).catch(() => null);
+        if (!res?.ok) return json({ error: "game library unavailable, try again" }, 502);
+        const games = await res.json().catch(() => null);
+        if (!Array.isArray(games)) return json({ error: "game library unavailable, try again" }, 502);
+        return json({ games: searchGames(games, url.searchParams.get("q") || "") });
+      }
 
       if (path === "/api/me" && request.method === "GET")
         return json({ profile: record.profile, config: record.config, active: record.active,

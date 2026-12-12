@@ -28,6 +28,9 @@ export const DEFAULT_CONFIG = {
 
 const MAX_TEXT = 128;
 const MAX_BUTTON_LABEL = 32;
+// Image fields accept an art-asset key ("logo") or a full https URL
+// (game-library icons, simple-icons). Discord proxies external URLs.
+export const MAX_IMAGE = 300;
 
 function isHttpUrl(v) {
   try {
@@ -47,6 +50,14 @@ export function validateActivity(cfg) {
   for (const f of ["name", "details", "state", "large_text", "small_text"]) {
     if (cfg[f] != null && String(cfg[f]).length > MAX_TEXT)
       errors.push(`${f} must be at most ${MAX_TEXT} characters`);
+  }
+  for (const f of ["large_image", "small_image"]) {
+    const v = cfg[f];
+    if (v == null || v === "") continue;
+    if (typeof v !== "string" || v.length > MAX_IMAGE)
+      errors.push(`${f} must be at most ${MAX_IMAGE} characters`);
+    else if (v.includes("://") && !isHttpUrl(v))
+      errors.push(`${f} must be an art-asset key or an https image URL`);
   }
   const type = cfg.type ?? "playing";
   if (!(type in ACTIVITY_TYPES)) errors.push(`unknown activity type: ${type}`);
@@ -189,4 +200,58 @@ export function recordChanged(beforeSnapshot, record) {
  */
 export function isPermanentAuthError(err) {
   return !!err && err.code === "invalid_grant";
+}
+
+// ---------- game library (Discord detectable games) ----------
+// Discord publishes every game it can detect (25,000+) with icons at
+// GET /applications/detectable. The worker caches that list for a day and
+// searches it here; picking a game fills name + large_image with its icon.
+
+export const POPULAR_GAMES = [
+  "Minecraft", "Grand Theft Auto V Enhanced", "VALORANT", "Fortnite",
+  "ROBLOX", "PUBG: BATTLEGROUNDS", "Overwatch", "League of Legends",
+  "Counter-Strike 2", "Apex Legends", "Rocket League", "EA Sports FC 26",
+  "Call of Duty: Modern Warfare 2", "Among Us", "Genshin Impact",
+  "ELDEN RING", "Red Dead Redemption 2", "Cyberpunk 2077",
+];
+
+export function gameIconUrl(game) {
+  return `https://cdn.discordapp.com/app-icons/${game.id}/${game.icon_hash}.png`;
+}
+
+const toResult = (g) => ({ name: g.name, icon: gameIconUrl(g) });
+
+/** Curated popular games, in POPULAR_GAMES order, only ones Discord lists. */
+export function popularGames(games) {
+  const byName = new Map();
+  for (const g of games || [])
+    if (g?.name && g.icon_hash && !byName.has(g.name.toLowerCase()))
+      byName.set(g.name.toLowerCase(), g);
+  return POPULAR_GAMES.map((n) => byName.get(n.toLowerCase()))
+    .filter(Boolean)
+    .map(toResult);
+}
+
+/**
+ * Search detectable games by name or alias (case-insensitive contains).
+ * Exact name first, then name-prefix, then alias-prefix, then the rest;
+ * shorter names win ties. Entries without an icon are skipped.
+ */
+export function searchGames(games, query, limit = 24) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return popularGames(games).slice(0, limit);
+  const scored = [];
+  for (const g of games || []) {
+    if (!g?.name || !g.icon_hash) continue;
+    const name = g.name.toLowerCase();
+    const aliases = (g.aliases || []).map((a) => String(a).toLowerCase());
+    let rank = -1;
+    if (name === q) rank = 0;
+    else if (name.startsWith(q)) rank = 1;
+    else if (aliases.some((a) => a.startsWith(q))) rank = 2;
+    else if (name.includes(q) || aliases.some((a) => a.includes(q))) rank = 3;
+    if (rank >= 0) scored.push({ rank, len: g.name.length, g });
+  }
+  scored.sort((a, b) => a.rank - b.rank || a.len - b.len || a.g.name.localeCompare(b.g.name));
+  return scored.slice(0, limit).map(({ g }) => toResult(g));
 }

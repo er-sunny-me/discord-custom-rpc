@@ -59,6 +59,22 @@ a{color:#9aa7ff;text-decoration:none} a:hover{text-decoration:underline}
 .chip:hover{border-color:#4a453d;background:#2b2824}
 .chip:active{transform:translateY(1px)}
 
+/* ---------- game library ---------- */
+.lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin-top:14px}
+.lib-card{background:var(--panel-2);border:1px solid var(--line-soft);border-radius:12px;padding:14px 8px 11px;
+  display:flex;flex-direction:column;align-items:center;gap:9px;cursor:pointer;color:var(--text);
+  font:inherit;text-align:center;transition:border-color .15s,background .15s}
+.lib-card:hover{border-color:#4a453d;background:#2b2824}
+.lib-card img{width:44px;height:44px;border-radius:10px;object-fit:cover;background:#1a1917}
+.lib-card span{font-size:12.5px;font-weight:550;line-height:1.3;word-break:break-word}
+.lib-status{color:var(--faint);font-size:13.5px;margin-top:14px}
+.lib-status:empty{display:none}
+.apps-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.app-chip{display:inline-flex;align-items:center;gap:8px;background:var(--panel-2);border:1px solid var(--line);
+  color:var(--text);border-radius:999px;padding:6px 13px 6px 9px;font:inherit;font-size:13.5px;font-weight:550;cursor:pointer}
+.app-chip:hover{border-color:#4a453d;background:#2b2824}
+.app-chip img{width:18px;height:18px}
+
 /* ---------- form sections ---------- */
 section.block{margin-top:30px}
 section.block:first-of-type{margin-top:24px}
@@ -125,6 +141,9 @@ button:disabled{opacity:.5;cursor:default}
 .act .time:empty{display:none}
 .act button{width:100%;margin-top:10px;background:#4e5058;color:#fff;padding:8px;font-size:14px;font-weight:550;border-radius:6px}
 .act button:hover{background:#5d6069}
+.act .act-main{display:flex;gap:12px;align-items:flex-start}
+.act .act-img{width:56px;height:56px;border-radius:9px;object-fit:cover;flex:none;background:#1e1f22}
+.act .act-text{min-width:0}
 .preview-note{color:var(--faint);font-size:13px;margin:12px 2px 0}
 
 /* ---------- login ---------- */
@@ -222,6 +241,15 @@ function render(){
   +'<div class="presets"><span class="lbl">Start from a preset</span>'
   +Object.keys(PRESETS).map(n=>'<button type="button" class="chip" onclick="preset(\\''+n+'\\')">'+n+'</button>').join("")
   +'</div>'
+  +block("Game library","25,000+ games preconfigured — pick one, logo included",
+      '<div class="field"><label for="f_game_q"><span>Search games</span></label>'
+    +'<input id="f_game_q" placeholder="Minecraft, Valorant, GTA…" autocomplete="off" oninput="gameSearch()"></div>'
+    +'<div id="lib_status" class="lib-status">Loading popular games…</div>'
+    +'<div id="lib_grid" class="lib-grid"></div>'
+    +'<div class="field"><label><span>Apps &amp; tools</span></label><div class="apps-row">'
+    +APPS.map(a=>'<button type="button" class="app-chip" onclick="pickApp(\\''+a[0]+'\\',\\''+a[1]+'\\')">'
+      +'<img src="https://cdn.simpleicons.org/'+a[1]+'" alt="" loading="lazy">'+a[0]+'</button>').join("")
+    +'</div></div>')
   +block("Activity","what people see first",
       field("f_name","Activity name",cfg.name,"My Game")
     +'<div class="field-row"><div class="field"><label for="f_type"><span>Type</span></label><select id="f_type" onchange="preview()">'
@@ -230,8 +258,8 @@ function render(){
     +field("f_details","Details",cfg.details,"In a match · {elapsed}",128)
     +field("f_state","State",cfg.state,"Solo queue",128)
     +field("f_stream_url","Stream URL — streaming type only",cfg.stream_url,"https://twitch.tv/you"))
-  +block("Images","art-asset keys from your Discord application",
-      '<div class="field-row">'+field("f_large_image","Large image key",cfg.large_image,"logo")
+  +block("Images","logo URL from the library, or your own art-asset key",
+      '<div class="field-row">'+field("f_large_image","Large image — URL or key",cfg.large_image,"logo")
     +field("f_large_text","Large image text",cfg.large_text,"Hover text")+'</div>'
     +'<div class="field-row">'+field("f_small_image","Small image key",cfg.small_image,"")
     +field("f_small_text","Small image text",cfg.small_text,"")+'</div>')
@@ -263,13 +291,47 @@ function render(){
   +'<div class="popout"><div class="banner"></div><div class="body">'
   +'<div class="avatar-wrap"><div class="avatar">'+av+'</div><span class="presence '+(me.active?"on":"")+'"></span></div>'
   +'<div class="username">'+esc(p.username)+'</div><div class="kind" id="pv_kind"></div>'
-  +'<div class="act"><div class="kind2" id="pv_type"></div><div class="name" id="pv_name"></div>'
+  +'<div class="act"><div class="kind2" id="pv_type"></div>'
+  +'<div class="act-main"><img class="act-img" id="pv_img" alt="" style="display:none">'
+  +'<div class="act-text"><div class="name" id="pv_name"></div>'
   +'<div class="line" id="pv_details"></div><div class="line" id="pv_state"></div>'
-  +'<div class="time" id="pv_time"></div><div id="pv_btns"></div></div>'
+  +'<div class="time" id="pv_time"></div></div></div><div id="pv_btns"></div></div>'
   +'</div></div>'
   +'<p class="preview-note">This is how your profile popout looks to everyone else. It updates as you type.</p>'
   +'</div></div>';
   preview();
+  loadGames("");
+}
+const APPS=[["VS Code","vscodium"],["Cursor","cursor"],["Spotify","spotify"],["YouTube","youtube"],
+  ["Chrome","googlechrome"],["Firefox","firefox"],["Discord","discord"],["GitHub","github"],
+  ["Twitch","twitch"],["Steam","steam"],["Netflix","netflix"],["WhatsApp","whatsapp"],
+  ["Instagram","instagram"],["X","x"],["Telegram","telegram"],["Figma","figma"],
+  ["Blender","blender"],["Unity","unity"],["Unreal Engine","unrealengine"],["OBS Studio","obsstudio"],
+  ["Notion","notion"],["Obsidian","obsidian"],["Android","android"],["Apple","apple"],["Linux","linux"]];
+let gameTimer=null, gameSeq=0;
+function gameSearch(){
+  clearTimeout(gameTimer);
+  gameTimer=setTimeout(()=>loadGames(document.getElementById("f_game_q").value.trim()),300);
+}
+async function loadGames(q){
+  const seq=++gameSeq, status=$("#lib_status"), grid=$("#lib_grid");
+  if(!grid)return;
+  status.textContent=q?"Searching…":"Loading popular games…";
+  try{
+    const d=await api("/api/games?q="+encodeURIComponent(q));
+    if(seq!==gameSeq)return; // a newer search already won
+    const games=d.games||[];
+    status.textContent=games.length?(q?"":"Popular right now — search for any of the 25,000+ games"):"No game found for that search.";
+    grid.innerHTML=games.map(g=>'<button type="button" class="lib-card" onclick="pickGame(this)" data-name="'+esc(g.name)+'" data-icon="'+esc(g.icon)+'">'
+      +'<img src="'+esc(g.icon)+'" alt="" loading="lazy"><span>'+esc(g.name)+'</span></button>').join("");
+  }catch(e){ if(seq===gameSeq)status.textContent="Game library could not load — "+e.message; }
+}
+function pickGame(el){ pickLogo(el.dataset.name,el.dataset.icon); }
+function pickApp(name,slug){ pickLogo(name,"https://cdn.simpleicons.org/"+slug); }
+function pickLogo(name,icon){
+  const set=(id,v)=>{const el=document.getElementById(id); if(el)el.value=v};
+  set("f_name",name); set("f_large_image",icon); set("f_large_text",name);
+  preview(); toast(name+" applied — Save to keep it",true);
 }
 function preset(name){
   const p=PRESETS[name]; if(!p)return;
@@ -300,6 +362,9 @@ function preview(){
   $("#pv_details").textContent=c.details; $("#pv_state").textContent=c.state;
   $("#pv_time").textContent=c.countdown_minutes?c.countdown_minutes+":00 left":(c.timer?"00:00 elapsed":"");
   $("#pv_btns").innerHTML=c.buttons.map(b=>"<button>"+esc(b.label)+"</button>").join("");
+  const img=$("#pv_img");
+  if(/^https:\\/\\//.test(c.large_image)){ img.src=c.large_image; img.style.display=""; }
+  else { img.removeAttribute("src"); img.style.display="none"; }
   counter("f_details"); counter("f_state");
 }
 async function save(){ try{ const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())});

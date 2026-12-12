@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.2.0 — 2026-12-12
+
+- **Game library (cloud mode)**: 25,000+ games preconfigured with logos,
+  straight from Discord's own detectable-games list. Search any game in
+  the new dashboard section, click it, and the activity name plus logo
+  fill in automatically — no art-asset uploads, no manual keys. Popular
+  games (Minecraft, GTA V, Valorant, Fortnite, Roblox, PUBG, CS2, …) are
+  shown up front. The list is cached at the edge for a day, so searching
+  is fast and Discord is hit at most once daily.
+- **Apps & tools logos**: one-click chips for VS Code, Spotify, YouTube,
+  Chrome, GitHub, Twitch, Steam and more, with their real logos.
+- Image fields now accept a full https image URL (up to 300 characters)
+  as well as the classic art-asset key; the live preview shows the logo.
+- Tests: 10 → 12 cloud (image URL validation, game search ranking),
+  55 Python unchanged.
+
 ## v2.1.5 — 2026-12-12
 
 - **Cloud dashboard redesign**: warm charcoal with a single blurple accent

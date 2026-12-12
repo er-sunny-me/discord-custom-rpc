@@ -100,3 +100,32 @@ test("isPermanentAuthError: only a dead refresh token stops the retry loop", () 
   assert.equal(isPermanentAuthError(null), false);
   assert.equal(isPermanentAuthError(undefined), false);
 });
+
+test("image fields accept https URLs and asset keys, reject junk", () => {
+  const icon = "https://cdn.discordapp.com/app-icons/123/abc.png";
+  assert.deepEqual(validateConfig(normalizeConfig({ large_image: icon, large_text: "Minecraft" })), []);
+  assert.deepEqual(validateConfig(normalizeConfig({ large_image: "logo", small_image: "https://cdn.simpleicons.org/spotify" })), []);
+  assert.ok(validateActivity({ name: "x", large_image: "https://" + "a".repeat(300) }).length);
+  assert.ok(validateActivity({ name: "x", large_image: "ftp://example.com/i.png" }).length);
+  const a = buildActivity(normalizeConfig({ name: "Minecraft", large_image: icon }), "42", NOW, NOW);
+  assert.equal(a.assets.large_image, icon);
+});
+
+test("searchGames ranks exact/prefix first, skips iconless, uses aliases", async () => {
+  const { searchGames, popularGames } = await import("../src/lib.js");
+  const games = [
+    { id: "1", name: "Minecraft Dungeons", icon_hash: "a", aliases: [] },
+    { id: "2", name: "Minecraft", icon_hash: "b", aliases: ["mc"] },
+    { id: "3", name: "No Icon Game", icon_hash: null, aliases: ["minecraft clone"] },
+    { id: "4", name: "Block Craft", icon_hash: "c", aliases: ["minecraft-like"] },
+    { id: "5", name: "VALORANT", icon_hash: "d", aliases: [] },
+  ];
+  const hits = searchGames(games, "minecraft");
+  assert.deepEqual(hits.map((g) => g.name), ["Minecraft", "Minecraft Dungeons", "Block Craft"]);
+  assert.equal(hits[0].icon, "https://cdn.discordapp.com/app-icons/2/b.png");
+  assert.deepEqual(searchGames(games, "mc").map((g) => g.name), ["Minecraft"]);
+  assert.deepEqual(searchGames(games, "zzz"), []);
+  // empty query = curated popular list, only games Discord actually lists
+  assert.deepEqual(popularGames(games).map((g) => g.name), ["Minecraft", "VALORANT"]);
+  assert.deepEqual(searchGames(games, "").map((g) => g.name), ["Minecraft", "VALORANT"]);
+});
