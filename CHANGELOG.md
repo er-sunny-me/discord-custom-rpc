@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.3.1 — 2026-12-12
+
+- **Fix: text edits reverting minutes later (cron race).** The 2-minute
+  heartbeat could hold the record from before a dashboard edit (overlap
+  or KV eventual consistency) and write the whole stale record back when
+  its session token rotated — reverting the new name/details on Discord
+  and in storage. Records now carry `config_updated_at` (set on every
+  save/start); cron re-loads before saving, merges only tokens/session
+  into the newest record, and re-applies so Discord gets the newest
+  text. Same guard on the cron error path and on save itself
+  (last-write-wins). Echo verification now covers state too.
+- Tests: 14 → 16 cloud (heartbeat merge race, state echo), 55 Python.
+
 ## v2.3.0 — 2026-12-12
 
 - **Fix: name/details not updating on Discord.** Saving while live (and

@@ -155,3 +155,34 @@ test("activityEchoError catches stale name/details, passes on match", async () =
   assert.equal(activityEchoError(sent, {}), null);
   assert.equal(activityEchoError({ name: "X" }, { activities: [{ name: "X" }] }), null);
 });
+
+test("mergeHeartbeatRecord never reverts a newer dashboard edit", async () => {
+  const { mergeHeartbeatRecord, isNewerConfig } = await import("../src/lib.js");
+  const stale = { config: { name: "Old", details: "old" }, config_updated_at: 100,
+    active: true, started_at: 1, tokens: { access_token: "a2" }, session_token: "s2", last_error: null };
+  const latest = { config: { name: "New", details: "new" }, config_updated_at: 200,
+    active: true, started_at: 1, tokens: { access_token: "a1" }, session_token: "s1", last_error: null };
+  const { record, configWasNewer } = mergeHeartbeatRecord(stale, latest);
+  assert.equal(configWasNewer, true);
+  assert.equal(record.config.name, "New");          // user's edit survives
+  assert.equal(record.tokens.access_token, "a2");   // heartbeat tokens carry over
+  assert.equal(record.session_token, "s2");
+  assert.equal(isNewerConfig(latest, stale), true);
+  assert.equal(isNewerConfig(stale, latest), false);
+  // no newer edit -> heartbeat record unchanged
+  const same = mergeHeartbeatRecord(stale, { ...latest, config_updated_at: 100 });
+  assert.equal(same.configWasNewer, false);
+  assert.equal(same.record, stale);
+  assert.equal(mergeHeartbeatRecord(stale, null).record, stale);
+  // records saved before config_updated_at existed count as oldest
+  assert.equal(isNewerConfig({ config_updated_at: 5 }, {}), true);
+});
+
+test("activityEchoError also catches stale state", async () => {
+  const { activityEchoError } = await import("../src/lib.js");
+  const sent = { name: "Valorant", details: "Ranked", state: "Solo" };
+  assert.equal(activityEchoError(sent,
+    { activities: [{ name: "Valorant", details: "Ranked", state: "Solo" }] }), null);
+  assert.match(activityEchoError(sent,
+    { activities: [{ name: "Valorant", details: "Ranked", state: "old" }] }), /old state/);
+});

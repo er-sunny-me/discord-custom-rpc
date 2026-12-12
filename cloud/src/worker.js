@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -275,6 +275,7 @@ export default {
         const errors = validateConfig(cfg);
         if (errors.length) return json({ errors }, 400);
         record.config = cfg;
+        record.config_updated_at = Date.now();
         const prevActive = !!record.active;
         let applied = false;
         if (record.active) { // force a fresh session so name/details stick
@@ -287,6 +288,14 @@ export default {
             else record.last_error = e.message;
           }
         }
+        // Last-write-wins: if a newer save landed while we applied, keep it.
+        const latestPut = await loadUser(env, id).catch(() => null);
+        if (latestPut && isNewerConfig(latestPut, record)) {
+          const merged = mergeHeartbeatRecord(record, latestPut).record;
+          await saveUser(env, id, merged, prevActive);
+          return json({ ok: true, config: merged.config, applied, active: !!merged.active,
+                        last_error: merged.last_error || null });
+        }
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, config: cfg, applied, active: !!record.active,
                       last_error: record.last_error || null });
@@ -296,6 +305,7 @@ export default {
         const prevActive = !!record.active;
         record.active = true;
         record.started_at = Date.now();
+        record.config_updated_at = Date.now();
         record.last_error = null;
         try {
           record = await applyStatus(env, id, record, true); // fresh session
@@ -337,9 +347,24 @@ export default {
         before = recordSnapshot(record);
         record = await applyStatus(env, id, record);
         record.last_error = null;
-        // Steady heartbeat = no KV write. Only token rotation, a token
-        // refresh, or an error-state change costs a write (free-tier cap).
-        if (recordChanged(before, record)) await saveUser(env, id, record, true);
+        // Race guard: a dashboard save may have landed while cron ran
+        // (or KV gave cron the pre-edit record). Never write the stale
+        // config back — merge tokens/session into the newest record and
+        // re-apply so Discord shows the newest text.
+        const latest = await loadUser(env, id).catch(() => null);
+        const merged = mergeHeartbeatRecord(record, latest);
+        if (merged.configWasNewer) {
+          record = merged.record;
+          if (record.active) {
+            record = await applyStatus(env, id, record, true);
+            record.last_error = null;
+          }
+          await saveUser(env, id, record, true);
+        } else if (recordChanged(before, record)) {
+          // Steady heartbeat = no KV write. Only token rotation, a token
+          // refresh, or an error-state change costs a write (free-tier cap).
+          await saveUser(env, id, record, true);
+        }
       } catch (e) {
         if (record && before !== null) {
           if (isPermanentAuthError(e)) {
@@ -351,8 +376,16 @@ export default {
           } else {
             record.last_error = e.message;
           }
-          if (recordChanged(before, record))
-            await saveUser(env, id, record, true).catch(() => {});
+          // Same race guard on the error path: never clobber a newer
+          // config/active with this stale record.
+          const latestErr = await loadUser(env, id).catch(() => null);
+          const mergedErr = mergeHeartbeatRecord(record, latestErr);
+          const toSave = mergedErr.configWasNewer
+            ? { ...mergedErr.record, last_error: record.last_error,
+                active: isPermanentAuthError(e) ? false : mergedErr.record.active }
+            : record;
+          if (mergedErr.configWasNewer || recordChanged(before, toSave))
+            await saveUser(env, id, toSave, true).catch(() => {});
         }
       }
     }

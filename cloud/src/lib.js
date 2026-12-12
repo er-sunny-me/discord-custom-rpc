@@ -180,6 +180,7 @@ export function recordSnapshot(record) {
     config: record.config ?? null,
     active: !!record.active,
     started_at: record.started_at ?? 0,
+    config_updated_at: record.config_updated_at ?? 0,
     session_token: record.session_token ?? null,
     last_error: record.last_error ?? null,
     tokens: record.tokens ?? null,
@@ -188,6 +189,40 @@ export function recordSnapshot(record) {
 
 export function recordChanged(beforeSnapshot, record) {
   return recordSnapshot(record) !== beforeSnapshot;
+}
+
+/**
+ * Race guard: the cron heartbeat and a dashboard save can overlap, and KV
+ * is eventually consistent, so cron may hold a record from BEFORE the
+ * user's latest edit. Writing that whole record back (token rotation is
+ * enough to trigger a save) reverts the new name/details — on Discord and
+ * in storage. config_updated_at (set on every dashboard save/start) is
+ * the last-write-wins clock.
+ */
+export function isNewerConfig(a, b) {
+  // true when record a carries a strictly newer config than record b
+  return (a?.config_updated_at || 0) > (b?.config_updated_at || 0);
+}
+
+/**
+ * Merge a possibly-stale heartbeat record into the latest stored record.
+ * When latest has a newer config, latest wins for config/active/started_at
+ * and only the heartbeat's tokens/session_token/last_error carry over.
+ * Otherwise the heartbeat record is returned unchanged.
+ * Returns { record, configWasNewer }.
+ */
+export function mergeHeartbeatRecord(heartbeat, latest) {
+  if (!latest || !isNewerConfig(latest, heartbeat))
+    return { record: heartbeat, configWasNewer: false };
+  return {
+    record: {
+      ...latest,
+      tokens: heartbeat.tokens,
+      session_token: heartbeat.session_token ?? latest.session_token ?? null,
+      last_error: heartbeat.last_error ?? null,
+    },
+    configWasNewer: true,
+  };
 }
 
 /**
@@ -234,6 +269,8 @@ export function activityEchoError(sent, data) {
     return `Discord kept showing "${echoed.name}" instead of "${sent.name}" — press Start again to force a fresh session.`;
   if ((echoed.details || "") !== (sent.details || ""))
     return `Discord kept the old details instead of "${sent.details || ""}" — press Start again to force a fresh session.`;
+  if ((echoed.state || "") !== (sent.state || ""))
+    return `Discord kept the old state instead of "${sent.state || ""}" — press Start again to force a fresh session.`;
   return null;
 }
 
