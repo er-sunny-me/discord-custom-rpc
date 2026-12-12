@@ -80,7 +80,7 @@ class TestValidation(unittest.TestCase):
                     quiet_cfg("23:00", "23:00"),
                     dict(BASE, quiet_hours="23-7"),
                     dict(BASE, quiet_hours={"enabled": True, "start": "23:00",
-                                            "end": "07:00", "days": [1]})):
+                                            "end": "07:00", "dayz": [1]})):
             with self.assertRaises(ConfigError, msg=repr(bad)):
                 validate_config(bad)
 

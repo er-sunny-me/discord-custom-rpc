@@ -76,7 +76,7 @@ ACTIVITY_KEYS = frozenset({
 })
 CONFIG_KEYS = ACTIVITY_KEYS | {"client_id", "rotator", "autostop_minutes", "place",
                                "quiet_hours"}
-QUIET_KEYS = frozenset({"enabled", "start", "end"})
+QUIET_KEYS = frozenset({"enabled", "start", "end", "days"})
 ROTATOR_KEYS = frozenset({"enabled", "interval_seconds", "entries"})
 # Same shape as cloud mode's place (dashboard city search fills it).
 # "timezone" is stored for config portability; local placeholders already
@@ -217,6 +217,17 @@ def validate_config(config: dict) -> dict:
                 '"quiet_hours" must be an object like {"enabled": true, '
                 '"start": "23:00", "end": "07:00"}.')
         _check_unknown_keys(quiet, QUIET_KEYS, where='"quiet_hours": ')
+        days = quiet.get("days")
+        if days is not None:
+            if (not isinstance(days, list) or not days or any(
+                    isinstance(d, bool) or not isinstance(d, int)
+                    or not 0 <= d <= 6 for d in days)):
+                raise ConfigError(
+                    '"quiet_hours.days" must be a non-empty list of weekday '
+                    "numbers 0-6 (0=Sunday … 6=Saturday; omit it for every "
+                    "day). The day is the day the window starts, so a "
+                    "Friday 23:00-07:00 window covers Saturday morning.")
+            quiet["days"] = sorted(set(days))
         if quiet.get("enabled"):
             start, end = parse_hhmm(quiet.get("start")), parse_hhmm(quiet.get("end"))
             if start is None or end is None:
@@ -385,10 +396,13 @@ def parse_hhmm(value) -> int | None:
 
 
 def in_quiet_hours(config: dict, now: float) -> bool:
-    """True inside the daily quiet window (local time, same shape as cloud).
+    """True inside the quiet window (local time, same shape as cloud).
 
     start > end wraps midnight (23:00-07:00). Start inclusive, end
-    exclusive, so the status returns exactly at `end`.
+    exclusive, so the status returns exactly at `end`. Optional `days`
+    (0=Sunday … 6=Saturday, absent = every day) picks which days the
+    window *starts* on — a Friday 23:00-07:00 window covers Saturday
+    morning, and Saturday night stays visible unless Saturday is listed.
     """
     quiet = config.get("quiet_hours") or {}
     if not quiet.get("enabled"):
@@ -398,7 +412,22 @@ def in_quiet_hours(config: dict, now: float) -> bool:
         return False
     moment = datetime.fromtimestamp(now)
     current = moment.hour * 60 + moment.minute
-    return start <= current < end if start < end else current >= start or current < end
+    if start < end:
+        if not start <= current < end:
+            return False
+        start_day = (moment.weekday() + 1) % 7
+    elif current >= start:
+        start_day = (moment.weekday() + 1) % 7
+    elif current < end:  # after midnight: the window started yesterday
+        start_day = moment.weekday() % 7
+    else:
+        return False
+    days = quiet.get("days")
+    if days is None:
+        return True
+    valid = {d for d in days if isinstance(d, int) and not isinstance(d, bool)
+             and 0 <= d <= 6} if isinstance(days, list) else set()
+    return start_day in valid
 
 
 def _parse_date(value: str) -> date | None:

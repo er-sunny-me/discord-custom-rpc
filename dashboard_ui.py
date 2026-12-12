@@ -58,6 +58,15 @@ small{color:var(--muted)}
 <label><input type="checkbox" id="quiet_enabled" style="width:auto"> Quiet hours <small>(status hides itself, e.g. while you sleep)</small></label>
 <div class="row"><div><label>Quiet from</label><input id="quiet_start" type="time" value="23:00"></div>
 <div><label>Back at</label><input id="quiet_end" type="time" value="07:00"></div></div>
+<label>Quiet on <small>(the day the window starts — Fri 23:00 covers Sat morning)</small></label>
+<div id="quiet_days" style="display:flex;gap:10px;flex-wrap:wrap">
+<label><input type="checkbox" class="quiet_day" value="0" style="width:auto" checked> Sun</label>
+<label><input type="checkbox" class="quiet_day" value="1" style="width:auto" checked> Mon</label>
+<label><input type="checkbox" class="quiet_day" value="2" style="width:auto" checked> Tue</label>
+<label><input type="checkbox" class="quiet_day" value="3" style="width:auto" checked> Wed</label>
+<label><input type="checkbox" class="quiet_day" value="4" style="width:auto" checked> Thu</label>
+<label><input type="checkbox" class="quiet_day" value="5" style="width:auto" checked> Fri</label>
+<label><input type="checkbox" class="quiet_day" value="6" style="width:auto" checked> Sat</label></div>
 <label>City <small>(powers {weather} {temp} {city} {country} — free Open-Meteo, no key)</small></label>
 <div class="row"><input id="city_search" placeholder="Search your city…">
 <button class="ghost" onclick="searchCity()">Search</button></div>
@@ -100,6 +109,8 @@ function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
  $("autostop_minutes").value=c.autostop_minutes||0;
  const q=c.quiet_hours||{};$("quiet_enabled").checked=!!q.enabled;
  $("quiet_start").value=q.start||"23:00";$("quiet_end").value=q.end||"07:00";
+ document.querySelectorAll(".quiet_day").forEach(el=>{el.checked=
+  !Array.isArray(q.days)||q.days.includes(Number(el.value));});
  const b=c.buttons||[];$("b1label").value=b[0]?.label||"";$("b1url").value=b[0]?.url||"";
  $("b2label").value=b[1]?.label||"";$("b2url").value=b[1]?.url||"";
  const r=c.rotator||{};$("rot_enabled").checked=!!r.enabled;
@@ -130,8 +141,12 @@ function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim()
  c.start_timestamp=$("start_timestamp").checked;
  const as=Number($("autostop_minutes").value)||0;
  if(as>0)c.autostop_minutes=as;else delete c.autostop_minutes;
- if($("quiet_enabled").checked)c.quiet_hours={enabled:true,
-  start:$("quiet_start").value||"23:00",end:$("quiet_end").value||"07:00"};
+ if($("quiet_enabled").checked){const qdays=[...document.querySelectorAll(".quiet_day")]
+   .filter(el=>el.checked).map(el=>Number(el.value));
+  if(!qdays.length)throw new Error("Quiet hours: pick at least one day (or turn quiet hours off).");
+  c.quiet_hours={enabled:true,start:$("quiet_start").value||"23:00",
+   end:$("quiet_end").value||"07:00"};
+  if(qdays.length<7)c.quiet_hours.days=qdays;}
  else delete c.quiet_hours;
  c.buttons=[[$("b1label").value,$("b1url").value],[$("b2label").value,$("b2url").value]]
   .filter(([l,u])=>l&&u).map(([label,url])=>({label,url}));

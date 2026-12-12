@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.11.0 — 2026-12-12
+
+- **Quiet hours pick their weekdays (local + cloud).** New optional
+  `quiet_hours.days` — weekday numbers 0=Sunday … 6=Saturday, absent =
+  every day (old configs unchanged). The day is the day the window
+  *starts*, so Mon–Fri 23:00–07:00 covers Saturday morning but leaves
+  Saturday night visible — weekend sleep-ins no longer need the toggle.
+  Day checkboxes in both dashboards (all seven ticked = plain daily
+  window, stored without `days` locally); picking none is rejected with
+  a hint instead of silently never hiding. Junk days are rejected on
+  save in both modes.
+- Tests: 97 → 102 Python, 31 → 32 cloud (weekday windows, wrap into
+  Saturday morning, non-wrapping same-day, validation/normalize).
+
 ## v2.10.0 — 2026-12-12
 
 - **Quiet hours (local + cloud).** Set a daily window — e.g. 23:00 to

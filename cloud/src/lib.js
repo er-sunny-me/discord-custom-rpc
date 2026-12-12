@@ -48,9 +48,10 @@ export const DEFAULT_CONFIG = {
   party_current: 0, // >0 with party_max shows "(current of max)"
   party_max: 0,
   autostop_minutes: 0, // >0 = cron stops presence after this long
-  // Quiet hours: presence hides itself inside this daily window (in the
-  // place timezone) and comes back on its own. start > end wraps midnight.
-  quiet_hours: { enabled: false, start: "23:00", end: "07:00" },
+  // Quiet hours: presence hides itself inside this window (in the place
+  // timezone) and comes back on its own. start > end wraps midnight.
+  // days = weekdays the window starts on (0=Sunday … 6=Saturday).
+  quiet_hours: { enabled: false, start: "23:00", end: "07:00", days: [0, 1, 2, 3, 4, 5, 6] },
   // Config place for {time}/{weather}/{city}... placeholders (Open-Meteo).
   place: { city: "", country: "", timezone: "", latitude: null, longitude: null },
 };
@@ -126,6 +127,9 @@ export function validateActivity(cfg) {
       errors.push("quiet_hours start/end must be 24-hour HH:MM (e.g. 23:00)");
     else if (parseHHMM(q.start) === parseHHMM(q.end))
       errors.push("quiet_hours start and end must differ (equal = never quiet; turn it off instead)");
+    if (q.days != null && (!Array.isArray(q.days) || q.days.length === 0
+        || q.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)))
+      errors.push("quiet_hours days must be weekday numbers 0-6 (0=Sunday; omit for every day)");
   }
   return errors;
 }
@@ -179,6 +183,7 @@ export function normalizeConfig(input = {}) {
     enabled: !!q.enabled,
     start: parseHHMM(q.start) !== null ? String(q.start).trim() : "23:00",
     end: parseHHMM(q.end) !== null ? String(q.end).trim() : "07:00",
+    days: normalizeQuietDays(q.days),
   };
   const p = cfg.place || {};
   cfg.place = {
@@ -244,19 +249,44 @@ export function parseHHMM(value) {
 }
 
 /**
+ * Quiet weekdays (0=Sunday … 6=Saturday) as a sorted unique list.
+ * Absent/junk/empty = every day, so old configs keep their daily window.
+ */
+export function normalizeQuietDays(days) {
+  if (!Array.isArray(days)) return [0, 1, 2, 3, 4, 5, 6];
+  const valid = [...new Set(days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))]
+    .sort((a, b) => a - b);
+  return valid.length ? valid : [0, 1, 2, 3, 4, 5, 6];
+}
+
+/**
  * True when quiet hours are on and `nowMs` falls inside the window, in the
  * place timezone (UTC when unset — same rule as the {time} placeholder).
  * start > end wraps midnight (23:00-07:00). Start is inclusive, end
- * exclusive, so the status returns exactly at `end`.
+ * exclusive, so the status returns exactly at `end`. `days` picks which
+ * days the window *starts* on — a Friday 23:00-07:00 window covers
+ * Saturday morning; Saturday night stays visible unless Saturday is listed.
  */
 export function isQuietTime(cfg, nowMs) {
   const q = cfg?.quiet_hours;
   if (!q?.enabled) return false;
   const start = parseHHMM(q.start), end = parseHHMM(q.end);
   if (start === null || end === null || start === end) return false;
-  const t = tzParts(nowMs, cfg.place?.timezone).time; // "HH:MM"
-  const now = (Number(t.slice(0, 2)) % 24) * 60 + Number(t.slice(3, 5));
-  return start < end ? now >= start && now < end : now >= start || now < end;
+  const parts = tzParts(nowMs, cfg.place?.timezone);
+  const now = (Number(parts.time.slice(0, 2)) % 24) * 60 + Number(parts.time.slice(3, 5));
+  const today = DAYS.indexOf(parts.day);
+  let startDay;
+  if (start < end) {
+    if (!(now >= start && now < end)) return false;
+    startDay = today;
+  } else if (now >= start) {
+    startDay = today;
+  } else if (now < end) { // after midnight: the window started yesterday
+    startDay = (today + 6) % 7;
+  } else {
+    return false;
+  }
+  return normalizeQuietDays(q.days).includes(startDay);
 }
 
 function tzParts(nowMs, timezone) {

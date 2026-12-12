@@ -104,10 +104,13 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
 - **AutoStop** — `autostop_minutes: 120` clears your status and stops
   after 2 hours (0/absent = never). Also in the dashboard.
 - **Quiet hours** — `quiet_hours: {"enabled": true, "start": "23:00",
-  "end": "07:00"}` hides your status inside that daily window (wraps
-  midnight) and brings it back by itself — sleep without a fake "online"
-  status. Local uses your PC clock; cloud uses your city timezone and
-  lands on the 2-minute heartbeat. Also in both dashboards.
+  "end": "07:00", "days": [1, 2, 3, 4, 5]}` hides your status inside that
+  window (wraps midnight) and brings it back by itself — sleep without a
+  fake "online" status. `days` (0=Sunday … 6=Saturday, absent = every
+  day) picks which days the window starts on, so weekdays-only quiet
+  still covers Saturday morning but leaves Saturday night visible.
+  Local uses your PC clock; cloud uses your city timezone and lands on
+  the 2-minute heartbeat. Day checkboxes in both dashboards.
 - **Timers & countdowns** — `start_timestamp: true` for elapsed time,
   `end_timestamp: {"minutes_from_now": 50}` for a study-session countdown
   (or an epoch number).
@@ -155,7 +158,7 @@ and v1 configs need no changes.
 | `end_timestamp` | Epoch or `{"minutes_from_now": 50}` |
 | `rotator` | `{enabled, interval_seconds, entries[]}` — entry may add `duration_seconds` |
 | `autostop_minutes` | Stop + clear after N minutes (0/absent = never, max 43200) |
-| `quiet_hours` | `{"enabled", "start": "23:00", "end": "07:00"}` — status hides inside the window, returns by itself |
+| `quiet_hours` | `{"enabled", "start": "23:00", "end": "07:00", "days": [1,2,3,4,5]}` — status hides inside the window on those start-days (0=Sun, absent = daily), returns by itself |
 | `place` | `{"city", "country", "latitude", "longitude"}` for `{weather}`/`{temp}`/`{city}` (dashboard city search fills it) |
 
 ## FAQ
@@ -181,8 +184,8 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 90 tests, no Discord needed
-cd cloud && node --test                   # 29 cloud tests
+python -m unittest discover -s tests -v   # 102 tests, no Discord needed
+cd cloud && node --test                   # 32 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

@@ -365,8 +365,38 @@ test("quiet hours validation + normalize defaults", () => {
     { quiet_hours: { enabled: true, start: "23:00", end: "23:00" } })).length);
   // Junk times normalize to the defaults instead of breaking the record.
   const cfg = normalizeConfig({ quiet_hours: { enabled: true, start: "junk", end: "" } });
-  assert.deepEqual(cfg.quiet_hours, { enabled: true, start: "23:00", end: "07:00" });
+  assert.deepEqual(cfg.quiet_hours,
+    { enabled: true, start: "23:00", end: "07:00", days: [0, 1, 2, 3, 4, 5, 6] });
   assert.ok(validateActivity({ name: "x", quiet_hours: { enabled: true, start: "25:00", end: "07:00" } }).length);
+});
+
+test("quiet hours weekdays: window belongs to the day it starts", async () => {
+  const { normalizeQuietDays } = await import("../src/lib.js");
+  assert.deepEqual(normalizeQuietDays([5, 1, 5, 3]), [1, 3, 5]);
+  assert.deepEqual(normalizeQuietDays(undefined), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(normalizeQuietDays([9, "mon"]), [0, 1, 2, 3, 4, 5, 6]);
+  // Weekdays-only (Mon-Fri starts), IST. 2026-12-11 Fri, 12 Sat, 13 Sun, 14 Mon.
+  const cfg = normalizeConfig({
+    quiet_hours: { enabled: true, start: "23:00", end: "07:00", days: [1, 2, 3, 4, 5] },
+    place: { timezone: "Asia/Kolkata" },
+  });
+  const ist = (day, h, m = 0) => Date.UTC(2026, 11, day, h, m) - 5.5 * 3600_000;
+  assert.equal(isQuietTime(cfg, ist(11, 23, 30)), true);  // Friday night
+  assert.equal(isQuietTime(cfg, ist(12, 3)), true);       // Friday's window, Sat morning
+  assert.equal(isQuietTime(cfg, ist(12, 23, 30)), false); // Saturday night visible
+  assert.equal(isQuietTime(cfg, ist(13, 3)), false);      // Sunday morning visible
+  assert.equal(isQuietTime(cfg, ist(14, 23, 30)), true);  // Monday night
+  // Non-wrapping window uses the same day.
+  const lunch = normalizeConfig({
+    quiet_hours: { enabled: true, start: "13:00", end: "14:00", days: [6] },
+    place: { timezone: "Asia/Kolkata" },
+  });
+  assert.equal(isQuietTime(lunch, ist(12, 13, 30)), true);  // Saturday
+  assert.equal(isQuietTime(lunch, ist(13, 13, 30)), false); // Sunday
+  // Validation rejects junk days when enabled.
+  for (const days of [[], [7], ["mon"], "weekdays"])
+    assert.ok(validateActivity({ name: "x",
+      quiet_hours: { enabled: true, start: "23:00", end: "07:00", days } }).length, JSON.stringify(days));
 });
 
 test("dashboard inline script is valid JS", async () => {

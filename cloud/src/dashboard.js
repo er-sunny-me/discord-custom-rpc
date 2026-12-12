@@ -838,14 +838,22 @@ function renderDashboard(){
           +'<div class="field"><label for="f_quiet_on"><span>Quiet hours (status hides itself)</span></label>'
             +'<select id="f_quiet_on" onchange="onEdit()">'
               +'<option value="0" '+(!cfg.quiet_hours?.enabled?"selected":"")+'>Off</option>'
-              +'<option value="1" '+(cfg.quiet_hours?.enabled?"selected":"")+'>On (daily window)</option>'
+              +'<option value="1" '+(cfg.quiet_hours?.enabled?"selected":"")+'>On</option>'
             +'</select></div>'
           +'<div class="field"><label for="f_quiet_start"><span>Quiet from</span></label>'
             +'<div class="input-wrap"><input id="f_quiet_start" type="time" value="'+esc(cfg.quiet_hours?.start||"23:00")+'" oninput="onEdit()"></div></div>'
           +'<div class="field"><label for="f_quiet_end"><span>Back at</span></label>'
             +'<div class="input-wrap"><input id="f_quiet_end" type="time" value="'+esc(cfg.quiet_hours?.end||"07:00")+'" oninput="onEdit()"></div></div>'
         +'</div>'
-        +'<div class="subcard-hint" style="margin:-4px 0 8px">Inside the window your status disappears and returns on its own — e.g. 23:00 to 07:00 while you sleep. Uses your city timezone below (UTC until a city is set); changes land on the 2-minute heartbeat.</div>'
+        +'<div class="field"><label><span>Quiet on (day the window starts)</span></label>'
+          +'<div style="display:flex;gap:12px;flex-wrap:wrap;padding:4px 0">'
+          +["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d,i)=>
+            '<label style="display:flex;gap:5px;align-items:center;cursor:pointer">'
+            +'<input type="checkbox" class="f_quiet_day" value="'+i+'" '
+            +((!Array.isArray(cfg.quiet_hours?.days)||cfg.quiet_hours.days.includes(i))?"checked":"")
+            +' onchange="onEdit()"> '+d+'</label>').join("")
+          +'</div></div>'
+        +'<div class="subcard-hint" style="margin:-4px 0 8px">Inside the window your status disappears and returns on its own — e.g. 23:00 to 07:00 while you sleep, weekdays only. The day is the day the window starts, so Friday 23:00 covers Saturday morning. Uses your city timezone below (UTC until a city is set); changes land on the 2-minute heartbeat.</div>'
         +'<div id="rot_panel" class="'+(cfg.rotator.enabled?"":"hidden")+'">'
           +field("f_interval","Rotate every (seconds, min 15) — default per status",cfg.rotator.interval_seconds||60,"60")
           +'<div class="subcard-hint" style="margin:-4px 0 8px">Each status can carry its own seconds (right box); blank = the default above. Cloud switches land on the 2-minute heartbeat, so under 120s rounds up to the next heartbeat.</div>'
@@ -1308,7 +1316,8 @@ function collect(){
     party_current:Number(v("f_party_cur"))||0,
     party_max:Number(v("f_party_max"))||0,
     autostop_minutes:Number(v("f_autostop"))||0,
-    quiet_hours:{enabled:v("f_quiet_on")==="1",start:v("f_quiet_start")||"23:00",end:v("f_quiet_end")||"07:00"},
+    quiet_hours:{enabled:v("f_quiet_on")==="1",start:v("f_quiet_start")||"23:00",end:v("f_quiet_end")||"07:00",
+      days:[...document.querySelectorAll(".f_quiet_day")].filter(el=>el.checked).map(el=>Number(el.value))},
     place:place||{city:"",country:"",timezone:"",latitude:null,longitude:null},
     rotator:{enabled:v("f_rot_on")==="1",interval_seconds:Math.max(15,Number(v("f_interval"))||60),entries}
   };
