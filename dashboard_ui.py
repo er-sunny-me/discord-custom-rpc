@@ -108,6 +108,14 @@ small{color:var(--muted)}
 <div class="btns"><button class="ghost" onclick="saveProfile()">Save profile</button></div>
 <small>Saving captures the form as-is, even before Save &amp; apply, and
 never changes your live status. Same name again = update that profile.</small>
+<h3 style="margin-top:20px">Backup — local ⇄ cloud</h3>
+<div class="btns"><button class="ghost" onclick="exportBackup()">Export backup</button>
+<button class="ghost" onclick="document.getElementById('backup_file').click()">Import backup</button>
+<input type="file" id="backup_file" accept=".json,application/json" style="display:none" onchange="importBackup(this)"></div>
+<small>One JSON file with your setup + every profile — the same file cloud
+mode uses, so you can move your setup to cloud (or bring a cloud backup
+here). Import replaces config + all profiles and keeps your Application ID.
+Secrets are never exported.</small>
 <h3 style="margin-top:20px">Game presets</h3><select id="presets"></select>
 <div class="btns"><button class="ghost" onclick="applyPreset()">Apply preset</button></div>
 <small>Presets keep your Application ID. Art keys must exist in your Discord app.</small></div>
@@ -238,6 +246,27 @@ async function deleteProfile(){const name=$("profiles").value;
  catch(e){note(e.message,true);}}
 async function applyPreset(){try{const d=await api("/api/preset",{name:$("presets").value});
  fill(d.config);note("Preset applied ✓");}catch(e){note(e.message,true);}}
+async function exportBackup(){try{const d=await api("/api/backup");
+ const url=URL.createObjectURL(new Blob([JSON.stringify(d.backup,null,2)],
+  {type:"application/json"}));
+ const a=document.createElement("a");a.href=url;
+ a.download="discord-custom-rpc-backup.json";a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+ note(d.warnings&&d.warnings.length?
+  "Backup downloaded ✓ Note: "+d.warnings.join(" "):"Backup downloaded ✓");
+ }catch(e){note(e.message,true);}}
+async function importBackup(input){const file=input.files&&input.files[0];
+ input.value="";if(!file)return;
+ if(file.size>256*1024){note("Backup file too large (max 256 KB).",true);return;}
+ if(!confirm("Import this backup? It replaces your current setup and all profiles. Your Application ID stays."))return;
+ try{let backup;try{backup=JSON.parse(await file.text());}
+  catch(e){throw new Error("Backup file is not valid JSON.");}
+  const d=await api("/api/backup/import",{backup});
+  fill(d.config);fillSelect("profiles",d.profiles);status();
+  note(d.warnings&&d.warnings.length?
+   "Backup imported and live ✓ Note: "+d.warnings.join(" "):
+   "Backup imported and live ✓");
+ }catch(e){note(e.message,true);}}
 async function status(){try{const s=await api("/api/status");
  const el=$("conn");el.textContent=s.quiet?"● quiet hours — status hidden":
   s.connected?"● connected to Discord":

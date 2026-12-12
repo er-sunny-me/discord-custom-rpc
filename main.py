@@ -24,7 +24,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -41,9 +41,10 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.16.0"
+VERSION = "2.17.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
+MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
 ROOT = Path(__file__).parent
 PRESETS_DIR = ROOT / "presets"
@@ -104,10 +105,19 @@ def _check_text(config: dict, field: str, where: str = "") -> None:
 
 def _validate_activity_fields(config: dict, where: str = "") -> None:
     """Validate the activity fields shared by the base config and rotator entries."""
-    for field in ("details", "state", "large_image", "large_text",
-                  "small_image", "small_text", "platform", "party_id",
+    for field in ("details", "state", "large_text",
+                  "small_text", "platform", "party_id",
                   "join_secret", "spectate_secret", "match_secret"):
         _check_text(config, field, where)
+    for field in ("large_image", "small_image"):
+        value = config.get(field)
+        if value is None:
+            continue
+        if not isinstance(value, str):
+            raise ConfigError(f'{where}"{field}" must be a string.')
+        if len(value) > MAX_IMAGE:
+            raise ConfigError(
+                f'{where}"{field}" is too long ({len(value)} chars, max {MAX_IMAGE}).')
 
     activity_type = config.get("activity_type", "playing")
     if activity_type not in ACTIVITY_TYPES:
@@ -425,6 +435,399 @@ def load_preset(name: str, presets_dir: Path = PRESETS_DIR) -> dict:
     if not path.exists():
         raise ConfigError(f"Preset not found: {name}. Available: {', '.join(list_presets(presets_dir))}")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+
+# ------------------------------------------------- backup (local <-> cloud)
+#
+# Cloud mode exports one JSON backup (config + profiles) in its own config
+# schema; local mode uses a different schema for the same ideas. This bridge
+# converts between them, so the SAME backup file moves a setup local -> cloud
+# (import it in the cloud dashboard) and cloud -> local (import it here).
+# Conversion is whitelist-based: unknown keys are dropped, never stored, and
+# local-only secrets (join/spectate/match) and the client_id never enter a
+# backup — importing keeps the Application ID already configured locally.
+# Anything that cannot cross over exactly is reported as a warning instead
+# of being silently changed or dropped.
+BACKUP_FORMAT = "discord-custom-rpc-backup"  # same format cloud mode uses
+BACKUP_VERSION = 1
+MAX_BACKUP_PROFILES = 20  # cloud mode's profile cap
+MAX_BACKUP_BYTES = 256 * 1024  # same cap cloud import enforces
+
+_LOCAL_TO_CLOUD_PLATFORM = {
+    "pc": "desktop", "desktop": "desktop", "xbox": "xbox",
+    "playstation": "ps5", "ps5": "ps5", "ps4": "ps4",
+    "nintendo switch": "embedded", "mobile": "android",
+    "android": "android", "ios": "ios", "web": "desktop",
+}
+_CLOUD_TO_LOCAL_PLATFORM = {
+    "desktop": None,  # local platform is a label; desktop adds no label
+    "xbox": "Xbox", "ps5": "PlayStation", "ps4": "PlayStation",
+    "meta_quest": "Meta Quest (VR)", "android": "Mobile", "ios": "Mobile",
+    "samsung": "Samsung", "embedded": "Console",
+}
+_CLOUD_DEFAULT_NAME = "Discord Custom RPC"
+
+
+def _warn(warnings: list[str], message: str) -> None:
+    if message not in warnings:
+        warnings.append(message)
+
+
+def _activity_local_to_cloud(cfg: dict, warnings: list[str],
+                             where: str) -> dict:
+    """Convert the activity fields present in `cfg` to cloud schema.
+
+    Only fields actually present are converted, so rotator entries keep
+    their override-only meaning. The base config gets defaults filled in
+    by the caller.
+    """
+    out: dict = {}
+    if "activity_type" in cfg:
+        out["type"] = cfg["activity_type"]
+    if cfg.get("platform"):
+        key = str(cfg["platform"]).strip().lower()
+        mapped = _LOCAL_TO_CLOUD_PLATFORM.get(key)
+        if mapped is None:
+            mapped = "desktop"
+            _warn(warnings, f'{where}platform label "{cfg["platform"]}" has '
+                            "no cloud equivalent; exported as desktop.")
+        elif key in ("nintendo switch", "web"):
+            _warn(warnings, f'{where}platform "{cfg["platform"]}" is '
+                            f"exported as {mapped} (cloud has no exact match).")
+        out["platform"] = mapped
+    for field in ("details", "state", "large_image", "large_text",
+                  "small_image", "small_text", "stream_url"):
+        if cfg.get(field):
+            out[field] = cfg[field]
+    if cfg.get("buttons"):
+        out["buttons"] = [{"label": b["label"], "url": b["url"]}
+                          for b in cfg["buttons"]]
+    party = cfg.get("party")
+    if party:
+        out["party_current"] = party["current"]
+        out["party_max"] = party["max"]
+    if any(cfg.get(f) for f in ("party_id", "join_secret",
+                                "spectate_secret", "match_secret")):
+        _warn(warnings, f"{where}party_id / join / spectate / match secrets "
+                        "are not exported (cloud has no equivalent, and "
+                        "secrets never go in a backup file).")
+    start = cfg.get("start_timestamp")
+    if "start_timestamp" in cfg:
+        out["timer"] = start is True or (
+            isinstance(start, int) and not isinstance(start, bool))
+        if isinstance(start, int) and not isinstance(start, bool):
+            _warn(warnings, f"{where}elapsed timer restarts from zero in "
+                            "cloud mode (a fixed start time cannot cross over).")
+    end = cfg.get("end_timestamp")
+    if isinstance(end, dict):
+        minutes = float(end["minutes_from_now"])
+        if minutes > 10080:
+            _warn(warnings, f"{where}countdown clamped to 10080 minutes "
+                            "(cloud maximum).")
+            minutes = 10080
+        out["countdown_minutes"] = int(minutes) if minutes == int(minutes) else minutes
+    elif isinstance(end, int) and not isinstance(end, bool):
+        remaining = end - time.time()
+        if remaining > 0:
+            out["countdown_minutes"] = max(1, math.ceil(remaining / 60))
+            _warn(warnings, f"{where}fixed countdown end time exported as "
+                            f"{out['countdown_minutes']} minutes from import.")
+        else:
+            _warn(warnings, f"{where}countdown end time is already past; "
+                            "not exported.")
+    return out
+
+
+def _rotator_local_to_cloud(rotator: dict, warnings: list[str],
+                            where: str) -> dict:
+    entries = rotator.get("entries") or []
+    if len(entries) > 20:
+        raise ConfigError(
+            f"{where}rotator has {len(entries)} entries; cloud mode keeps "
+            "at most 20. Trim it before exporting a backup.")
+    interval = rotator.get("interval_seconds", 30)
+    if interval < 15:
+        _warn(warnings, f"{where}rotator interval raised to 15s "
+                        "(cloud minimum; changes land on its 2-minute heartbeat).")
+        interval = 15
+    out_entries = []
+    for i, entry in enumerate(entries, 1):
+        converted = _activity_local_to_cloud(
+            entry, warnings, f"{where}rotator entry {i}: ")
+        duration = entry.get("duration_seconds")
+        if duration is not None:
+            if duration < 15:
+                _warn(warnings, f"{where}rotator entry {i}: duration raised "
+                                "to 15s (cloud minimum).")
+                duration = 15
+            converted["duration_seconds"] = duration
+        out_entries.append(converted)
+    return {"enabled": bool(rotator.get("enabled")),
+            "interval_seconds": interval,
+            "entries": out_entries,
+            "shuffle": bool(rotator.get("shuffle"))}
+
+
+def local_to_cloud_config(config: dict, warnings: list[str],
+                          where: str = "") -> dict:
+    """One local config -> cloud-schema config (full, defaults filled)."""
+    out = _activity_local_to_cloud(config, warnings, where)
+    _warn(warnings, f'{where}activity name exported as "{_CLOUD_DEFAULT_NAME}" '
+                    "— locally the name comes from your Discord app; rename "
+                    "it in the cloud dashboard if needed.")
+    cloud = {
+        "name": _CLOUD_DEFAULT_NAME,
+        "details": "", "state": "", "type": "playing", "platform": "desktop",
+        "large_image": "", "large_text": "", "small_image": "",
+        "small_text": "", "buttons": [], "timer": False,
+        "countdown_minutes": 0, "stream_url": "",
+        "rotator": {"enabled": False, "interval_seconds": 60,
+                    "entries": [], "shuffle": False},
+        "mode": "rpc",
+        "custom_status": {"message": "", "emoji_name": "",
+                          "emoji_id": "", "animated": False},
+        "party_current": 0, "party_max": 0,
+        "autostop_minutes": config.get("autostop_minutes") or 0,
+        "quiet_hours": {"enabled": False, "start": "23:00", "end": "07:00",
+                        "days": [0, 1, 2, 3, 4, 5, 6]},
+        "place": {"city": "", "country": "", "timezone": "",
+                  "latitude": None, "longitude": None},
+    }
+    cloud.update(out)
+    quiet = config.get("quiet_hours")
+    if quiet:
+        cloud["quiet_hours"] = {
+            "enabled": bool(quiet.get("enabled")),
+            "start": quiet.get("start") or "23:00",
+            "end": quiet.get("end") or "07:00",
+            "days": quiet.get("days") or [0, 1, 2, 3, 4, 5, 6],
+        }
+    place = config.get("place")
+    if place:
+        cloud["place"] = {
+            "city": place.get("city") or "",
+            "country": place.get("country") or "",
+            "timezone": place.get("timezone") or "",
+            "latitude": place.get("latitude"),
+            "longitude": place.get("longitude"),
+        }
+    if config.get("rotator"):
+        cloud["rotator"] = _rotator_local_to_cloud(
+            config["rotator"], warnings, where)
+    return cloud
+
+
+def _activity_cloud_to_local(cfg: dict, warnings: list[str],
+                             where: str) -> dict:
+    """Convert the activity fields present in a cloud config/entry."""
+    out: dict = {}
+    if cfg.get("mode") == "custom":
+        custom = cfg.get("custom_status") or {}
+        message = str(custom.get("message") or "").strip()
+        if message:
+            out["details"] = message[:MAX_TEXT]
+        _warn(warnings, f"{where}custom status imported as a normal "
+                        "activity (local IPC has no custom-status mode"
+                        + (", emoji dropped" if custom.get("emoji_name") else "")
+                        + ").")
+    if "type" in cfg:
+        out["activity_type"] = cfg["type"]
+    if "platform" in cfg:
+        label = _CLOUD_TO_LOCAL_PLATFORM.get(str(cfg["platform"]))
+        if label:
+            out["platform"] = label
+    for field in ("details", "state", "large_image", "large_text",
+                  "small_image", "small_text", "stream_url"):
+        if cfg.get(field):
+            # A custom-status message already claimed details; keep it.
+            if field == "details" and "details" in out:
+                continue
+            out[field] = cfg[field]
+    for field in ("large_image", "small_image"):
+        if str(out.get(field) or "").startswith(("http://", "https://")):
+            _warn(warnings, f"{where}{field} is an image URL — Discord "
+                            "desktop may not render it locally; an art-asset "
+                            "key from your app works best.")
+    if cfg.get("buttons"):
+        out["buttons"] = [{"label": b.get("label", ""), "url": b.get("url", "")}
+                          for b in cfg["buttons"] if isinstance(b, dict)]
+    party_max = cfg.get("party_max") or 0
+    if isinstance(party_max, (int, float)) and party_max > 0:
+        out["party"] = {"current": int(cfg.get("party_current") or 0),
+                        "max": int(party_max)}
+    if "timer" in cfg:
+        out["start_timestamp"] = bool(cfg["timer"])
+    countdown = cfg.get("countdown_minutes") or 0
+    if isinstance(countdown, (int, float)) and countdown > 0:
+        out["end_timestamp"] = {"minutes_from_now": countdown}
+    return out
+
+
+def cloud_to_local_config(cfg: dict, client_id: str, warnings: list[str],
+                          where: str = "") -> dict:
+    """One cloud-schema config -> validated local config.
+
+    `client_id` is the Application ID already configured locally; a backup
+    never carries one.
+    """
+    if not isinstance(cfg, dict):
+        raise ConfigError(f"{where}config must be a JSON object.")
+    name = str(cfg.get("name") or "").strip()
+    if name and name != _CLOUD_DEFAULT_NAME:
+        _warn(warnings, f'{where}activity name "{name}" is not imported — '
+                        "locally the name comes from your Discord app.")
+    out = _activity_cloud_to_local(cfg, warnings, where)
+    out["client_id"] = client_id
+    if cfg.get("autostop_minutes"):
+        out["autostop_minutes"] = cfg["autostop_minutes"]
+    quiet = cfg.get("quiet_hours") or {}
+    if quiet.get("enabled"):
+        converted = {"enabled": True,
+                     "start": quiet.get("start") or "23:00",
+                     "end": quiet.get("end") or "07:00"}
+        days = quiet.get("days")
+        if isinstance(days, list) and 0 < len(days) < 7:
+            converted["days"] = days
+        out["quiet_hours"] = converted
+    place = cfg.get("place") or {}
+    if any(place.get(f) for f in ("city", "country", "timezone")) or \
+            place.get("latitude") is not None or place.get("longitude") is not None:
+        converted = {f: place[f] for f in ("city", "country", "timezone")
+                     if place.get(f)}
+        lat, lon = place.get("latitude"), place.get("longitude")
+        if lat is not None and lon is not None:
+            converted["latitude"], converted["longitude"] = lat, lon
+        elif lat is not None or lon is not None:
+            _warn(warnings, f"{where}place has only one coordinate; "
+                            "weather location dropped.")
+        if converted:
+            out["place"] = converted
+    rotator = cfg.get("rotator") or {}
+    if rotator.get("enabled") or rotator.get("entries"):
+        entries = []
+        for i, entry in enumerate(rotator.get("entries") or [], 1):
+            if not isinstance(entry, dict):
+                raise ConfigError(f"{where}rotator entry {i} must be an object.")
+            converted = _activity_cloud_to_local(
+                entry, warnings, f"{where}rotator entry {i}: ")
+            if entry.get("duration_seconds") is not None:
+                converted["duration_seconds"] = entry["duration_seconds"]
+            entries.append(converted)
+        converted_rotator = {
+            "enabled": bool(rotator.get("enabled")),
+            "interval_seconds": rotator.get("interval_seconds") or 60,
+            "entries": entries,
+        }
+        if rotator.get("shuffle"):
+            converted_rotator["shuffle"] = True
+        out["rotator"] = converted_rotator
+    return validate_config(out)
+
+
+def make_backup(config: dict, profiles: dict[str, dict]) -> tuple[dict, list[str]]:
+    """Backup dict (cloud schema) + conversion warnings.
+
+    Raises ConfigError when the setup cannot cross over whole (more than
+    20 profiles, a profile name cloud would refuse, an over-long rotator)
+    rather than silently exporting a partial setup.
+    """
+    if len(profiles) > MAX_BACKUP_PROFILES:
+        raise ConfigError(
+            f"You have {len(profiles)} profiles; cloud mode keeps at most "
+            f"{MAX_BACKUP_PROFILES}. Delete some before exporting a backup.")
+    warnings: list[str] = []
+    exported_profiles = {}
+    for name, profile in sorted(profiles.items()):
+        cleaned = validate_profile_name(name)
+        exported_profiles[cleaned] = local_to_cloud_config(
+            profile, warnings, where=f'Profile "{cleaned}": ')
+    backup = {
+        "format": BACKUP_FORMAT,
+        "version": BACKUP_VERSION,
+        "exported_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "config": local_to_cloud_config(config, warnings),
+        "profiles": exported_profiles,
+    }
+    return backup, warnings
+
+
+def parse_backup(data, client_id: str) -> tuple[dict, dict[str, dict], list[str]]:
+    """Validate a backup (from cloud or local export) for local import.
+
+    Returns (config, profiles, warnings) in local schema. All-or-nothing:
+    any bad piece refuses the whole file with every reason listed.
+    """
+    if not isinstance(data, dict):
+        raise ConfigError("Backup must be a JSON object.")
+    if data.get("format") != BACKUP_FORMAT:
+        raise ConfigError("Not a Discord Custom RPC backup file.")
+    version = data.get("version")
+    if not isinstance(version, int) or isinstance(version, bool) \
+            or not 1 <= version <= BACKUP_VERSION:
+        raise ConfigError(f"Unsupported backup version: {version}")
+    if not isinstance(data.get("config"), dict):
+        raise ConfigError("Backup has no config.")
+    raw_profiles = data.get("profiles") or {}
+    if not isinstance(raw_profiles, dict):
+        raise ConfigError("Backup profiles must be an object.")
+    if len(raw_profiles) > MAX_BACKUP_PROFILES:
+        raise ConfigError(
+            f"Backup has {len(raw_profiles)} profiles, max is "
+            f"{MAX_BACKUP_PROFILES}.")
+    warnings: list[str] = []
+    errors: list[str] = []
+    config = None
+    try:
+        config = cloud_to_local_config(data["config"], client_id, warnings)
+    except ConfigError as exc:
+        errors.append(f"config: {exc}")
+    profiles: dict[str, dict] = {}
+    for name, raw in raw_profiles.items():
+        try:
+            cleaned = validate_profile_name(name)
+        except ConfigError as exc:
+            errors.append(f'profile "{name}": {exc}')
+            continue
+        if cleaned in profiles:
+            errors.append(f'profile "{cleaned}": duplicate name in backup.')
+            continue
+        try:
+            profiles[cleaned] = cloud_to_local_config(
+                raw, client_id, warnings, where=f'Profile "{cleaned}": ')
+        except ConfigError as exc:
+            errors.append(f'profile "{cleaned}": {exc}')
+    if errors:
+        raise ConfigError("Backup not imported — " + "; ".join(errors))
+    return config, profiles, warnings
+
+
+def collect_backup(config: dict,
+                   profiles_dir: Path = PROFILES_DIR) -> tuple[dict, list[str]]:
+    """Export the live config + every profile file as one backup."""
+    profiles = {}
+    for name in list_profiles(profiles_dir):
+        try:
+            profiles[name] = load_profile(name, profiles_dir)
+        except ConfigError as exc:
+            raise ConfigError(
+                f'Profile "{name}" cannot be exported: {exc}') from exc
+    return make_backup(config, profiles)
+
+
+def apply_backup(data, client_id: str, config_path: Path,
+                 profiles_dir: Path = PROFILES_DIR) -> tuple[dict, list[str]]:
+    """Import a backup: replace config file + all profiles. Returns
+    (config, warnings). Nothing is written unless the whole backup
+    validates first."""
+    config, profiles, warnings = parse_backup(data, client_id)
+    profiles_dir.mkdir(parents=True, exist_ok=True)
+    for old in profiles_dir.glob("*.json"):
+        old.unlink()
+    for name, profile in profiles.items():
+        save_config(profiles_dir / f"{name}.json", profile)
+    save_config(config_path, config)
+    return config, warnings
 
 
 # --------------------------------------------------------------- placeholders
@@ -1167,6 +1570,24 @@ def handle_api(method: str, path: str, body: dict | None,
             name = delete_profile(str(body.get("name", "")), ctx.profiles_dir)
             return 200, {"ok": True, "name": name,
                          "profiles": list_profiles(ctx.profiles_dir)}
+        if method == "GET" and path == "/api/backup":
+            # Same backup file cloud mode exports/imports, so a setup can
+            # move local -> cloud and back. Warnings name anything that
+            # could not cross over exactly (secrets are never exported).
+            backup, warnings = collect_backup(ctx.engine.config,
+                                              ctx.profiles_dir)
+            return 200, {"backup": backup, "warnings": warnings}
+        if method == "POST" and path == "/api/backup/import":
+            # Replaces config + every profile (all-or-nothing), keeps the
+            # Application ID already configured here, applies live.
+            config, warnings = apply_backup(
+                body.get("backup"), ctx.engine.config.get("client_id", ""),
+                ctx.config_path, ctx.profiles_dir)
+            ctx.engine.apply_config(config)
+            return 200, {"ok": True, "config": config,
+                         "profiles": list_profiles(ctx.profiles_dir),
+                         "warnings": warnings,
+                         "status": ctx.engine.status()}
         if method == "POST" and path == "/api/preset":
             preset = load_preset(str(body.get("name", "")), ctx.presets_dir)
             merged = dict(ctx.engine.config)
@@ -1187,7 +1608,7 @@ def handle_api(method: str, path: str, body: dict | None,
 # The dashboard therefore checks Host on every request, and on POST also
 # requires a JSON content type plus a same-origin Origin when one is sent
 # (browsers always send Origin on POST; curl/scripts may omit it).
-MAX_BODY_BYTES = 64 * 1024
+MAX_BODY_BYTES = MAX_BACKUP_BYTES + 64 * 1024  # a full backup import fits
 _LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 
 
@@ -1391,6 +1812,22 @@ def main(argv: list[str] | None = None) -> int:
     p_doc = sub.add_parser("doctor", help="check Python, pypresence, Discord IPC, config")
     p_doc.add_argument("--config", default="config.json")
 
+    p_exp = sub.add_parser(
+        "export-backup",
+        help="write config + profiles as one backup file (cloud-compatible)")
+    p_exp.add_argument("--config", default="config.json")
+    p_exp.add_argument("--output", default="discord-custom-rpc-backup.json",
+                       help="file to write (default: discord-custom-rpc-backup.json)")
+
+    p_imp = sub.add_parser(
+        "import-backup",
+        help="restore a backup file (replaces config + profiles, keeps "
+             "your Application ID)")
+    p_imp.add_argument("file", help="backup JSON exported by local or cloud mode")
+    p_imp.add_argument("--config", default="config.json")
+    p_imp.add_argument("--client-id",
+                       help="Application ID to keep (default: from --config)")
+
     args = parser.parse_args(argv)
 
     if args.command == "profiles":
@@ -1402,6 +1839,37 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "doctor":
         return doctor(Path(args.config))
+    if args.command in ("export-backup", "import-backup"):
+        try:
+            if args.command == "export-backup":
+                backup, warnings = collect_backup(
+                    load_config(Path(args.config)), PROFILES_DIR)
+                Path(args.output).write_text(
+                    json.dumps(backup, indent=2) + "\n", encoding="utf-8")
+                print(f"Backup written to {args.output} "
+                      f"({len(backup['profiles'])} profile(s)). Import it "
+                      "in the cloud dashboard to move this setup there.")
+            else:
+                raw = Path(args.file).read_bytes()
+                if len(raw) > MAX_BACKUP_BYTES:
+                    raise ConfigError("Backup file too large (max 256 KB).")
+                try:
+                    data = json.loads(raw)
+                except json.JSONDecodeError as exc:
+                    raise ConfigError(f"Backup file is not valid JSON: {exc}")
+                client_id = args.client_id
+                if not client_id:
+                    client_id = load_config(Path(args.config))["client_id"]
+                _, warnings = apply_backup(data, str(client_id),
+                                           Path(args.config), PROFILES_DIR)
+                print("Backup imported — config and profiles replaced, "
+                      "your Application ID kept.")
+            for warning in warnings:
+                print(f"Note: {warning}", file=sys.stderr)
+            return 0
+        except (ConfigError, OSError) as exc:
+            print(f"Backup error: {exc}", file=sys.stderr)
+            return 1
 
     try:
         config, path = _resolve_config(args)

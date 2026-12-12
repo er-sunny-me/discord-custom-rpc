@@ -1,5 +1,29 @@
 # Changelog
 
+## v2.17.0 — 2026-12-13
+
+- **Backup bridge: local ⇄ cloud.** Cloud mode could export/import its
+  whole setup as one JSON file (v2.15), but local mode used a different
+  config schema, so moving a setup between the two meant retyping it.
+  The local dashboard now exports/imports the *same* backup file —
+  export locally, import in the cloud dashboard, or bring a cloud backup
+  home. Conversion is field-by-field and whitelist-based: unknown keys
+  are dropped, `client_id` and party/join/spectate/match secrets never
+  enter a backup, and importing keeps the Application ID already
+  configured locally. Anything that cannot cross over exactly (activity
+  name, custom status → normal activity, fixed timer/countdown,
+  platform labels, cloud's 15s rotator minimum) is reported as a note
+  instead of silently changing. Import replaces config + all profiles,
+  all-or-nothing, and applies live; export refuses setups cloud cannot
+  hold whole (>20 profiles or rotator entries) instead of truncating.
+  CLI too: `export-backup` / `import-backup`. Image fields now accept
+  up to 300 chars locally (same cap as cloud), so cloud image URLs
+  import cleanly.
+- Tests: 128 → 140 Python (export schema, secret/client_id exclusion,
+  lossy-field warnings, round-trip, all-or-nothing refusal, file
+  replacement, API + CLI; both directions also verified against the
+  real cloud `makeBackup`/`parseBackup`). Cloud unchanged at 42.
+
 ## v2.16.0 — 2026-12-13
 
 - **Local dashboard: party size + countdown timer editors.** Cloud mode

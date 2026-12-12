@@ -99,6 +99,15 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   profile) as one JSON file you can keep or share as a setup; importing
   replaces both, applies live when your status is on, and a backup never
   contains tokens.
+- **Backup — local ⇄ cloud** — both dashboards export/import the *same*
+  backup file, so your setup moves between local and cloud mode without
+  retyping: export here, import in the cloud dashboard (or the reverse).
+  Importing replaces config + all profiles, keeps your Application ID,
+  and applies live. Fields that can't cross over exactly (activity name,
+  custom status, party secrets, a fixed timer start) are reported as
+  notes instead of silently changing — and secrets/`client_id` are never
+  written into a backup. CLI too: `python main.py export-backup`,
+  `python main.py import-backup discord-custom-rpc-backup.json`.
 - **All activity types** — `playing`, `listening`, `watching`, `competing`,
   `streaming` (with `stream_url`). Plus a `platform` label (`PC`, `Xbox`,
   `PlayStation`…) appended to your details.
@@ -149,6 +158,8 @@ python main.py profiles                  # list profiles/
 python main.py presets                   # list presets/
 python main.py validate                  # check config (typos caught too), don't run
 python main.py doctor                    # Python / pypresence / Discord IPC / config
+python main.py export-backup             # config + profiles -> one backup file
+python main.py import-backup FILE        # restore a backup (local or cloud export)
 ```
 
 v1 commands (`python main.py --config x.json`, `--preset coding`) still work,
@@ -197,7 +208,7 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 128 tests, no Discord needed
+python -m unittest discover -s tests -v   # 140 tests, no Discord needed
 cd cloud && node --test                   # 42 cloud tests
 ```
 
