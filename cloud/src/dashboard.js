@@ -203,7 +203,7 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 .suggest-bar .s-lbl{color:var(--muted);font-weight:600}
 
 .rot-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-.rot-item{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;
+.rot-item{display:grid;grid-template-columns:1fr 1fr 92px auto;gap:8px;align-items:center;
   background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px}
 @media(max-width:560px){.rot-item{grid-template-columns:1fr}}
 .rot-item input{background:var(--panel)}
@@ -543,7 +543,7 @@ async function boot(){
       const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
       if(tz) place={city:place?.city||"",country:place?.country||"",timezone:tz,latitude:place?.latitude??null,longitude:place?.longitude??null};
     }
-    rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||""}));
+    rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
     if(location.hash==="#home"){ view="home"; renderHome(); }
     else{ view="dashboard"; renderDashboard(); }
   }catch(e){
@@ -834,7 +834,8 @@ function renderDashboard(){
             +'</select></div>'
         +'</div>'
         +'<div id="rot_panel" class="'+(cfg.rotator.enabled?"":"hidden")+'">'
-          +field("f_interval","Rotate every (seconds, min 15)",cfg.rotator.interval_seconds||60,"60")
+          +field("f_interval","Rotate every (seconds, min 15) — default per status",cfg.rotator.interval_seconds||60,"60")
+          +'<div class="subcard-hint" style="margin:-4px 0 8px">Each status can carry its own seconds (right box); blank = the default above. Cloud switches land on the 2-minute heartbeat, so under 120s rounds up to the next heartbeat.</div>'
           +'<div class="field"><label><span>Statuses to cycle</span></label>'
             +'<div id="rot_list" class="rot-list"></div>'
             +'<div style="margin-top:10px"><button type="button" class="btn ghost sm" onclick="addRotRow()">+ Add status line</button></div>'
@@ -987,10 +988,11 @@ function renderRotatorList(){
   box.innerHTML=rotRows.map((r,i)=>'<div class="rot-item">'
     +'<input placeholder="Details (Line 1)" value="'+esc(r.details)+'" oninput="rotRows['+i+'].details=this.value;onEdit()">'
     +'<input placeholder="State (Line 2)" value="'+esc(r.state)+'" oninput="rotRows['+i+'].state=this.value;onEdit()">'
+    +'<input type="number" min="15" max="86400" placeholder="seconds" title="Seconds this status stays up (blank = rotate-every default)" value="'+esc(r.duration||"")+'" oninput="rotRows['+i+'].duration=this.value;onEdit()">'
     +'<button type="button" class="icon-btn" onclick="delRotRow('+i+')" title="Remove">✕</button>'
     +'</div>').join("");
 }
-function addRotRow(){ rotRows.push({details:"",state:""}); renderRotatorList(); onEdit(); }
+function addRotRow(){ rotRows.push({details:"",state:"",duration:""}); renderRotatorList(); onEdit(); }
 function delRotRow(i){ rotRows.splice(i,1); renderRotatorList(); onEdit(); }
 
 function onEdit(){
@@ -1268,7 +1270,9 @@ function collect(){
   const tmode=v("f_timer");
   const timer=tmode==="elapsed";
   const countdown_minutes=tmode==="countdown"?(Number(v("f_countdown"))||30):0;
-  const entries=rotRows.map(r=>({details:(r.details||"").trim(),state:(r.state||"").trim()})).filter(e=>e.details||e.state);
+  const entries=rotRows.map(r=>{const e={details:(r.details||"").trim(),state:(r.state||"").trim()};
+    const d=Number(r.duration); if(Number.isFinite(d)&&d>=15)e.duration_seconds=Math.min(86400,Math.floor(d));
+    return e;}).filter(e=>e.details||e.state);
 
   return {
     name:v("f_name")||"Custom RPC",
@@ -1430,9 +1434,14 @@ function preview(){
   const rot=c.rotator;
   if(rot.enabled&&rot.entries.length){
     const started=me.active&&me.started_at?me.started_at:Date.now();
-    const idx=Math.floor(Math.max(0,Date.now()-started)/(Math.max(15,rot.interval_seconds)*1000))%rot.entries.length;
+    const iv=Math.max(15,rot.interval_seconds);
+    const durs=rot.entries.map(e=>{const d=Number(e.duration_seconds);
+      return Number.isFinite(d)&&d>=15?Math.min(d,86400):iv;});
+    let pos=(Math.max(0,Date.now()-started)/1000)%durs.reduce((a,b)=>a+b,0);
+    let idx=durs.length-1;
+    for(let i=0;i<durs.length;i++){if(pos<durs[i]){idx=i;break;}pos-=durs[i];}
     details=rot.entries[idx].details||""; state=rot.entries[idx].state||"";
-    rotNote="Rotator "+(idx+1)+"/"+rot.entries.length+" · every "+rot.interval_seconds+"s";
+    rotNote="Rotator "+(idx+1)+"/"+rot.entries.length+" · this one "+durs[idx]+"s";
   }
 
   const verb=TYPES[c.type]||"Playing";

@@ -71,7 +71,7 @@ small{color:var(--muted)}
 <label>Interval (seconds, min 5)</label><input id="rot_interval" type="number" min="5" value="30">
 <label>Entries (JSON list of activity objects)</label>
 <textarea id="rot_entries" spellcheck="false">[{"details":"First status","state":"One"},{"details":"Second status","state":"Two"}]</textarea>
-<small>Each entry overrides the fields above. Save &amp; apply to use it.</small></div>
+<small>Each entry overrides the fields above. Add <code>"duration_seconds": 300</code> to an entry to keep it up longer than the interval. Save &amp; apply to use it.</small></div>
 </div><div>
 <div class="card"><h3>Live preview</h3><div class="preview">
 <div class="art">🎮</div><div class="kind" id="p_kind">Playing</div>
@@ -127,9 +127,12 @@ function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim()
  if(as>0)c.autostop_minutes=as;else delete c.autostop_minutes;
  c.buttons=[[$("b1label").value,$("b1url").value],[$("b2label").value,$("b2url").value]]
   .filter(([l,u])=>l&&u).map(([label,url])=>({label,url}));
- if($("rot_enabled").checked){c.rotator={enabled:true,
+ if($("rot_enabled").checked||cfg.rotator){try{c.rotator={
+  enabled:$("rot_enabled").checked,
   interval_seconds:Number($("rot_interval").value)||30,
-  entries:JSON.parse($("rot_entries").value)};}else delete c.rotator;
+  entries:JSON.parse($("rot_entries").value)};}
+  catch(e){if($("rot_enabled").checked)throw e;c.rotator=cfg.rotator;}}
+ else delete c.rotator;
  return c;}
 function preview(){const t=$("activity_type").value;
  $("p_kind").textContent={playing:"Playing",listening:"Listening to",watching:"Watching",

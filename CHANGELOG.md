@@ -1,5 +1,26 @@
 # Changelog
 
+## v2.9.0 — 2026-12-12
+
+- **Rotator entries get their own duration.** An entry's optional
+  `duration_seconds` is how long *that* status stays up; entries
+  without it keep the rotator's `interval_seconds`. One status can hold
+  for 5 minutes and the next flash for 10s in the same cycle — local
+  and cloud, same field name. Local bounds 5–86400, cloud 15–86400
+  (cloud switches land on the 2-minute cron heartbeat, so under 120s
+  rounds up to the next heartbeat — the dashboard says so). Cloud
+  dashboard rotator rows gain a per-status seconds box (blank =
+  default) and the preview follows the mixed cycle; local dashboard
+  documents the field in the entries hint.
+- **Fix: local dashboard deleted your rotator entries on save when the
+  rotator was off.** Turning it off (or saving any other field while
+  off) dropped the whole rotator from config.json; entries now survive
+  with `enabled: false`, matching config.example.json's shape.
+- Local `/api/status` rotator block now reports `durations`,
+  `cycle_seconds` and `next_in_seconds`.
+- Tests: 84 → 90 Python, 27 → 29 cloud (mixed cycles, boundaries,
+  validation, junk-duration fallback).
+
 ## v2.8.0 — 2026-12-12
 
 - **Local mode catches up with cloud weather placeholders.**

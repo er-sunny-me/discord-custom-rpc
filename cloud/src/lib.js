@@ -129,9 +129,16 @@ export function validateConfig(cfg) {
     const iv = Number(r.interval_seconds ?? 60);
     if (!Number.isFinite(iv) || iv < 15 || iv > 86400)
       errors.push("rotator interval_seconds must be 15-86400");
-    for (const [i, e] of (r.entries || []).entries())
-      for (const err of validateActivity({ ...cfg, ...e, rotator: undefined }))
+    for (const [i, e] of (r.entries || []).entries()) {
+      if (e?.duration_seconds != null) {
+        const d = Number(e.duration_seconds);
+        if (!Number.isFinite(d) || d < 15 || d > 86400)
+          errors.push(`rotator entry ${i + 1}: duration_seconds must be 15-86400`);
+      }
+      const { duration_seconds, ...activity } = e || {};
+      for (const err of validateActivity({ ...cfg, ...activity, rotator: undefined }))
         errors.push(`rotator entry ${i + 1}: ${err}`);
+    }
   }
   return errors;
 }
@@ -170,14 +177,36 @@ export function normalizeConfig(input = {}) {
   return cfg;
 }
 
+/**
+ * How long each rotator entry stays up, in seconds: the entry's own
+ * duration_seconds when set, else the rotator interval. One status can
+ * hold for 5 minutes and the next flash for 15s in the same cycle.
+ * (Cloud changes land on the 2-minute cron heartbeat, so a duration
+ * under 120s effectively rounds up to the next heartbeat.)
+ */
+export function rotatorDurations(cfg) {
+  const r = cfg?.rotator;
+  const interval = Math.max(15, Number(r?.interval_seconds) || 60);
+  return (r?.entries || []).map((e) => {
+    const d = Number(e?.duration_seconds);
+    return Number.isFinite(d) && d >= 15 ? Math.min(d, 86400) : interval;
+  });
+}
+
 /** Which rotator entry is active at `nowMs`, given the run started at `startedAtMs`. */
 export function pickRotatorEntry(cfg, startedAtMs, nowMs) {
   const r = cfg.rotator;
   if (!r?.enabled || !r.entries?.length) return { config: cfg, index: -1 };
-  const intervalMs = Math.max(15, r.interval_seconds) * 1000;
-  const elapsed = Math.max(0, nowMs - startedAtMs);
-  const index = Math.floor(elapsed / intervalMs) % r.entries.length;
-  return { config: normalizeConfig({ ...cfg, ...r.entries[index], rotator: cfg.rotator }), index };
+  const durations = rotatorDurations(cfg);
+  const cycleMs = durations.reduce((a, b) => a + b, 0) * 1000;
+  let position = Math.max(0, nowMs - startedAtMs) % cycleMs;
+  let index = durations.length - 1;
+  for (let i = 0; i < durations.length; i++) {
+    if (position < durations[i] * 1000) { index = i; break; }
+    position -= durations[i] * 1000;
+  }
+  const { duration_seconds, ...entry } = r.entries[index];
+  return { config: normalizeConfig({ ...cfg, ...entry, rotator: cfg.rotator }), index };
 }
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

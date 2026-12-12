@@ -25,6 +25,7 @@
     "entries": [
       {
         "details": "Building something cool",
+        "duration_seconds": 300,
         "state": "In the zone"
       },
       {

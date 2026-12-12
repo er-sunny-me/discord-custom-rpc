@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   validateActivity, validateConfig, normalizeConfig,
-  pickRotatorEntry, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
+  pickRotatorEntry, rotatorDurations, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
 } from "../src/lib.js";
 
@@ -37,6 +37,35 @@ test("rotator picks entry by elapsed time and wraps", () => {
   assert.equal(pickRotatorEntry(cfg, NOW, NOW + 181_000).config.details, "one");
   const off = normalizeConfig({ details: "base" });
   assert.equal(pickRotatorEntry(off, NOW, NOW).index, -1);
+});
+
+test("rotator per-entry durations: flash + hold + default in one cycle", () => {
+  const cfg = normalizeConfig({ details: "base", rotator: { enabled: true, interval_seconds: 60,
+    entries: [{ details: "flash", duration_seconds: 15 },
+              { details: "hold", duration_seconds: 300 },
+              { details: "default" }] } });
+  assert.deepEqual(rotatorDurations(cfg), [15, 300, 60]);
+  const at = (sec) => pickRotatorEntry(cfg, NOW, NOW + sec * 1000).config.details;
+  assert.equal(at(0), "flash");
+  assert.equal(at(14), "flash");
+  assert.equal(at(15), "hold");
+  assert.equal(at(314), "hold");
+  assert.equal(at(315), "default");
+  assert.equal(at(375), "flash"); // cycle = 375s, wraps
+  // duration_seconds is timing, never an activity/config field
+  assert.equal(pickRotatorEntry(cfg, NOW, NOW).config.duration_seconds, undefined);
+});
+
+test("rotator duration validation + invalid falls back to interval", () => {
+  const bad = normalizeConfig({ rotator: { enabled: true, interval_seconds: 60,
+    entries: [{ details: "a", duration_seconds: 5 }] } });
+  assert.ok(validateConfig(bad).some((e) => e.includes("duration_seconds")));
+  const ok = normalizeConfig({ rotator: { enabled: true, interval_seconds: 60,
+    entries: [{ details: "a", duration_seconds: 86400 }] } });
+  assert.deepEqual(validateConfig(ok), []);
+  // stored junk (pre-validation records) never breaks the heartbeat pick
+  assert.deepEqual(rotatorDurations({ rotator: { interval_seconds: 60,
+    entries: [{ duration_seconds: "soon" }, { duration_seconds: 999999 }] } }), [60, 86400]);
 });
 
 test("buildActivity: required headless fields + buttons + timer", () => {

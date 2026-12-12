@@ -68,17 +68,17 @@ Local dev: copy `.dev.vars.example` to `.dev.vars`, fill it in,
 ## Free-tier math
 
 - Workers free: **100,000 requests/day**. Dashboard/API use is tiny.
-- Cron every minute = 1,440 invocations/day, each re-posting one headless
+- Cron every 2 minutes = 720 invocations/day, each re-posting one headless
   session per active user. Even 50 active users ≈ 72k Discord calls/day
   inside ~1,440 Worker invocations — comfortably free for personal/small use.
 - KV free: 100k reads + 1k writes/day. The heartbeat only writes when
   something actually changed — Discord rotating the session token, an OAuth
   token refresh, or an error appearing/clearing. A steady status costs
   **zero writes per heartbeat**, so 24/7 fits the free cap. (If Discord ever
-  starts rotating the session token every minute, writes return to
-  ~1,440/day for one user; then change the cron in `wrangler.toml` to
-  `*/2 * * * *` — presence stays up, rotator steps land on 2-minute
-  boundaries.)
+  starts rotating the session token every heartbeat, writes return to
+  ~720/day for one user.) Rotator entries may carry their own
+  `duration_seconds` (15–86400; blank = the rotate-every default) —
+  switches land on the 2-minute heartbeat, so under 120s rounds up.
 
 ## How it works
 
@@ -88,7 +88,7 @@ Local dev: copy `.dev.vars.example` to `.dev.vars`, fill it in,
 | `src/lib.js` | Pure logic: validation, rotator, activity payload (unit-tested) |
 | `src/dashboard.js` | Embedded premium dashboard + live preview |
 | KV `user:<id>` | AES-GCM-encrypted tokens + config + session token |
-| Cron `* * * * *` | Re-post headless session, advance rotator, refresh tokens |
+| Cron `*/2 * * * *` | Re-post headless session, advance rotator, refresh tokens |
 
 Stop = `POST /users/@me/headless-sessions/delete`. Logout only clears the
 browser cookie; revoke access anytime in Discord **Settings → Authorized Apps**.

@@ -77,11 +77,15 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
 - **Status rotator** — cycle through activities every N seconds:
   ```json
   "rotator": {"enabled": true, "interval_seconds": 30, "entries": [
-    {"details": "Coding", "state": "In the zone"},
+    {"details": "Coding", "state": "In the zone", "duration_seconds": 300},
     {"activity_type": "listening", "details": "Lo-fi beats", "state": "Chilling"},
-    {"details": "Taking a break", "state": "Back soon"}]}
+    {"details": "Taking a break", "state": "Back soon", "duration_seconds": 10}]}
   ```
-  Each entry overrides only the fields it sets.
+  Each entry overrides only the fields it sets. An entry's optional
+  `duration_seconds` (5–86400) is how long *that* status stays up —
+  above: Coding holds 5 minutes, Lo-fi gets the 30s default, the break
+  flashes for 10s. Cloud mode supports the same field (15–86400, set
+  per status in its dashboard; switches land on the 2-minute heartbeat).
 - **Profiles** — drop JSON files in `profiles/`, switch anytime:
   `python main.py --profile work`, `python main.py profiles`, or from the
   dashboard without restarting.
@@ -144,7 +148,7 @@ and v1 configs need no changes.
 | `party` | `{"current": 1, "max": 4}` |
 | `start_timestamp` | `true`, `false`, or epoch |
 | `end_timestamp` | Epoch or `{"minutes_from_now": 50}` |
-| `rotator` | `{enabled, interval_seconds, entries[]}` |
+| `rotator` | `{enabled, interval_seconds, entries[]}` — entry may add `duration_seconds` |
 | `autostop_minutes` | Stop + clear after N minutes (0/absent = never, max 43200) |
 | `place` | `{"city", "country", "latitude", "longitude"}` for `{weather}`/`{temp}`/`{city}` (dashboard city search fills it) |
 
@@ -171,8 +175,8 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 84 tests, no Discord needed
-cd cloud && node --test                   # 25 cloud tests
+python -m unittest discover -s tests -v   # 90 tests, no Discord needed
+cd cloud && node --test                   # 29 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

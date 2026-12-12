@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.8.0"
+VERSION = "2.9.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
@@ -257,7 +257,17 @@ def validate_config(config: dict) -> dict:
                 raise ConfigError(f"Rotator entry {i} must be an object.")
             if "client_id" in entry or "rotator" in entry:
                 raise ConfigError(f'Rotator entry {i} cannot set "client_id" or "rotator".')
-            _check_unknown_keys(entry, ACTIVITY_KEYS, where=f"Rotator entry {i}: ")
+            _check_unknown_keys(entry, ACTIVITY_KEYS | {"duration_seconds"},
+                                where=f"Rotator entry {i}: ")
+            duration = entry.get("duration_seconds")
+            if duration is not None and (
+                    not isinstance(duration, (int, float))
+                    or isinstance(duration, bool)
+                    or not 5 <= duration <= 86400):
+                raise ConfigError(
+                    f'Rotator entry {i}: "duration_seconds" must be a number '
+                    "5-86400 (how long this entry stays up; absent = "
+                    "interval_seconds).")
             _validate_activity_fields(merge_entry(config, entry), where=f"Rotator entry {i}: ")
 
     return config
@@ -266,7 +276,7 @@ def validate_config(config: dict) -> dict:
 def merge_entry(base: dict, entry: dict) -> dict:
     """A rotator entry overrides the base config field-by-field."""
     merged = {k: v for k, v in base.items() if k != "rotator"}
-    merged.update(entry)
+    merged.update({k: v for k, v in entry.items() if k != "duration_seconds"})
     return merged
 
 
@@ -638,18 +648,32 @@ def build_activity(config: dict, now: float | None = None,
 
 
 class Rotator:
-    """Cycles through activity entries on a fixed interval. Pure logic."""
+    """Cycles through activity entries. Pure logic.
+
+    Each entry stays up for its own "duration_seconds" when set, else the
+    rotator's interval_seconds — so one status can flash for 10s and the
+    next hold for 5 minutes in the same cycle.
+    """
 
     def __init__(self, base_config: dict):
         rotator = base_config.get("rotator") or {}
         self.enabled = bool(rotator.get("enabled")) and bool(rotator.get("entries"))
         self.interval = float(rotator.get("interval_seconds", 30))
-        self.entries = [merge_entry(base_config, e) for e in rotator.get("entries") or []]
+        raw = rotator.get("entries") or []
+        self.entries = [merge_entry(base_config, e) for e in raw]
+        self.durations = [float(e.get("duration_seconds") or self.interval)
+                          for e in raw]
+        self.cycle = sum(self.durations)
 
     def index_at(self, elapsed: float) -> int:
-        if not self.entries:
+        if not self.entries or self.cycle <= 0:
             return 0
-        return int(elapsed // self.interval) % len(self.entries)
+        position = max(0.0, elapsed) % self.cycle
+        for i, duration in enumerate(self.durations):
+            if position < duration:
+                return i
+            position -= duration
+        return len(self.entries) - 1  # float dust at the cycle boundary
 
     def config_at(self, base_config: dict, elapsed: float) -> dict:
         if not self.enabled:
@@ -657,7 +681,14 @@ class Rotator:
         return self.entries[self.index_at(elapsed)]
 
     def seconds_until_next(self, elapsed: float) -> float:
-        return self.interval - (elapsed % self.interval)
+        if not self.entries or self.cycle <= 0:
+            return self.interval
+        position = max(0.0, elapsed) % self.cycle
+        for duration in self.durations:
+            if position < duration:
+                return duration - position
+            position -= duration
+        return self.durations[-1]
 
 
 # -------------------------------------------------------------------- engine
@@ -706,7 +737,11 @@ class PresenceEngine:
                     "enabled": rotator.enabled,
                     "interval_seconds": rotator.interval,
                     "entries": len(rotator.entries),
+                    "durations": rotator.durations,
+                    "cycle_seconds": rotator.cycle,
                     "index": rotator.index_at(now - self.session_start) if rotator.enabled else None,
+                    "next_in_seconds": (round(rotator.seconds_until_next(
+                        now - self.session_start), 1) if rotator.enabled else None),
                 },
             }
 
