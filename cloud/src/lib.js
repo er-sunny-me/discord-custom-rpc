@@ -335,14 +335,14 @@ export function buildActivity(cfg, applicationId, startedAtMs, nowMs, ctx = {}) 
   if (cfg.small_text) assets.small_text = cfg.small_text.slice(0, MAX_TEXT);
   if (Object.keys(assets).length) activity.assets = assets;
 
-  // Discord activity timestamps are Unix SECONDS (Social SDK docs:
-  // SetStart(time(nullptr))). Sending milliseconds puts the start in the
-  // far future, so Discord forever shows "00:00 elapsed".
-  const startSec = Math.floor(startedAtMs / 1000);
+  // Headless-session activity timestamps are Unix MILLISECONDS (gateway
+  // format). Verified live 12 Dec 2026: sending seconds made Discord show
+  // 498689 hours elapsed (start read as 1970). The earlier 00:00 was the
+  // start resetting on every fresh-session apply, not the unit.
   if (cfg.countdown_minutes > 0) {
-    activity.timestamps = { start: String(startSec), end: String(startSec + cfg.countdown_minutes * 60) };
+    activity.timestamps = { start: String(startedAtMs), end: String(startedAtMs + cfg.countdown_minutes * 60000) };
   } else if (cfg.timer) {
-    activity.timestamps = { start: String(startSec) };
+    activity.timestamps = { start: String(startedAtMs) };
   }
 
   if (cfg.buttons?.length) {

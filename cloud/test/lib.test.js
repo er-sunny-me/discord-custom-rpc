@@ -49,8 +49,8 @@ test("buildActivity: required headless fields + buttons + timer", () => {
   assert.equal(a.application_id, "123456789");
   assert.deepEqual(a.buttons, ["Watch"]);
   assert.deepEqual(a.metadata.button_urls, ["https://example.com"]);
-  // Discord timestamps are Unix SECONDS — milliseconds = far future = 00:00
-  assert.equal(a.timestamps.start, String(Math.floor(NOW / 1000)));
+  // Headless timestamps are Unix MILLISECONDS — seconds = start in 1970 = 498689h elapsed (live-verified)
+  assert.equal(a.timestamps.start, String(NOW));
 });
 
 test("buildActivity: countdown + streaming + assets", () => {
@@ -59,8 +59,8 @@ test("buildActivity: countdown + streaming + assets", () => {
   const a = buildActivity(cfg, "42", NOW, NOW);
   assert.equal(a.type, 1);
   assert.equal(a.url, "https://twitch.tv/x");
-  assert.equal(a.timestamps.start, String(Math.floor(NOW / 1000)));
-  assert.equal(a.timestamps.end, String(Math.floor(NOW / 1000) + 50 * 60));
+  assert.equal(a.timestamps.start, String(NOW));
+  assert.equal(a.timestamps.end, String(NOW + 50 * 60000));
   assert.equal(a.assets.large_image, "logo");
 });
 
