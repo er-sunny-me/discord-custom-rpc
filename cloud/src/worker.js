@@ -172,7 +172,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === "/") return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    if (path === "/") return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
     if (path === "/auth/login") {
       const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
