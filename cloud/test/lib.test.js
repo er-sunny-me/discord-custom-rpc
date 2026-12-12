@@ -129,3 +129,29 @@ test("searchGames ranks exact/prefix first, skips iconless, uses aliases", async
   assert.deepEqual(popularGames(games).map((g) => g.name), ["Minecraft", "VALORANT"]);
   assert.deepEqual(searchGames(games, "").map((g) => g.name), ["Minecraft", "VALORANT"]);
 });
+
+test("mergeGameResults dedupes by name, Discord wins, Steam fills", async () => {
+  const { mergeGameResults, steamToResult } = await import("../src/lib.js");
+  const discord = [{ name: "Minecraft", icon: "d.png", source: "discord" }];
+  const steam = [
+    { name: "minecraft", tiny_image: "s.jpg" },
+    { name: "Hades II", tiny_image: "h.jpg" },
+    { name: "No Image" },
+  ];
+  const merged = mergeGameResults(discord, steam);
+  assert.deepEqual(merged.map((g) => [g.name, g.source]),
+    [["Minecraft", "discord"], ["Hades II", "steam"]]);
+  assert.equal(merged[0].icon, "d.png");
+  assert.equal(steamToResult({ name: "x" }), null);
+  assert.equal(mergeGameResults(discord, steam, 1).length, 1);
+});
+
+test("activityEchoError catches stale name/details, passes on match", async () => {
+  const { activityEchoError } = await import("../src/lib.js");
+  const sent = { name: "Valorant", details: "Ranked" };
+  assert.equal(activityEchoError(sent, { activities: [{ name: "Valorant", details: "Ranked" }] }), null);
+  assert.match(activityEchoError(sent, { activities: [{ name: "Minecraft", details: "Ranked" }] }), /Minecraft/);
+  assert.match(activityEchoError(sent, { activities: [{ name: "Valorant", details: "old" }] }), /old details/);
+  assert.equal(activityEchoError(sent, {}), null);
+  assert.equal(activityEchoError({ name: "X" }, { activities: [{ name: "X" }] }), null);
+});

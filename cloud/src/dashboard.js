@@ -67,6 +67,7 @@ a{color:#9aa7ff;text-decoration:none} a:hover{text-decoration:underline}
 .lib-card:hover{border-color:#4a453d;background:#2b2824}
 .lib-card img{width:44px;height:44px;border-radius:10px;object-fit:cover;background:#1a1917}
 .lib-card span{font-size:12.5px;font-weight:550;line-height:1.3;word-break:break-word}
+.lib-src{font-size:10.5px;font-weight:600;color:var(--faint);border:1px solid var(--line);border-radius:999px;padding:0 7px;line-height:1.7}
 .lib-status{color:var(--faint);font-size:13.5px;margin-top:14px}
 .lib-status:empty{display:none}
 .apps-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
@@ -241,7 +242,7 @@ function render(){
   +'<div class="presets"><span class="lbl">Start from a preset</span>'
   +Object.keys(PRESETS).map(n=>'<button type="button" class="chip" onclick="preset(\\''+n+'\\')">'+n+'</button>').join("")
   +'</div>'
-  +block("Game library","25,000+ games preconfigured — pick one, logo included",
+  +block("Game library","search 100,000+ games — Discord + Steam library, logo included",
       '<div class="field"><label for="f_game_q"><span>Search games</span></label>'
     +'<input id="f_game_q" placeholder="Minecraft, Valorant, GTA…" autocomplete="off" oninput="gameSearch()"></div>'
     +'<div id="lib_status" class="lib-status">Loading popular games…</div>'
@@ -281,7 +282,7 @@ function render(){
     +'<div class="field"><label for="f_rot_on"><span>Rotator</span></label>'
     +'<select id="f_rot_on"><option value="0" '+(!cfg.rotator.enabled?"selected":"")+'>Off</option>'
     +'<option value="1" '+(cfg.rotator.enabled?"selected":"")+'>On</option></select></div></div>')
-  +'<div class="actions"><button class="ghost" onclick="save()">Save changes</button>'
+  +'<div class="actions"><button class="ghost" onclick="save()">'+(me.active?"Save &amp; Apply":"Save changes")+'</button>'
   +(me.active?'<button class="stop" onclick="act(\\'/api/stop\\')">Stop presence</button>'
              :'<button class="primary" onclick="act(\\'/api/start\\')">Start 24/7</button>')
   +'</div><div id="msg" class="err">'+esc(me.last_error||"")+'</div>'
@@ -321,9 +322,10 @@ async function loadGames(q){
     const d=await api("/api/games?q="+encodeURIComponent(q));
     if(seq!==gameSeq)return; // a newer search already won
     const games=d.games||[];
-    status.textContent=games.length?(q?"":"Popular right now — search for any of the 25,000+ games"):"No game found for that search.";
+    status.textContent=games.length?(q?"":"Popular right now — search 100,000+ games from Discord + Steam"):"No game found for that search.";
     grid.innerHTML=games.map(g=>'<button type="button" class="lib-card" onclick="pickGame(this)" data-name="'+esc(g.name)+'" data-icon="'+esc(g.icon)+'">'
-      +'<img src="'+esc(g.icon)+'" alt="" loading="lazy"><span>'+esc(g.name)+'</span></button>').join("");
+      +'<img src="'+esc(g.icon)+'" alt="" loading="lazy"><span>'+esc(g.name)+'</span>'
+      +'<span class="lib-src">'+(g.source==="steam"?"Steam":"Discord")+'</span></button>').join("");
   }catch(e){ if(seq===gameSeq)status.textContent="Game library could not load — "+e.message; }
 }
 function pickGame(el){ pickLogo(el.dataset.name,el.dataset.icon); }
@@ -331,7 +333,9 @@ function pickApp(name,slug){ pickLogo(name,"https://cdn.simpleicons.org/"+slug);
 function pickLogo(name,icon){
   const set=(id,v)=>{const el=document.getElementById(id); if(el)el.value=v};
   set("f_name",name); set("f_large_image",icon); set("f_large_text",name);
-  preview(); toast(name+" applied — Save to keep it",true);
+  preview();
+  if(me.active){ save(); } // live: apply to Discord right away
+  else toast(name+" selected — press Start 24/7 to go live",true);
 }
 function preset(name){
   const p=PRESETS[name]; if(!p)return;
@@ -368,7 +372,11 @@ function preview(){
   counter("f_details"); counter("f_state");
 }
 async function save(){ try{ const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())});
-  cfg=d.config; $("#msg").textContent=""; toast("Saved"+(me.active?" and applied live":""),true); }
+  cfg=d.config;
+  if(d.applied){ $("#msg").textContent=""; toast("Applied to Discord",true); }
+  else if(me.active){ $("#msg").textContent=d.last_error||"Saved, but Discord did not confirm the update.";
+    toast("Saved, but not applied — see the message below",false); }
+  else { $("#msg").textContent=""; toast("Saved",true); } }
   catch(e){ $("#msg").textContent=e.message; toast("Could not save — see the message below",false); } }
 async function act(path){ try{ await save(); const d=await api(path,{method:"POST"}); me.active=d.active; render();
   toast(me.active?"Your status is live, 24/7":"Presence stopped",true); }

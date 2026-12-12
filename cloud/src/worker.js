@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -104,20 +104,31 @@ async function postHeadlessSession(env, record) {
   }
   const data = await res.json();
   if (data.token) record.session_token = data.token;
+  // Verify the echo: a reused session token can leave the OLD name/details
+  // on the profile even though Discord answered 200.
+  const echoError = activityEchoError(activity, data);
+  if (echoError) throw new Error(echoError);
 }
 const LOGIN_EXPIRED = "Discord login expired or was revoked — log in again, then press Start.";
 
 // Post the status, refreshing the access token first if needed. A 401
 // before the token's expiry means the authorization was revoked: force one
 // refresh, which either recovers or throws invalid_grant (permanent).
-async function applyStatus(env, id, record) {
+// forceReplace: delete the old headless session and create a fresh one.
+// Reusing the session token does not reliably apply a changed name/details
+// (Discord keeps showing the old activity), so every user-initiated apply
+// (Save while live, Start, game-card click) forces a fresh session. The
+// cron heartbeat keeps the cheap token-update path.
+async function applyStatus(env, id, record, forceReplace = false) {
   record = await ensureFreshToken(env, id, record);
+  if (forceReplace) await deleteHeadlessSession(record);
   try {
     await postHeadlessSession(env, record);
   } catch (e) {
     if (e.status !== 401) throw e;
     record.tokens.expires_at = 0;
     record = await ensureFreshToken(env, id, record);
+    if (forceReplace) await deleteHeadlessSession(record);
     await postHeadlessSession(env, record);
   }
   return record;
@@ -234,16 +245,25 @@ export default {
       if (!record) return json({ error: "session expired, login again" }, 401);
 
       if (path === "/api/games" && request.method === "GET") {
-        // Discord's detectable-games list (~13MB, 25,000+ games). The
-        // Cloudflare edge cache holds it for a day, so Discord is hit at
-        // most once daily per colo no matter how much searching happens.
-        const res = await fetch(DISCORD_API + "/applications/detectable", {
+        // Two libraries merged: Discord's detectable games (25,000+, square
+        // icons, edge-cached for a day) + Steam store search (Steam's
+        // 100,000+ catalog, edge-cached per query for an hour). Together
+        // the searchable library covers 100,000+ games; nothing is stored.
+        const q = (url.searchParams.get("q") || "").trim();
+        const discordP = fetch(DISCORD_API + "/applications/detectable", {
           cf: { cacheTtl: 86400, cacheEverything: true },
-        }).catch(() => null);
-        if (!res?.ok) return json({ error: "game library unavailable, try again" }, 502);
-        const games = await res.json().catch(() => null);
-        if (!Array.isArray(games)) return json({ error: "game library unavailable, try again" }, 502);
-        return json({ games: searchGames(games, url.searchParams.get("q") || "") });
+        }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        const steamP = q
+          ? fetch("https://store.steampowered.com/api/storesearch/?term=" +
+                  encodeURIComponent(q) + "&l=english&cc=US",
+                  { cf: { cacheTtl: 3600, cacheEverything: true } })
+              .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+          : Promise.resolve(null);
+        const [games, steam] = await Promise.all([discordP, steamP]);
+        if (!Array.isArray(games) && !steam?.items?.length)
+          return json({ error: "game library unavailable, try again" }, 502);
+        const discordHits = Array.isArray(games) ? searchGames(games, q) : [];
+        return json({ games: mergeGameResults(discordHits, steam?.items || []) });
       }
 
       if (path === "/api/me" && request.method === "GET")
@@ -256,17 +276,20 @@ export default {
         if (errors.length) return json({ errors }, 400);
         record.config = cfg;
         const prevActive = !!record.active;
-        if (record.active) { // apply immediately, persist once afterwards
+        let applied = false;
+        if (record.active) { // force a fresh session so name/details stick
           try {
-            record = await applyStatus(env, id, record);
+            record = await applyStatus(env, id, record, true);
             record.last_error = null;
+            applied = true;
           } catch (e) {
             if (isPermanentAuthError(e)) { record.active = false; record.last_error = LOGIN_EXPIRED; }
             else record.last_error = e.message;
           }
         }
         await saveUser(env, id, record, prevActive);
-        return json({ ok: true, config: cfg });
+        return json({ ok: true, config: cfg, applied, active: !!record.active,
+                      last_error: record.last_error || null });
       }
 
       if (path === "/api/start" && request.method === "POST") {
@@ -275,7 +298,7 @@ export default {
         record.started_at = Date.now();
         record.last_error = null;
         try {
-          record = await applyStatus(env, id, record);
+          record = await applyStatus(env, id, record, true); // fresh session
         } catch (e) {
           record.active = false;
           record.last_error = isPermanentAuthError(e) ? LOGIN_EXPIRED : e.message;

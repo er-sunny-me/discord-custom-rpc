@@ -219,7 +219,54 @@ export function gameIconUrl(game) {
   return `https://cdn.discordapp.com/app-icons/${game.id}/${game.icon_hash}.png`;
 }
 
-const toResult = (g) => ({ name: g.name, icon: gameIconUrl(g) });
+const toResult = (g) => ({ name: g.name, icon: gameIconUrl(g), source: "discord" });
+
+/**
+ * Check Discord's headless-session echo against what we sent. Discord can
+ * accept a POST yet keep showing the old activity when an existing session
+ * token is reused, so "no error" is not proof the new name/details stuck.
+ * Returns null when the echo matches, else a user-visible error string.
+ */
+export function activityEchoError(sent, data) {
+  const echoed = data?.activities?.[0];
+  if (!echoed) return null; // no echo to verify against; don't cry wolf
+  if (echoed.name !== sent.name)
+    return `Discord kept showing "${echoed.name}" instead of "${sent.name}" — press Start again to force a fresh session.`;
+  if ((echoed.details || "") !== (sent.details || ""))
+    return `Discord kept the old details instead of "${sent.details || ""}" — press Start again to force a fresh session.`;
+  return null;
+}
+
+/** Steam store search item -> library result (capsule image as the logo). */
+export function steamToResult(item) {
+  if (!item?.name || !item?.tiny_image) return null;
+  return { name: item.name, icon: item.tiny_image, source: "steam" };
+}
+
+/**
+ * Merge Discord + Steam results, deduped by lowercase name. Discord wins
+ * ties (square app icon beats Steam's wide capsule). Discord results keep
+ * their ranking first, then Steam-only titles fill the rest.
+ */
+export function mergeGameResults(discordResults, steamItems, limit = 24) {
+  const seen = new Set();
+  const out = [];
+  for (const r of discordResults || []) {
+    const key = r.name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(r);
+  }
+  for (const item of steamItems || []) {
+    const r = steamToResult(item);
+    if (!r) continue;
+    const key = r.name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(r);
+  }
+  return out.slice(0, limit);
+}
 
 /** Curated popular games, in POPULAR_GAMES order, only ones Discord lists. */
 export function popularGames(games) {

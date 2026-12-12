@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.3.0 — 2026-12-12
+
+- **Fix: name/details not updating on Discord.** Saving while live (and
+  Start) now deletes the old headless session and creates a fresh one —
+  reusing the session token left the old activity on the profile. The
+  server also verifies Discord's echoed activity and reports honestly:
+  the dashboard only says "Applied to Discord" when the server confirms
+  `applied:true`, otherwise the real error is shown. The save button reads
+  "Save & Apply" while live, and clicking a game/app card while live now
+  saves and applies immediately instead of only filling the form.
+- **100,000+ games searchable.** Game search now merges Discord's
+  detectable-games library (25,000+, square icons) with Steam store
+  search (Steam's 100,000+ catalog), deduped by name with Discord's icon
+  preferred. Cards carry a small Discord/Steam source badge. Nothing is
+  stored — both libraries are searched live and edge-cached.
+- Tests: 12 → 14 cloud (Steam merge/dedupe, activity echo verification),
+  55 Python unchanged.
+
 ## v2.2.0 — 2026-12-12
 
 - **Game library (cloud mode)**: 25,000+ games preconfigured with logos,
