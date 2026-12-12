@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   validateActivity, validateConfig, normalizeConfig,
-  pickRotatorEntry, rotatorDurations, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
+  pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
   parseHHMM, isQuietTime,
 } from "../src/lib.js";
@@ -397,6 +397,59 @@ test("quiet hours weekdays: window belongs to the day it starts", async () => {
   for (const days of [[], [7], ["mon"], "weekdays"])
     assert.ok(validateActivity({ name: "x",
       quiet_hours: { enabled: true, start: "23:00", end: "07:00", days } }).length, JSON.stringify(days));
+});
+
+test("rotator shuffle: exact orders match local mode vectors", () => {
+  // Same vectors as tests/test_v212.py — heartbeat, preview and local
+  // mode must deal the identical order for the same (seed, cycle).
+  assert.deepEqual(shuffleOrder(5, 0, 0), [4, 2, 3, 0, 1]);
+  assert.deepEqual(shuffleOrder(5, 1, 0), [4, 3, 0, 1, 2]);
+  assert.deepEqual(shuffleOrder(5, 2, 0), [0, 1, 3, 2, 4]);
+  assert.deepEqual(shuffleOrder(5, 0, 1234567890), [0, 2, 1, 4, 3]);
+  assert.deepEqual(shuffleOrder(5, 3, 1234567890), [4, 0, 3, 1, 2]);
+  assert.deepEqual(shuffleOrder(5, 7, 42), [0, 3, 2, 4, 1]);
+  assert.deepEqual(shuffleOrder(1, 5, 3), [0]);
+  assert.deepEqual(shuffleOrder(0, 5, 3), []);
+});
+
+test("rotator shuffle: each entry once per cycle, never repeats across cycles", () => {
+  for (const count of [2, 3, 4, 5, 9, 20]) {
+    for (const seed of [0, 1, 999, 1234567890]) {
+      let prevLast = null;
+      for (let cycle = 0; cycle < 200; cycle++) {
+        const order = shuffleOrder(count, cycle, seed);
+        assert.deepEqual([...order].sort((a, b) => a - b),
+          Array.from({ length: count }, (_, i) => i));
+        if (prevLast !== null) assert.notEqual(order[0], prevLast);
+        prevLast = order[count - 1];
+      }
+    }
+  }
+  // Two entries can only alternate.
+  assert.deepEqual([0, 1, 2, 3].map((c) => shuffleOrder(2, c, 7)),
+    [[1, 0], [1, 0], [1, 0], [1, 0]]);
+});
+
+test("rotator shuffle pick follows order + durations, seed = start time", () => {
+  const entries = ["a", "b", "c", "d", "e"].map((details) => ({ details }));
+  const cfg = normalizeConfig({ details: "base", rotator: {
+    enabled: true, interval_seconds: 60, entries, shuffle: true } });
+  assert.equal(cfg.rotator.shuffle, true);
+  // NOW/1000 = 1800000000 seed; expected order from shuffleOrder itself,
+  // walked at 60s steps through two full cycles.
+  const at = (sec) => pickRotatorEntry(cfg, NOW, NOW + sec * 1000).index;
+  const cycle0 = shuffleOrder(5, 0, NOW / 1000);
+  const cycle1 = shuffleOrder(5, 1, NOW / 1000);
+  assert.deepEqual([0, 60, 120, 180, 240].map(at), cycle0);
+  assert.deepEqual([300, 360, 420, 480, 540].map(at), cycle1);
+  assert.notEqual(cycle1[0], cycle0[4]);
+  // Shuffle off = plain order, junk shuffle rejected on save.
+  const plain = normalizeConfig({ rotator: { enabled: true, interval_seconds: 60, entries } });
+  assert.equal(plain.rotator.shuffle, false);
+  assert.equal(pickRotatorEntry(plain, NOW, NOW).index, 0);
+  const junk = normalizeConfig({ rotator: { enabled: true, interval_seconds: 60, entries } });
+  junk.rotator.shuffle = "yes";
+  assert.ok(validateConfig(junk).some((e) => e.includes("shuffle")));
 });
 
 test("dashboard inline script is valid JS", async () => {

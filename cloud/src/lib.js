@@ -39,7 +39,7 @@ export const DEFAULT_CONFIG = {
   timer: true, // elapsed timer from start
   countdown_minutes: 0, // >0 = countdown instead of elapsed
   stream_url: "",
-  rotator: { enabled: false, interval_seconds: 60, entries: [] },
+  rotator: { enabled: false, interval_seconds: 60, entries: [], shuffle: false },
   // "rpc" = rich-presence activity, "custom" = type-4 Custom Status.
   // Headless sessions carry exactly ONE activity, so these are modes,
   // not stackable layers.
@@ -143,6 +143,8 @@ export function validateConfig(cfg) {
     const iv = Number(r.interval_seconds ?? 60);
     if (!Number.isFinite(iv) || iv < 15 || iv > 86400)
       errors.push("rotator interval_seconds must be 15-86400");
+    if (r.shuffle != null && typeof r.shuffle !== "boolean")
+      errors.push("rotator shuffle must be true or false");
     for (const [i, e] of (r.entries || []).entries()) {
       if (e?.duration_seconds != null) {
         const d = Number(e.duration_seconds);
@@ -165,6 +167,7 @@ export function normalizeConfig(input = {}) {
     enabled: !!cfg.rotator?.enabled,
     interval_seconds: Math.max(15, Number(cfg.rotator?.interval_seconds) || 60),
     entries: Array.isArray(cfg.rotator?.entries) ? cfg.rotator.entries.slice(0, 20) : [],
+    shuffle: !!cfg.rotator?.shuffle,
   };
   cfg.mode = cfg.mode === "custom" ? "custom" : "rpc";
   if (!(cfg.platform in PLATFORMS)) cfg.platform = "desktop";
@@ -214,15 +217,60 @@ export function rotatorDurations(cfg) {
   });
 }
 
+/**
+ * Entry order for one shuffled cycle: a permutation of 0..count-1,
+ * different every cycle, each entry exactly once, and the first entry
+ * is never the previous cycle's last (that would look like the rotator
+ * got stuck on one status for double its duration). Pure function of
+ * (seed, cycle) — the local Python mode and the dashboard preview run
+ * the identical algorithm, so the stateless heartbeat and the preview
+ * always agree without storing any shuffle state.
+ */
+export function shuffleOrder(count, cycleIndex, seed = 0) {
+  if (count <= 1) return Array.from({ length: count }, (_, i) => i);
+  const raw = (cycle) => {
+    let state = ((seed >>> 0) ^ Math.imul(cycle, 0x9e3779b1)) >>> 0;
+    const rng = () => { // mulberry32
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const order = Array.from({ length: count }, (_, i) => i);
+    for (let i = count - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    return order;
+  };
+  const order = raw(cycleIndex);
+  if (cycleIndex > 0) {
+    // Previous cycle's last entry. Its boundary swap only ever touched
+    // the first two slots, so for count > 2 the raw last stands; for
+    // count == 2 the adjusted order is always cycle 0's (plain
+    // alternation — shuffling two entries can do no more).
+    const prevLast = count > 2 ? raw(cycleIndex - 1)[count - 1] : raw(0)[count - 1];
+    if (order[0] === prevLast) [order[0], order[1]] = [order[1], order[0]];
+  }
+  return order;
+}
+
 /** Which rotator entry is active at `nowMs`, given the run started at `startedAtMs`. */
 export function pickRotatorEntry(cfg, startedAtMs, nowMs) {
   const r = cfg.rotator;
   if (!r?.enabled || !r.entries?.length) return { config: cfg, index: -1 };
   const durations = rotatorDurations(cfg);
   const cycleMs = durations.reduce((a, b) => a + b, 0) * 1000;
-  let position = Math.max(0, nowMs - startedAtMs) % cycleMs;
-  let index = durations.length - 1;
-  for (let i = 0; i < durations.length; i++) {
+  const elapsedMs = Math.max(0, nowMs - startedAtMs);
+  let position = elapsedMs % cycleMs;
+  // Shuffle seed is the run start, so pressing Start deals a new order.
+  const order = r.shuffle
+    ? shuffleOrder(durations.length, Math.floor(elapsedMs / cycleMs),
+                   Math.floor(startedAtMs / 1000))
+    : durations.map((_, i) => i);
+  let index = order[order.length - 1];
+  for (const i of order) {
     if (position < durations[i] * 1000) { index = i; break; }
     position -= durations[i] * 1000;
   }

@@ -80,6 +80,7 @@ small{color:var(--muted)}
 
 <div class="card"><h3>Rotator</h3>
 <label><input type="checkbox" id="rot_enabled" style="width:auto"> Cycle activities automatically</label>
+<label><input type="checkbox" id="rot_shuffle" style="width:auto"> Shuffle — fresh random order every cycle (each entry once per cycle)</label>
 <label>Interval (seconds, min 5)</label><input id="rot_interval" type="number" min="5" value="30">
 <label>Entries (JSON list of activity objects)</label>
 <textarea id="rot_entries" spellcheck="false">[{"details":"First status","state":"One"},{"details":"Second status","state":"Two"}]</textarea>
@@ -114,6 +115,7 @@ function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
  const b=c.buttons||[];$("b1label").value=b[0]?.label||"";$("b1url").value=b[0]?.url||"";
  $("b2label").value=b[1]?.label||"";$("b2url").value=b[1]?.url||"";
  const r=c.rotator||{};$("rot_enabled").checked=!!r.enabled;
+ $("rot_shuffle").checked=!!r.shuffle;
  $("rot_interval").value=r.interval_seconds||30;
  if(r.entries)$("rot_entries").value=JSON.stringify(r.entries,null,1);
  cityStatus();preview();}
@@ -153,7 +155,8 @@ function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim()
  if($("rot_enabled").checked||cfg.rotator){try{c.rotator={
   enabled:$("rot_enabled").checked,
   interval_seconds:Number($("rot_interval").value)||30,
-  entries:JSON.parse($("rot_entries").value)};}
+  entries:JSON.parse($("rot_entries").value)};
+  if($("rot_shuffle").checked)c.rotator.shuffle=true;}
   catch(e){if($("rot_enabled").checked)throw e;c.rotator=cfg.rotator;}}
  else delete c.rotator;
  return c;}

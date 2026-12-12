@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.10.0"
+VERSION = "2.12.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
@@ -77,7 +77,7 @@ ACTIVITY_KEYS = frozenset({
 CONFIG_KEYS = ACTIVITY_KEYS | {"client_id", "rotator", "autostop_minutes", "place",
                                "quiet_hours"}
 QUIET_KEYS = frozenset({"enabled", "start", "end", "days"})
-ROTATOR_KEYS = frozenset({"enabled", "interval_seconds", "entries"})
+ROTATOR_KEYS = frozenset({"enabled", "interval_seconds", "entries", "shuffle"})
 # Same shape as cloud mode's place (dashboard city search fills it).
 # "timezone" is stored for config portability; local placeholders already
 # run in the PC's own timezone, so it is not used here.
@@ -274,6 +274,11 @@ def validate_config(config: dict) -> dict:
         if not isinstance(rotator, dict):
             raise ConfigError('"rotator" must be an object with enabled/interval_seconds/entries.')
         _check_unknown_keys(rotator, ROTATOR_KEYS, where='"rotator": ')
+        if "shuffle" in rotator and not isinstance(rotator["shuffle"], bool):
+            raise ConfigError(
+                '"rotator.shuffle" must be true or false (true = entries '
+                "play in a fresh random order every cycle, each entry "
+                "once per cycle).")
         interval = rotator.get("interval_seconds", 30)
         if not isinstance(interval, (int, float)) or isinstance(interval, bool) or interval < 5:
             raise ConfigError('"rotator.interval_seconds" must be a number >= 5 '
@@ -722,17 +727,69 @@ def build_activity(config: dict, now: float | None = None,
     return activity
 
 
+def _mulberry32(seed: int):
+    """Tiny deterministic PRNG. The cloud worker and both dashboards run
+    the identical algorithm, so a shuffled cycle's order is a pure
+    function of (seed, cycle number) everywhere — no stored state, and
+    the stateless cloud heartbeat agrees with the dashboard preview."""
+    state = seed & 0xFFFFFFFF
+
+    def next_float() -> float:
+        nonlocal state
+        state = (state + 0x6D2B79F5) & 0xFFFFFFFF
+        t = state
+        t = ((t ^ (t >> 15)) * (t | 1)) & 0xFFFFFFFF
+        t ^= (t + (((t ^ (t >> 7)) * (t | 61)) & 0xFFFFFFFF)) & 0xFFFFFFFF
+        return ((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296
+
+    return next_float
+
+
+def shuffle_order(count: int, cycle_index: int, seed: int = 0) -> list[int]:
+    """Entry order for one shuffled cycle: a permutation of range(count),
+    different every cycle, each entry exactly once. The first entry is
+    never the previous cycle's last (that would look like the rotator
+    got stuck on one status for double its duration)."""
+    if count <= 1:
+        return list(range(count))
+
+    def raw(cycle: int) -> list[int]:
+        rng = _mulberry32((seed & 0xFFFFFFFF)
+                          ^ ((cycle * 0x9E3779B1) & 0xFFFFFFFF))
+        order = list(range(count))
+        for i in range(count - 1, 0, -1):
+            j = int(rng() * (i + 1))
+            order[i], order[j] = order[j], order[i]
+        return order
+
+    order = raw(cycle_index)
+    if cycle_index > 0:
+        # Previous cycle's last entry. Its boundary swap only ever
+        # touched the first two slots, so for count > 2 the raw last
+        # stands; for count == 2 the adjusted order is always cycle 0's
+        # (plain alternation — shuffling two entries can do no more).
+        prev_last = raw(cycle_index - 1)[-1] if count > 2 else raw(0)[-1]
+        if order[0] == prev_last:
+            order[0], order[1] = order[1], order[0]
+    return order
+
+
 class Rotator:
     """Cycles through activity entries. Pure logic.
 
     Each entry stays up for its own "duration_seconds" when set, else the
     rotator's interval_seconds — so one status can flash for 10s and the
-    next hold for 5 minutes in the same cycle.
+    next hold for 5 minutes in the same cycle. With "shuffle": true the
+    entries play in a fresh random order every cycle (each entry once
+    per cycle, durations follow their entry); the seed is the session
+    start, so a restart deals a new shuffle.
     """
 
-    def __init__(self, base_config: dict):
+    def __init__(self, base_config: dict, seed: int = 0):
         rotator = base_config.get("rotator") or {}
         self.enabled = bool(rotator.get("enabled")) and bool(rotator.get("entries"))
+        self.shuffle = bool(rotator.get("shuffle"))
+        self.seed = int(seed)
         self.interval = float(rotator.get("interval_seconds", 30))
         raw = rotator.get("entries") or []
         self.entries = [merge_entry(base_config, e) for e in raw]
@@ -740,15 +797,23 @@ class Rotator:
                           for e in raw]
         self.cycle = sum(self.durations)
 
+    def order_at(self, elapsed: float) -> list[int]:
+        """Entry indices in play order for the cycle containing `elapsed`."""
+        if not self.shuffle or len(self.entries) <= 1 or self.cycle <= 0:
+            return list(range(len(self.entries)))
+        return shuffle_order(len(self.entries),
+                             int(max(0.0, elapsed) // self.cycle), self.seed)
+
     def index_at(self, elapsed: float) -> int:
         if not self.entries or self.cycle <= 0:
             return 0
         position = max(0.0, elapsed) % self.cycle
-        for i, duration in enumerate(self.durations):
-            if position < duration:
+        order = self.order_at(elapsed)
+        for i in order:
+            if position < self.durations[i]:
                 return i
-            position -= duration
-        return len(self.entries) - 1  # float dust at the cycle boundary
+            position -= self.durations[i]
+        return order[-1]  # float dust at the cycle boundary
 
     def config_at(self, base_config: dict, elapsed: float) -> dict:
         if not self.enabled:
@@ -759,11 +824,11 @@ class Rotator:
         if not self.entries or self.cycle <= 0:
             return self.interval
         position = max(0.0, elapsed) % self.cycle
-        for duration in self.durations:
-            if position < duration:
-                return duration - position
-            position -= duration
-        return self.durations[-1]
+        for i in self.order_at(elapsed):
+            if position < self.durations[i]:
+                return self.durations[i] - position
+            position -= self.durations[i]
+        return self.durations[self.order_at(elapsed)[-1]]
 
 
 # -------------------------------------------------------------------- engine
@@ -799,7 +864,7 @@ class PresenceEngine:
         with self._lock:
             now = self._clock()
             activity = self._current_activity(now)
-            rotator = Rotator(self.config)
+            rotator = Rotator(self.config, seed=int(self.session_start))
             return {
                 "version": VERSION,
                 "running": self.running,
@@ -814,6 +879,9 @@ class PresenceEngine:
                              for k, v in activity.items()},
                 "rotator": {
                     "enabled": rotator.enabled,
+                    "shuffle": rotator.shuffle,
+                    "order": (rotator.order_at(now - self.session_start)
+                              if rotator.enabled else None),
                     "interval_seconds": rotator.interval,
                     "entries": len(rotator.entries),
                     "durations": rotator.durations,
@@ -825,7 +893,7 @@ class PresenceEngine:
             }
 
     def _current_activity(self, now: float) -> dict:
-        rotator = Rotator(self.config)
+        rotator = Rotator(self.config, seed=int(self.session_start))
         effective = rotator.config_at(self.config, now - self.session_start)
         entry_texts = [e.get(f) for e in rotator.entries
                        for f in ("details", "state", "large_text", "small_text")]

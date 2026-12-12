@@ -856,7 +856,12 @@ function renderDashboard(){
         +'<div class="subcard-hint" style="margin:-4px 0 8px">Inside the window your status disappears and returns on its own — e.g. 23:00 to 07:00 while you sleep, weekdays only. The day is the day the window starts, so Friday 23:00 covers Saturday morning. Uses your city timezone below (UTC until a city is set); changes land on the 2-minute heartbeat.</div>'
         +'<div id="rot_panel" class="'+(cfg.rotator.enabled?"":"hidden")+'">'
           +field("f_interval","Rotate every (seconds, min 15) — default per status",cfg.rotator.interval_seconds||60,"60")
-          +'<div class="subcard-hint" style="margin:-4px 0 8px">Each status can carry its own seconds (right box); blank = the default above. Cloud switches land on the 2-minute heartbeat, so under 120s rounds up to the next heartbeat.</div>'
+          +'<div class="field"><label for="f_rot_shuffle"><span>Shuffle order</span></label>'
+            +'<select id="f_rot_shuffle" onchange="onEdit()">'
+              +'<option value="0" '+(!cfg.rotator.shuffle?"selected":"")+'>Off (in order)</option>'
+              +'<option value="1" '+(cfg.rotator.shuffle?"selected":"")+'>On (fresh random order every cycle)</option>'
+            +'</select></div>'
+          +'<div class="subcard-hint" style="margin:-4px 0 8px">Each status can carry its own seconds (right box); blank = the default above. Shuffle plays every status once per cycle in a new random order — never the same status twice in a row across cycles. Cloud switches land on the 2-minute heartbeat, so under 120s rounds up to the next heartbeat.</div>'
           +'<div class="field"><label><span>Statuses to cycle</span></label>'
             +'<div id="rot_list" class="rot-list"></div>'
             +'<div style="margin-top:10px"><button type="button" class="btn ghost sm" onclick="addRotRow()">+ Add status line</button></div>'
@@ -1319,7 +1324,7 @@ function collect(){
     quiet_hours:{enabled:v("f_quiet_on")==="1",start:v("f_quiet_start")||"23:00",end:v("f_quiet_end")||"07:00",
       days:[...document.querySelectorAll(".f_quiet_day")].filter(el=>el.checked).map(el=>Number(el.value))},
     place:place||{city:"",country:"",timezone:"",latitude:null,longitude:null},
-    rotator:{enabled:v("f_rot_on")==="1",interval_seconds:Math.max(15,Number(v("f_interval"))||60),entries}
+    rotator:{enabled:v("f_rot_on")==="1",interval_seconds:Math.max(15,Number(v("f_interval"))||60),entries,shuffle:v("f_rot_shuffle")==="1"}
   };
 }
 
@@ -1332,6 +1337,26 @@ function counter(id,max){
 }
 
 let pvWeather={key:"",weather:"",temp:""};
+// Identical to lib.js shuffleOrder (and local mode) so the preview shows
+// the exact entry the heartbeat will post.
+function shuffleOrderClient(count,cycleIndex,seed){
+  if(count<=1)return Array.from({length:count},(_,i)=>i);
+  const raw=(cycle)=>{
+    let st=((seed>>>0)^Math.imul(cycle,0x9e3779b1))>>>0;
+    const rng=()=>{st=(st+0x6d2b79f5)>>>0;let t=st;
+      t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);
+      return ((t^(t>>>14))>>>0)/4294967296;};
+    const o=Array.from({length:count},(_,i)=>i);
+    for(let i=count-1;i>0;i--){const j=Math.floor(rng()*(i+1));
+      const tmp=o[i];o[i]=o[j];o[j]=tmp;}
+    return o;};
+  const order=raw(cycleIndex);
+  if(cycleIndex>0){
+    const prevLast=count>2?raw(cycleIndex-1)[count-1]:raw(0)[count-1];
+    if(order[0]===prevLast){const tmp=order[0];order[0]=order[1];order[1]=tmp;}
+  }
+  return order;
+}
 function weatherLabelClient(code){
   const c=Number(code);
   if(c===0)return "Clear sky"; if(c===1||c===2)return "Partly cloudy"; if(c===3)return "Overcast";
@@ -1462,11 +1487,17 @@ function preview(){
     const iv=Math.max(15,rot.interval_seconds);
     const durs=rot.entries.map(e=>{const d=Number(e.duration_seconds);
       return Number.isFinite(d)&&d>=15?Math.min(d,86400):iv;});
-    let pos=(Math.max(0,Date.now()-started)/1000)%durs.reduce((a,b)=>a+b,0);
-    let idx=durs.length-1;
-    for(let i=0;i<durs.length;i++){if(pos<durs[i]){idx=i;break;}pos-=durs[i];}
+    const cycleSec=durs.reduce((a,b)=>a+b,0);
+    const elapsedSec=Math.max(0,Date.now()-started)/1000;
+    let pos=elapsedSec%cycleSec;
+    const order=rot.shuffle
+      ?shuffleOrderClient(durs.length,Math.floor(elapsedSec/cycleSec),Math.floor(started/1000))
+      :durs.map((_,i)=>i);
+    let idx=order[order.length-1];
+    for(const i of order){if(pos<durs[i]){idx=i;break;}pos-=durs[i];}
     details=rot.entries[idx].details||""; state=rot.entries[idx].state||"";
-    rotNote="Rotator "+(idx+1)+"/"+rot.entries.length+" · this one "+durs[idx]+"s";
+    rotNote="Rotator "+(idx+1)+"/"+rot.entries.length+" · this one "+durs[idx]+"s"
+      +(rot.shuffle?" · shuffle on":"");
   }
 
   const verb=TYPES[c.type]||"Playing";

@@ -44,7 +44,8 @@
         "state": "Back soon"
       }
     ],
-    "interval_seconds": 30
+    "interval_seconds": 30,
+    "shuffle": false
   },
   "small_image": "status",
   "small_text": "Online",

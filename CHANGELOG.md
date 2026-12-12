@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.12.0 — 2026-12-12
+
+- **Rotator shuffle (local + cloud).** New optional `rotator.shuffle`:
+  entries play in a fresh random order every cycle instead of the same
+  fixed sequence forever. Each entry still shows exactly once per
+  cycle and keeps its own `duration_seconds`; the same status never
+  repeats back-to-back across a cycle boundary (that looked like the
+  rotator was stuck). The order is a pure function of the run's start
+  time and the cycle number — local mode, the stateless cloud
+  heartbeat, and both dashboard previews run the identical algorithm,
+  so the preview always matches what Discord gets, and restarting
+  deals a new shuffle. Toggle in both dashboards; junk values are
+  rejected on save. Local `/api/status` rotator block now reports
+  `shuffle` and the current cycle's `order`. (Also: local `VERSION`
+  was stale at 2.10.0 — now tracks the release again.)
+- Tests: 102 → 112 Python, 32 → 35 cloud (shared exact-order vectors
+  proving local/cloud parity, boundary no-repeat over 200 cycles,
+  durations following shuffled entries, validation).
+
 ## v2.11.0 — 2026-12-12
 
 - **Quiet hours pick their weekdays (local + cloud).** New optional
