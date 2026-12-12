@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.1.5 — 2026-12-12
+
+- **Cloud dashboard redesign**: warm charcoal with a single blurple accent
+  (mint reserved for "live"), sticky top bar with a proper logo mark,
+  grouped sections (Activity, Images, Buttons, Timer, Rotator) with hints,
+  one-click preset chips (Coding, Gaming, Music, Studying, Streaming),
+  128-character counters on details/state, toast confirmations instead of
+  plain text, a calmer login screen, and a sticky live preview styled like
+  a real Discord profile popout (banner, avatar, presence dot). Same fields,
+  same API — nothing about how presence works has changed.
+- Tests: 10 cloud + 55 Python, all passing.
+
 ## v2.1.4 — 2026-12-12
 
 - **Dead-login handling (cloud mode)**: if you removed the app in Discord
