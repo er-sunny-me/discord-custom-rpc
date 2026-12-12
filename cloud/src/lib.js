@@ -375,8 +375,9 @@ export function buildActivity(cfg, applicationId, startedAtMs, nowMs, ctx = {}) 
   }
 
   if (cfg.buttons?.length) {
-    activity.buttons = cfg.buttons.map((b) => b.label);
-    activity.metadata = { button_urls: cfg.buttons.map((b) => b.url) };
+    // REST /users/@me/headless-sessions expects [{label, url}] objects (verified live:
+    // passing strings triggers 400 MODEL_TYPE_CONVERT: Expected an object/dictionary).
+    activity.buttons = cfg.buttons.map((b) => ({ label: b.label, url: b.url }));
   }
   // Party size shows as "(35 of 50)" under the state line.
   const pc = Math.floor(Number(cfg.party_current) || 0);

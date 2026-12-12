@@ -1076,11 +1076,21 @@ function applyAutoParty(pair){
     lastAutoParty=(pc||0)+"/"+(pm||0);
   }
 }
+function pickCity(i){
+  const c=cityResults[i]; if(!c)return;
+  place={city:c.city,country:c.country,timezone:c.timezone,latitude:c.latitude,longitude:c.longitude};
+  $("#city_grid").innerHTML="";
+  $("#city_status").textContent=c.city+", "+c.country+" · "+c.timezone;
+  toast(c.city+" selected",true);
+  markDirty(true); preview();
+  if(me?.active) scheduleLiveSave(400);
+}
 function setQuickCity(city,country,timezone,latitude,longitude){
   place={city,country,timezone,latitude,longitude};
   $("#city_status").textContent=city+", "+country+" · "+timezone;
   toast(city+" selected",true);
-  onEdit();
+  markDirty(true); preview();
+  if(me?.active) scheduleLiveSave(400);
 }
 function addQuickBtn(label,url){
   if(!$("#f_btn1").value.trim()){ setField("f_btn1",label); setField("f_btn1u",url); }
@@ -1245,14 +1255,6 @@ function citySearch(){
         +esc(c.city)+(c.admin1?", "+esc(c.admin1):"")+", "+esc(c.country)+" · "+esc(c.timezone)+'</button>').join("");
     }catch(e){ if(seq===citySeq)status.textContent="City search failed — "+e.message; }
   },280);
-}
-function pickCity(i){
-  const c=cityResults[i]; if(!c)return;
-  place={city:c.city,country:c.country,timezone:c.timezone,latitude:c.latitude,longitude:c.longitude};
-  $("#city_grid").innerHTML="";
-  $("#city_status").textContent=c.city+", "+c.country+" · "+c.timezone;
-  toast(c.city+" selected",true);
-  onEdit();
 }
 
 function normUrl(u){
@@ -1486,7 +1488,7 @@ function preview(){
     const hasBtns=c.buttons.some(b=>b.label&&b.url);
     if(!hasBtns) bnote.textContent="";
     else if(me?.active&&me?.echoed){
-      if(me.echoed.buttons?.length) bnote.innerHTML="✓ Discord confirmed buttons (<code>"+esc(me.echoed.buttons.join(", "))+"</code>). Note: Discord hides your own buttons on your profile view — ask a friend or check an alt account (and try <b>Desktop</b> platform if console cards hide buttons).";
+      if(me.echoed.buttons?.length) bnote.innerHTML="✓ Discord confirmed buttons (<code>"+esc(me.echoed.buttons.map(b=>b?.label||b).join(", "))+"</code>). Note: Discord hides your own buttons on your profile view — ask a friend or check an alt account (and try <b>Desktop</b> platform if console cards hide buttons).";
       else bnote.textContent="⚠ Note: Discord's Headless Sessions API stripped buttons from this activity echo (Discord limits buttons on cloud headless/console sessions; Local Desktop IPC mode shows buttons).";
     }else{
       bnote.textContent="Note: Discord hides Rich Presence buttons when viewing your own profile — friends/alt accounts see them.";

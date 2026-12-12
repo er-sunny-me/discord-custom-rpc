@@ -76,8 +76,8 @@ test("buildActivity: required headless fields + buttons + timer", () => {
   assert.equal(a.type, 0);
   assert.equal(a.platform, "desktop");
   assert.equal(a.application_id, "123456789");
-  assert.deepEqual(a.buttons, ["Watch"]);
-  assert.deepEqual(a.metadata.button_urls, ["https://example.com"]);
+  assert.deepEqual(a.buttons, [{ label: "Watch", url: "https://example.com" }]);
+  assert.equal(a.metadata, undefined);
   // Headless timestamps are Unix MILLISECONDS — seconds = start in 1970 = 498689h elapsed (live-verified)
   assert.equal(a.timestamps.start, String(NOW));
 });
