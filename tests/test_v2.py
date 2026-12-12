@@ -94,6 +94,17 @@ class TestPlaceholdersAndPlatform(unittest.TestCase):
         act = build_activity(cfg, now=2000, session_start=1940)
         self.assertEqual(act["details"], "Up 1:00")
 
+    def test_rendered_text_capped_at_discord_limit(self):
+        # Valid 128-char config whose placeholders expand past 128 rendered:
+        # "{date}" (6) -> "2023-11-14" (10). Discord rejects over-long
+        # updates, so build_activity must cap after rendering.
+        cfg = validate_config(dict(BASE, details="{date} " * 18,
+                                   state="{day} " * 21,
+                                   large_text="{date} " * 18))
+        act = build_activity(cfg, now=1700000000, session_start=1700000000)
+        for field in ("details", "state", "large_text"):
+            self.assertLessEqual(len(act[field]), 128, field)
+
     def test_platform_label(self):
         self.assertEqual(with_platform("In a match", "Xbox"), "In a match · Xbox")
         self.assertEqual(with_platform("On Xbox now", "Xbox"), "On Xbox now")

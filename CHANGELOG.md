@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.1.2 — 2026-12-12
+
+- **Placeholder overflow fix (local mode)**: validation caps config text at
+  Discord's 128 chars, but placeholders expand after that check
+  (`{date}` is 6 chars, `2026-12-12` is 10), so a valid config could
+  render past the limit, get its update rejected by Discord, and loop
+  the reconnect. Rendered details/state/image text is now capped at 128
+  after placeholder substitution — same as cloud mode already did.
+- Tests: 51 → 52 Python (rendered-length cap), 9 cloud unchanged.
+
 ## v2.1.1 — 2026-12-12
 
 - **Dashboard CSRF / DNS-rebinding guard**: binding to `127.0.0.1` alone let

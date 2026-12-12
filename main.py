@@ -36,7 +36,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.1.1"
+VERSION = "2.1.2"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
@@ -288,14 +288,17 @@ def build_activity(config: dict, now: float | None = None,
     session_start = now if session_start is None else session_start
     activity: dict = {}
 
+    # Cap AFTER placeholder rendering: a valid 128-char config can expand
+    # past Discord's limit ("{date}" is 6 chars, "2026-12-12" is 10), and
+    # an over-long update is rejected, which would loop the reconnect.
     details = with_platform(config.get("details"), config.get("platform"))
     if details:
-        activity["details"] = render_placeholders(details, now, session_start)
+        activity["details"] = render_placeholders(details, now, session_start)[:MAX_TEXT]
     for field in ("state", "large_image", "large_text", "small_image", "small_text"):
         if config.get(field):
             value = config[field]
             if field in ("state", "large_text", "small_text"):
-                value = render_placeholders(value, now, session_start)
+                value = render_placeholders(value, now, session_start)[:MAX_TEXT]
             activity[field] = value
 
     activity_type = config.get("activity_type", "playing")

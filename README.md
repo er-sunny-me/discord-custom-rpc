@@ -159,7 +159,7 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 51 tests, no Discord needed
+python -m unittest discover -s tests -v   # 52 tests, no Discord needed
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.
