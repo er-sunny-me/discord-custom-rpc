@@ -948,12 +948,14 @@ async function pickGame(el){
   setField("f_name",name);
   setField("f_large_image",icon);
   setField("f_large_text",name);
-  if($("#f_details").value===lastAuto.details) setField("f_details","");
-  if($("#f_state").value===lastAuto.state) setField("f_state","");
+  setField("f_details","");
+  setField("f_state","");
+  setField("f_stream_url","");
   lastAuto={details:"",state:""};
   gameSuggest=null;
   renderGameSuggest();
-  onEdit();
+  markDirty(true);
+  preview();
 
   api("/api/game-info?source="+encodeURIComponent(el.dataset.source)
     +"&id="+encodeURIComponent(el.dataset.id)+"&name="+encodeURIComponent(name))
@@ -972,12 +974,14 @@ async function pickApp(name,domain,type,hint){
   setField("f_name",name);
   setField("f_large_image","https://www.google.com/s2/favicons?domain="+domain+"&sz=128");
   setField("f_large_text",name);
-  if($("#f_details").value===lastAuto.details) setField("f_details","");
-  if($("#f_state").value===lastAuto.state) setField("f_state","");
+  setField("f_details","");
+  setField("f_state","");
+  if((type||"playing")!=="streaming") setField("f_stream_url","");
   lastAuto={details:"",state:""};
   gameSuggest=hint?{details:hint,state:""}:null;
   renderGameSuggest();
-  onEdit();
+  markDirty(true);
+  preview();
   if(me.active) await save();
   else toast(name+" selected",true);
 }
@@ -989,11 +993,13 @@ async function preset(name){
   setField("f_name",p.name);
   setField("f_large_image",p.large_image);
   setField("f_large_text",p.large_text);
-  if($("#f_details").value===lastAuto.details) setField("f_details","");
-  if($("#f_state").value===lastAuto.state) setField("f_state","");
+  setField("f_details","");
+  setField("f_state","");
+  if(p.type!=="streaming") setField("f_stream_url","");
   lastAuto={details:"",state:""};
   gameSuggest=null; renderGameSuggest();
-  onEdit();
+  markDirty(true);
+  preview();
   if(me.active) await save();
   else toast(name+" preset loaded",true);
 }
@@ -1293,6 +1299,7 @@ setInterval(async()=>{
 },15000);
 
 async function save(){
+  clearTimeout(autoTimer);
   try{
     const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())});
     cfg=d.config;
