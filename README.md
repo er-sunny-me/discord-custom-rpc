@@ -103,6 +103,11 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   placeholders stay empty, never fake weather.
 - **AutoStop** — `autostop_minutes: 120` clears your status and stops
   after 2 hours (0/absent = never). Also in the dashboard.
+- **Quiet hours** — `quiet_hours: {"enabled": true, "start": "23:00",
+  "end": "07:00"}` hides your status inside that daily window (wraps
+  midnight) and brings it back by itself — sleep without a fake "online"
+  status. Local uses your PC clock; cloud uses your city timezone and
+  lands on the 2-minute heartbeat. Also in both dashboards.
 - **Timers & countdowns** — `start_timestamp: true` for elapsed time,
   `end_timestamp: {"minutes_from_now": 50}` for a study-session countdown
   (or an epoch number).
@@ -150,6 +155,7 @@ and v1 configs need no changes.
 | `end_timestamp` | Epoch or `{"minutes_from_now": 50}` |
 | `rotator` | `{enabled, interval_seconds, entries[]}` — entry may add `duration_seconds` |
 | `autostop_minutes` | Stop + clear after N minutes (0/absent = never, max 43200) |
+| `quiet_hours` | `{"enabled", "start": "23:00", "end": "07:00"}` — status hides inside the window, returns by itself |
 | `place` | `{"city", "country", "latitude", "longitude"}` for `{weather}`/`{temp}`/`{city}` (dashboard city search fills it) |
 
 ## FAQ

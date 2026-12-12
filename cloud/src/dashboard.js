@@ -513,7 +513,7 @@ function updateTopBar(){
     $("#top_guest").classList.add("hidden");
     $("#top_status").classList.remove("hidden");
     $("#top_status").className="pill"+(me.active?" on":"");
-    $("#top_status_txt").textContent=me.active?"Live 24/7":"Stopped";
+    $("#top_status_txt").textContent=me.active?(me.quiet?"Quiet hours":"Live 24/7"):"Stopped";
     $("#top_actions").classList.remove("hidden");
     const pwr=$("#btn_power");
     pwr.textContent=me.active?"Stop":"Start 24/7";
@@ -733,6 +733,7 @@ function renderDashboard(){
         +'</div>'
       +'</div>'
 
+      +(me.quiet?'<div class="banner-note banner-info"><span><strong>Quiet hours</strong> — your status is hidden right now and returns by itself at '+esc(cfg.quiet_hours?.end||"")+'. Press Stop to cancel.</span></div>':"")
       +'<div id="rot_active_banner" class="banner-note banner-warn '+(cfg.rotator?.enabled?"":"hidden")+'">'
         +'<span><strong>Rotator is active</strong> — Details &amp; State are cycling automatically below.</span>'
         +'<span class="chips"><button type="button" class="btn ghost sm" onclick="switchTab(\\'rotator\\')">Edit</button>'
@@ -833,6 +834,18 @@ function renderDashboard(){
               +'<option value="1" '+(cfg.rotator.enabled?"selected":"")+'>On (cycles lines below)</option>'
             +'</select></div>'
         +'</div>'
+        +'<div class="field-row">'
+          +'<div class="field"><label for="f_quiet_on"><span>Quiet hours (status hides itself)</span></label>'
+            +'<select id="f_quiet_on" onchange="onEdit()">'
+              +'<option value="0" '+(!cfg.quiet_hours?.enabled?"selected":"")+'>Off</option>'
+              +'<option value="1" '+(cfg.quiet_hours?.enabled?"selected":"")+'>On (daily window)</option>'
+            +'</select></div>'
+          +'<div class="field"><label for="f_quiet_start"><span>Quiet from</span></label>'
+            +'<div class="input-wrap"><input id="f_quiet_start" type="time" value="'+esc(cfg.quiet_hours?.start||"23:00")+'" oninput="onEdit()"></div></div>'
+          +'<div class="field"><label for="f_quiet_end"><span>Back at</span></label>'
+            +'<div class="input-wrap"><input id="f_quiet_end" type="time" value="'+esc(cfg.quiet_hours?.end||"07:00")+'" oninput="onEdit()"></div></div>'
+        +'</div>'
+        +'<div class="subcard-hint" style="margin:-4px 0 8px">Inside the window your status disappears and returns on its own — e.g. 23:00 to 07:00 while you sleep. Uses your city timezone below (UTC until a city is set); changes land on the 2-minute heartbeat.</div>'
         +'<div id="rot_panel" class="'+(cfg.rotator.enabled?"":"hidden")+'">'
           +field("f_interval","Rotate every (seconds, min 15) — default per status",cfg.rotator.interval_seconds||60,"60")
           +'<div class="subcard-hint" style="margin:-4px 0 8px">Each status can carry its own seconds (right box); blank = the default above. Cloud switches land on the 2-minute heartbeat, so under 120s rounds up to the next heartbeat.</div>'
@@ -1295,6 +1308,7 @@ function collect(){
     party_current:Number(v("f_party_cur"))||0,
     party_max:Number(v("f_party_max"))||0,
     autostop_minutes:Number(v("f_autostop"))||0,
+    quiet_hours:{enabled:v("f_quiet_on")==="1",start:v("f_quiet_start")||"23:00",end:v("f_quiet_end")||"07:00"},
     place:place||{city:"",country:"",timezone:"",latitude:null,longitude:null},
     rotator:{enabled:v("f_rot_on")==="1",interval_seconds:Math.max(15,Number(v("f_interval"))||60),entries}
   };

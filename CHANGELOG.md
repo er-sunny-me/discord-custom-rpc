@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.10.0 — 2026-12-12
+
+- **Quiet hours (local + cloud).** Set a daily window — e.g. 23:00 to
+  07:00 — and your status hides itself inside it and comes back on its
+  own. No more fake "online" while you sleep, no remembering to press
+  Stop/Start. Windows wrap midnight; start is inclusive, end exclusive,
+  so the status returns exactly at `end`. Same config shape both modes:
+  `quiet_hours: {"enabled": true, "start": "23:00", "end": "07:00"}`.
+  Local uses the PC clock and clears once (engine keeps running, CLI
+  and dashboard say "quiet hours"); cloud uses your city timezone (UTC
+  until a city is set — the dashboard says so), the heartbeat deletes
+  the headless session once and then costs no Discord call and no KV
+  write until the window ends. Start or Save inside the window arms it
+  hidden instead of posting; top bar shows "Quiet hours" with a banner.
+  Equal start/end is rejected with a hint instead of silently never
+  (or always) hiding.
+- Tests: 90 → 97 Python, 29 → 31 cloud (window wrap, boundaries,
+  timezone, validation, engine hide/return, start-inside-quiet).
+
 ## v2.9.0 — 2026-12-12
 
 - **Rotator entries get their own duration.** An entry's optional

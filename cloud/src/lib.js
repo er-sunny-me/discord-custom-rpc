@@ -48,6 +48,9 @@ export const DEFAULT_CONFIG = {
   party_current: 0, // >0 with party_max shows "(current of max)"
   party_max: 0,
   autostop_minutes: 0, // >0 = cron stops presence after this long
+  // Quiet hours: presence hides itself inside this daily window (in the
+  // place timezone) and comes back on its own. start > end wraps midnight.
+  quiet_hours: { enabled: false, start: "23:00", end: "07:00" },
   // Config place for {time}/{weather}/{city}... placeholders (Open-Meteo).
   place: { city: "", country: "", timezone: "", latitude: null, longitude: null },
 };
@@ -117,6 +120,13 @@ export function validateActivity(cfg) {
   const as = Number(cfg.autostop_minutes || 0);
   if (!Number.isFinite(as) || as < 0 || as > 43200)
     errors.push("autostop_minutes must be 0-43200");
+  const q = cfg.quiet_hours;
+  if (q?.enabled) {
+    if (parseHHMM(q.start) === null || parseHHMM(q.end) === null)
+      errors.push("quiet_hours start/end must be 24-hour HH:MM (e.g. 23:00)");
+    else if (parseHHMM(q.start) === parseHHMM(q.end))
+      errors.push("quiet_hours start and end must differ (equal = never quiet; turn it off instead)");
+  }
   return errors;
 }
 
@@ -164,6 +174,12 @@ export function normalizeConfig(input = {}) {
   cfg.party_current = Math.max(0, Math.floor(Number(cfg.party_current) || 0));
   cfg.party_max = Math.max(0, Math.floor(Number(cfg.party_max) || 0));
   cfg.autostop_minutes = Math.max(0, Math.floor(Number(cfg.autostop_minutes) || 0));
+  const q = cfg.quiet_hours || {};
+  cfg.quiet_hours = {
+    enabled: !!q.enabled,
+    start: parseHHMM(q.start) !== null ? String(q.start).trim() : "23:00",
+    end: parseHHMM(q.end) !== null ? String(q.end).trim() : "07:00",
+  };
   const p = cfg.place || {};
   cfg.place = {
     city: String(p.city || "").slice(0, 80),
@@ -217,6 +233,30 @@ function fmtDuration(ms) {
   const h = Math.floor(min / 60);
   if (h < 24) return `${h}h ${min % 60}m`;
   return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+/** "23:00" -> minutes since midnight, or null when not valid 24h HH:MM. */
+export function parseHHMM(value) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? "").trim());
+  if (!m) return null;
+  const h = Number(m[1]), min = Number(m[2]);
+  return h <= 23 && min <= 59 ? h * 60 + min : null;
+}
+
+/**
+ * True when quiet hours are on and `nowMs` falls inside the window, in the
+ * place timezone (UTC when unset — same rule as the {time} placeholder).
+ * start > end wraps midnight (23:00-07:00). Start is inclusive, end
+ * exclusive, so the status returns exactly at `end`.
+ */
+export function isQuietTime(cfg, nowMs) {
+  const q = cfg?.quiet_hours;
+  if (!q?.enabled) return false;
+  const start = parseHHMM(q.start), end = parseHHMM(q.end);
+  if (start === null || end === null || start === end) return false;
+  const t = tzParts(nowMs, cfg.place?.timezone).time; // "HH:MM"
+  const now = (Number(t.slice(0, 2)) % 24) * 60 + Number(t.slice(3, 5));
+  return start < end ? now >= start && now < end : now >= start || now < end;
 }
 
 function tzParts(nowMs, timezone) {
@@ -401,6 +441,7 @@ export function recordSnapshot(record) {
     config_updated_at: record.config_updated_at ?? 0,
     session_token: record.session_token ?? null,
     last_error: record.last_error ?? null,
+    quiet: !!record.quiet,
     tokens: record.tokens ?? null,
   });
 }
@@ -438,6 +479,7 @@ export function mergeHeartbeatRecord(heartbeat, latest) {
       tokens: heartbeat.tokens,
       session_token: heartbeat.session_token ?? latest.session_token ?? null,
       last_error: heartbeat.last_error ?? null,
+      quiet: !!heartbeat.quiet,
     },
     configWasNewer: true,
   };

@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.9.0"
+VERSION = "2.10.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
@@ -74,7 +74,9 @@ ACTIVITY_KEYS = frozenset({
     "party", "party_id", "join_secret", "spectate_secret", "match_secret",
     "start_timestamp", "end_timestamp",
 })
-CONFIG_KEYS = ACTIVITY_KEYS | {"client_id", "rotator", "autostop_minutes", "place"}
+CONFIG_KEYS = ACTIVITY_KEYS | {"client_id", "rotator", "autostop_minutes", "place",
+                               "quiet_hours"}
+QUIET_KEYS = frozenset({"enabled", "start", "end"})
 ROTATOR_KEYS = frozenset({"enabled", "interval_seconds", "entries"})
 # Same shape as cloud mode's place (dashboard city search fills it).
 # "timezone" is stored for config portability; local placeholders already
@@ -207,6 +209,24 @@ def validate_config(config: dict) -> dict:
                 '"autostop_minutes" must be a number 0-43200 '
                 "(0 or absent = never auto-stop)."
             )
+
+    quiet = config.get("quiet_hours")
+    if quiet is not None:
+        if not isinstance(quiet, dict):
+            raise ConfigError(
+                '"quiet_hours" must be an object like {"enabled": true, '
+                '"start": "23:00", "end": "07:00"}.')
+        _check_unknown_keys(quiet, QUIET_KEYS, where='"quiet_hours": ')
+        if quiet.get("enabled"):
+            start, end = parse_hhmm(quiet.get("start")), parse_hhmm(quiet.get("end"))
+            if start is None or end is None:
+                raise ConfigError(
+                    '"quiet_hours" start/end must be 24-hour "HH:MM" '
+                    '(e.g. "23:00" to "07:00").')
+            if start == end:
+                raise ConfigError(
+                    '"quiet_hours" start and end must differ (equal = never '
+                    "quiet; set enabled to false instead).")
 
     place = config.get("place")
     if place is not None:
@@ -353,6 +373,32 @@ def format_duration(seconds: float) -> str:
     if hours < 24:
         return f"{hours}h {minutes % 60}m"
     return f"{hours // 24}d {hours % 24}h"
+
+
+def parse_hhmm(value) -> int | None:
+    """'23:00' -> minutes since midnight, or None when not 24h HH:MM."""
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})", str(value or "").strip())
+    if not match:
+        return None
+    hour, minute = int(match.group(1)), int(match.group(2))
+    return hour * 60 + minute if hour <= 23 and minute <= 59 else None
+
+
+def in_quiet_hours(config: dict, now: float) -> bool:
+    """True inside the daily quiet window (local time, same shape as cloud).
+
+    start > end wraps midnight (23:00-07:00). Start inclusive, end
+    exclusive, so the status returns exactly at `end`.
+    """
+    quiet = config.get("quiet_hours") or {}
+    if not quiet.get("enabled"):
+        return False
+    start, end = parse_hhmm(quiet.get("start")), parse_hhmm(quiet.get("end"))
+    if start is None or end is None or start == end:
+        return False
+    moment = datetime.fromtimestamp(now)
+    current = moment.hour * 60 + moment.minute
+    return start <= current < end if start < end else current >= start or current < end
 
 
 def _parse_date(value: str) -> date | None:
@@ -712,6 +758,7 @@ class PresenceEngine:
         self.connected = False
         self.running = False
         self.auto_stopped = False
+        self.quiet = False
         self.last_error: str | None = None
         self.session_start = clock()
         self._last_sent: dict | None = None
@@ -730,6 +777,9 @@ class PresenceEngine:
                 "connected": self.connected,
                 "auto_stopped": self.auto_stopped,
                 "autostop_minutes": self.config.get("autostop_minutes") or 0,
+                "quiet": self.running and in_quiet_hours(self.config, now),
+                "quiet_hours": self.config.get("quiet_hours") or
+                    {"enabled": False, "start": "23:00", "end": "07:00"},
                 "last_error": self.last_error,
                 "activity": {k: (v.name.lower() if hasattr(v, "name") else v)
                              for k, v in activity.items()},
@@ -782,6 +832,7 @@ class PresenceEngine:
 
     def _stop_locked(self) -> None:
         self.running = False
+        self.quiet = False
         if self.rpc is not None:
             try:
                 self.rpc.clear()
@@ -822,6 +873,19 @@ class PresenceEngine:
                 self.auto_stopped = True
                 self._stop_locked()
                 return
+            if in_quiet_hours(self.config, now):
+                # Quiet hours: hide the status, keep running — it comes
+                # back by itself when the window ends.
+                if not self.quiet:
+                    self.quiet = True
+                    if self.rpc is not None and self._last_sent is not None:
+                        try:
+                            self.rpc.clear()
+                        except Exception:
+                            pass
+                    self._last_sent = None
+                return
+            self.quiet = False
             if now < self._next_retry:
                 return
             try:
@@ -862,10 +926,13 @@ def run(config: dict, config_path: Path | None = None) -> int:
     try:
         while engine.running:
             engine.tick()
-            status = (engine.connected, engine.last_error)
+            status = (engine.connected, engine.last_error, engine.quiet)
             if status != last_status:
                 last_status = status
-                if engine.connected:
+                if engine.quiet:
+                    quiet = engine.config.get("quiet_hours") or {}
+                    print(f"Quiet hours — status hidden until {quiet.get('end')}.")
+                elif engine.connected:
                     print("Connected to Discord — activity set.")
                 elif engine.last_error:
                     print(engine.last_error)

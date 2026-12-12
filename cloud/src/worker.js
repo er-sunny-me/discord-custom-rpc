@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -398,6 +398,7 @@ export default {
       if (path === "/api/me" && request.method === "GET")
         return json({ profile: record.profile, config: record.config, active: record.active,
                       started_at: record.started_at, last_error: record.last_error || null,
+                      quiet: !!record.active && isQuietTime(record.config, Date.now()),
                       echoed: record.last_echo || null });
 
       if (path === "/api/config" && request.method === "PUT") {
@@ -409,9 +410,17 @@ export default {
         const prevActive = !!record.active;
         let applied = false;
         let retryAfter = null;
-        if (record.active) { // force a fresh session so name/details stick
+        if (record.active && isQuietTime(cfg, Date.now())) {
+          // Saved into (or still inside) quiet hours: hide, don't post.
+          // The heartbeat brings it back when the window ends.
+          record = await ensureFreshToken(env, id, record).catch(() => record);
+          await deleteHeadlessSession(record);
+          record.quiet = true;
+          record.last_error = null;
+        } else if (record.active) { // force a fresh session so name/details stick
           try {
             record = await applyStatus(env, id, record, true);
+            record.quiet = false;
             record.last_error = null;
             applied = true;
           } catch (e) {
@@ -441,6 +450,15 @@ export default {
         record.started_at = Date.now();
         record.config_updated_at = Date.now();
         record.last_error = null;
+        if (isQuietTime(record.config, Date.now())) {
+          // Start inside quiet hours: arm it, stay hidden, heartbeat
+          // posts it when the window ends. Not an error.
+          record.quiet = true;
+          await saveUser(env, id, record, prevActive);
+          return json({ ok: true, active: true, quiet: true,
+                        started_at: record.started_at, echoed: null });
+        }
+        record.quiet = false;
         try {
           record = await applyStatus(env, id, record, true); // fresh session
         } catch (e) {
@@ -460,6 +478,7 @@ export default {
         record = await ensureFreshToken(env, id, record).catch(() => record);
         await deleteHeadlessSession(record);
         record.active = false;
+        record.quiet = false;
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, active: false });
       }
@@ -496,8 +515,27 @@ export default {
           record = latestStop; // user just edited; honour the newer config
           if (!record.active) continue;
         }
+        // Quiet hours: hide the presence inside the window, keep the
+        // record active so it returns by itself when the window ends.
+        if (isQuietTime(record.config, Date.now())) {
+          const latestQuiet = await loadUser(env, id).catch(() => null);
+          if (!isNewerConfig(latestQuiet, record)) {
+            if (record.session_token || !record.quiet) {
+              record = await ensureFreshToken(env, id, record).catch(() => record);
+              await deleteHeadlessSession(record);
+              record.quiet = true;
+              record.last_error = null;
+              await saveUser(env, id, record, true);
+            }
+            continue; // already hidden: no Discord call, no KV write
+          }
+          record = latestQuiet; // user just edited; honour the newer config
+          if (!record.active) continue;
+          if (isQuietTime(record.config, Date.now())) continue;
+        }
         before = recordSnapshot(record);
         record = await applyStatus(env, id, record);
+        record.quiet = false;
         record.last_error = null;
         // Race guard: a dashboard save may have landed while cron ran
         // (or KV gave cron the pre-edit record). Never write the stale
@@ -507,9 +545,12 @@ export default {
         const merged = mergeHeartbeatRecord(record, latest);
         if (merged.configWasNewer) {
           record = merged.record;
-          if (record.active) {
+          if (record.active && !isQuietTime(record.config, Date.now())) {
             record = await applyStatus(env, id, record, true);
+            record.quiet = false;
             record.last_error = null;
+          } else if (record.active) {
+            record.quiet = true; // newer config is inside quiet hours
           }
           await saveUser(env, id, record, true);
         } else if (recordChanged(before, record)) {

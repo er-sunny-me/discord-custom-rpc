@@ -79,6 +79,10 @@ Local dev: copy `.dev.vars.example` to `.dev.vars`, fill it in,
   ~720/day for one user.) Rotator entries may carry their own
   `duration_seconds` (15–86400; blank = the rotate-every default) —
   switches land on the 2-minute heartbeat, so under 120s rounds up.
+- **Quiet hours** (Timer section): a daily window (e.g. 23:00–07:00, your
+  city timezone) where the status hides itself and returns on its own.
+  Inside the window the heartbeat deletes the session once, then costs
+  no Discord call and no KV write until the window ends.
 
 ## How it works
 

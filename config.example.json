@@ -20,6 +20,11 @@
     "max": 4
   },
   "platform": "PC",
+  "quiet_hours": {
+    "enabled": false,
+    "end": "07:00",
+    "start": "23:00"
+  },
   "rotator": {
     "enabled": false,
     "entries": [

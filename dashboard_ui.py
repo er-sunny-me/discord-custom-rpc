@@ -55,6 +55,9 @@ small{color:var(--muted)}
 <div><label>Button 2 URL</label><input id="b2url"></div></div>
 <label><input type="checkbox" id="start_timestamp" style="width:auto"> Show elapsed timer</label>
 <label>AutoStop after minutes <small>(0 = never)</small></label><input id="autostop_minutes" type="number" min="0" max="43200" value="0">
+<label><input type="checkbox" id="quiet_enabled" style="width:auto"> Quiet hours <small>(status hides itself, e.g. while you sleep)</small></label>
+<div class="row"><div><label>Quiet from</label><input id="quiet_start" type="time" value="23:00"></div>
+<div><label>Back at</label><input id="quiet_end" type="time" value="07:00"></div></div>
 <label>City <small>(powers {weather} {temp} {city} {country} — free Open-Meteo, no key)</small></label>
 <div class="row"><input id="city_search" placeholder="Search your city…">
 <button class="ghost" onclick="searchCity()">Search</button></div>
@@ -95,6 +98,8 @@ function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
  $("activity_type").value=c.activity_type||"playing";
  $("start_timestamp").checked=c.start_timestamp===true;
  $("autostop_minutes").value=c.autostop_minutes||0;
+ const q=c.quiet_hours||{};$("quiet_enabled").checked=!!q.enabled;
+ $("quiet_start").value=q.start||"23:00";$("quiet_end").value=q.end||"07:00";
  const b=c.buttons||[];$("b1label").value=b[0]?.label||"";$("b1url").value=b[0]?.url||"";
  $("b2label").value=b[1]?.label||"";$("b2url").value=b[1]?.url||"";
  const r=c.rotator||{};$("rot_enabled").checked=!!r.enabled;
@@ -125,6 +130,9 @@ function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim()
  c.start_timestamp=$("start_timestamp").checked;
  const as=Number($("autostop_minutes").value)||0;
  if(as>0)c.autostop_minutes=as;else delete c.autostop_minutes;
+ if($("quiet_enabled").checked)c.quiet_hours={enabled:true,
+  start:$("quiet_start").value||"23:00",end:$("quiet_end").value||"07:00"};
+ else delete c.quiet_hours;
  c.buttons=[[$("b1label").value,$("b1url").value],[$("b2label").value,$("b2url").value]]
   .filter(([l,u])=>l&&u).map(([label,url])=>({label,url}));
  if($("rot_enabled").checked||cfg.rotator){try{c.rotator={
@@ -154,7 +162,8 @@ async function switchProfile(){try{const d=await api("/api/profile",{name:$("pro
 async function applyPreset(){try{const d=await api("/api/preset",{name:$("presets").value});
  fill(d.config);note("Preset applied ✓");}catch(e){note(e.message,true);}}
 async function status(){try{const s=await api("/api/status");
- const el=$("conn");el.textContent=s.connected?"● connected to Discord":
+ const el=$("conn");el.textContent=s.quiet?"● quiet hours — status hidden":
+  s.connected?"● connected to Discord":
   s.running?"● waiting for Discord":
   s.auto_stopped?"● auto-stopped":"● stopped";
  el.className="pill "+(s.connected?"on":"off");

@@ -4,6 +4,7 @@ import {
   validateActivity, validateConfig, normalizeConfig,
   pickRotatorEntry, rotatorDurations, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
+  parseHHMM, isQuietTime,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -336,6 +337,36 @@ test("parseRetryAfter extracts seconds from JSON or header", async () => {
   assert.equal(parseRetryAfter("not json", "4.5"), 4.5);
   assert.equal(parseRetryAfter("{}", null), null);
   assert.equal(parseRetryAfter('{"retry_after":0}', null), null);
+});
+
+test("quiet hours: parse, wrap-midnight window, timezone", () => {
+  assert.equal(parseHHMM("23:00"), 23 * 60);
+  assert.equal(parseHHMM("7:05"), 7 * 60 + 5);
+  for (const bad of ["24:00", "23:60", "11pm", "", null]) assert.equal(parseHHMM(bad), null);
+  const cfg = normalizeConfig({ quiet_hours: { enabled: true, start: "23:00", end: "07:00" },
+                                place: { timezone: "Asia/Kolkata" } });
+  const ist = (h, m = 0) => Date.UTC(2026, 11, 12, h, m) - 5.5 * 3600_000; // IST wall time
+  assert.equal(isQuietTime(cfg, ist(22, 59)), false);
+  assert.equal(isQuietTime(cfg, ist(23, 0)), true);   // start inclusive
+  assert.equal(isQuietTime(cfg, ist(0, 30)), true);   // wrapped past midnight
+  assert.equal(isQuietTime(cfg, ist(6, 59)), true);
+  assert.equal(isQuietTime(cfg, ist(7, 0)), false);   // end exclusive
+  assert.equal(isQuietTime(cfg, ist(12)), false);
+  // Same instant, UTC place: 23:30 IST is 18:00 UTC — not quiet.
+  const utcCfg = normalizeConfig({ quiet_hours: { enabled: true, start: "23:00", end: "07:00" } });
+  assert.equal(isQuietTime(utcCfg, ist(23, 30)), false);
+  assert.equal(isQuietTime(normalizeConfig({}), ist(23, 30)), false); // off by default
+});
+
+test("quiet hours validation + normalize defaults", () => {
+  assert.deepEqual(validateConfig(normalizeConfig(
+    { quiet_hours: { enabled: true, start: "23:00", end: "07:00" } })), []);
+  assert.ok(validateConfig(normalizeConfig(
+    { quiet_hours: { enabled: true, start: "23:00", end: "23:00" } })).length);
+  // Junk times normalize to the defaults instead of breaking the record.
+  const cfg = normalizeConfig({ quiet_hours: { enabled: true, start: "junk", end: "" } });
+  assert.deepEqual(cfg.quiet_hours, { enabled: true, start: "23:00", end: "07:00" });
+  assert.ok(validateActivity({ name: "x", quiet_hours: { enabled: true, start: "25:00", end: "07:00" } }).length);
 });
 
 test("dashboard inline script is valid JS", async () => {
