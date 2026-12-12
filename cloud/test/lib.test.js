@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   validateActivity, validateConfig, normalizeConfig,
   pickRotatorEntry, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
+  isPermanentAuthError,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -87,4 +88,15 @@ test("recordChanged: token rotation, refresh and errors do write", () => {
   // clearing a previous error is a change worth persisting once
   const errored = recordSnapshot({ ...record, last_error: "boom" });
   assert.ok(recordChanged(errored, record));
+});
+
+test("isPermanentAuthError: only a dead refresh token stops the retry loop", () => {
+  // revoked/expired refresh token: user must log in again, retrying is futile
+  assert.equal(isPermanentAuthError({ status: 400, code: "invalid_grant" }), true);
+  // transient or server-side problems keep retrying
+  assert.equal(isPermanentAuthError({ status: 500, code: "" }), false);
+  assert.equal(isPermanentAuthError({ status: 401, code: "invalid_client" }), false);
+  assert.equal(isPermanentAuthError(new Error("network down")), false);
+  assert.equal(isPermanentAuthError(null), false);
+  assert.equal(isPermanentAuthError(undefined), false);
 });

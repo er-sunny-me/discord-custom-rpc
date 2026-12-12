@@ -178,3 +178,15 @@ export function recordSnapshot(record) {
 export function recordChanged(beforeSnapshot, record) {
   return recordSnapshot(record) !== beforeSnapshot;
 }
+
+/**
+ * True when Discord says the stored login is dead for good: the refresh
+ * token was revoked (user removed the app in Discord settings) or expired.
+ * Retrying can never fix that — the user must log in again — so the cron
+ * heartbeat deactivates the record instead of failing every 2 minutes
+ * forever. Everything else (5xx, network, wrong server secret) is treated
+ * as transient and keeps retrying.
+ */
+export function isPermanentAuthError(err) {
+  return !!err && err.code === "invalid_grant";
+}

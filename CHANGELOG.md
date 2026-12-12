@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.1.4 — 2026-12-12
+
+- **Dead-login handling (cloud mode)**: if you removed the app in Discord
+  settings or your refresh token expired, the cron heartbeat used to fail
+  every 2 minutes forever — status stuck on "LIVE", Discord hit ~720
+  times a day for nothing. A permanent auth failure (`invalid_grant`) now
+  deactivates the record and the dashboard says "Discord login expired or
+  was revoked — log in again, then press Start." A 401 on a not-yet-expired
+  access token forces one refresh first, so a revoked authorization is
+  detected immediately instead of at token expiry. Transient errors
+  (Discord 5xx, network) still retry as before. Pressing Start with a dead
+  login now returns that same clear message instead of a Worker error page.
+- Tests: 9 → 10 cloud (permanent-vs-transient auth classification),
+  55 Python unchanged.
+
 ## v2.1.3 — 2026-12-12
 
 - **Config typo detection (local mode)**: unknown config keys are now

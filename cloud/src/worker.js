@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -69,7 +69,10 @@ async function discordToken(env, params) {
   if (!res.ok) {
     let detail = "";
     try { const j = await res.json(); detail = j.error || ""; } catch {}
-    throw new Error("Discord token request failed (" + res.status + (detail ? " " + detail : "") + ")");
+    const err = new Error("Discord token request failed (" + res.status + (detail ? " " + detail : "") + ")");
+    err.status = res.status;
+    err.code = detail; // e.g. "invalid_grant" = refresh token dead, see lib.js
+    throw err;
   }
   return res.json();
 }
@@ -94,10 +97,32 @@ async function postHeadlessSession(env, record) {
     headers: { Authorization: "Bearer " + record.tokens.access_token, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error("headless session failed (" + res.status + "): " + (await res.text()).slice(0, 200));
+  if (!res.ok) {
+    const err = new Error("headless session failed (" + res.status + "): " + (await res.text()).slice(0, 200));
+    err.status = res.status;
+    throw err;
+  }
   const data = await res.json();
   if (data.token) record.session_token = data.token;
 }
+const LOGIN_EXPIRED = "Discord login expired or was revoked — log in again, then press Start.";
+
+// Post the status, refreshing the access token first if needed. A 401
+// before the token's expiry means the authorization was revoked: force one
+// refresh, which either recovers or throws invalid_grant (permanent).
+async function applyStatus(env, id, record) {
+  record = await ensureFreshToken(env, id, record);
+  try {
+    await postHeadlessSession(env, record);
+  } catch (e) {
+    if (e.status !== 401) throw e;
+    record.tokens.expires_at = 0;
+    record = await ensureFreshToken(env, id, record);
+    await postHeadlessSession(env, record);
+  }
+  return record;
+}
+
 async function deleteHeadlessSession(record) {
   if (!record.session_token) return;
   await fetch(DISCORD_API + "/users/@me/headless-sessions/delete", {
@@ -217,30 +242,32 @@ export default {
         const errors = validateConfig(cfg);
         if (errors.length) return json({ errors }, 400);
         record.config = cfg;
+        const prevActive = !!record.active;
         if (record.active) { // apply immediately, persist once afterwards
           try {
-            record = await ensureFreshToken(env, id, record);
-            await postHeadlessSession(env, record);
+            record = await applyStatus(env, id, record);
             record.last_error = null;
-          } catch (e) { record.last_error = e.message; }
+          } catch (e) {
+            if (isPermanentAuthError(e)) { record.active = false; record.last_error = LOGIN_EXPIRED; }
+            else record.last_error = e.message;
+          }
         }
-        await saveUser(env, id, record, !!record.active);
+        await saveUser(env, id, record, prevActive);
         return json({ ok: true, config: cfg });
       }
 
       if (path === "/api/start" && request.method === "POST") {
         const prevActive = !!record.active;
-        record = await ensureFreshToken(env, id, record);
         record.active = true;
         record.started_at = Date.now();
         record.last_error = null;
         try {
-          await postHeadlessSession(env, record);
+          record = await applyStatus(env, id, record);
         } catch (e) {
           record.active = false;
-          record.last_error = e.message;
+          record.last_error = isPermanentAuthError(e) ? LOGIN_EXPIRED : e.message;
           await saveUser(env, id, record, prevActive);
-          return json({ error: e.message }, 502);
+          return json({ error: record.last_error }, isPermanentAuthError(e) ? 401 : 502);
         }
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, active: true });
@@ -272,15 +299,22 @@ export default {
         record = await loadUser(env, id);
         if (!record?.active) continue;
         before = recordSnapshot(record);
-        record = await ensureFreshToken(env, id, record);
-        await postHeadlessSession(env, record);
+        record = await applyStatus(env, id, record);
         record.last_error = null;
         // Steady heartbeat = no KV write. Only token rotation, a token
         // refresh, or an error-state change costs a write (free-tier cap).
         if (recordChanged(before, record)) await saveUser(env, id, record, true);
       } catch (e) {
         if (record && before !== null) {
-          record.last_error = e.message;
+          if (isPermanentAuthError(e)) {
+            // Login is dead (app removed / refresh token revoked): stop
+            // retrying every 2 minutes forever. Deactivate and tell the
+            // user to log in again; saveUser drops them from the index.
+            record.active = false;
+            record.last_error = LOGIN_EXPIRED;
+          } else {
+            record.last_error = e.message;
+          }
           if (recordChanged(before, record))
             await saveUser(env, id, record, true).catch(() => {});
         }
