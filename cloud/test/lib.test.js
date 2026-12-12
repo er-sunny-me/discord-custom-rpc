@@ -497,3 +497,65 @@ test("profiles survive heartbeat merge and count as record changes", () => {
   const before = recordSnapshot({ config: {}, profiles: {} });
   assert.ok(recordChanged(before, { config: {}, profiles: { Work: {} } }));
 });
+
+import { makeBackup, parseBackup, BACKUP_FORMAT } from "../src/lib.js";
+
+test("backup round-trips config + profiles", () => {
+  const backup = makeBackup(
+    { name: "VS Code", details: "Coding {time}",
+      rotator: { enabled: true, interval_seconds: 60, shuffle: true,
+                 entries: [{ details: "a", duration_seconds: 300 }] } },
+    { Work: { name: "VS Code" }, Chill: { name: "Spotify", type: "listening" } },
+    "2026-12-13T00:00:00.000Z");
+  assert.equal(backup.format, BACKUP_FORMAT);
+  assert.equal(backup.exported_at, "2026-12-13T00:00:00.000Z");
+  const out = parseBackup(JSON.parse(JSON.stringify(backup)));
+  assert.equal(out.errors, undefined);
+  assert.equal(out.config.details, "Coding {time}");
+  assert.equal(out.config.rotator.entries[0].duration_seconds, 300);
+  assert.deepEqual(Object.keys(out.profiles), ["Work", "Chill"]);
+});
+
+test("backup never carries unknown keys (no token smuggling)", () => {
+  const backup = makeBackup(
+    { name: "x", access_token: "SECRET", session_token: "SECRET",
+      buttons: [{ label: "a", url: "https://example.com", token: "SECRET" }],
+      rotator: { enabled: true, entries: [{ details: "a", evil: "SECRET" }] } },
+    { Work: { name: "y", refresh_token: "SECRET" } });
+  assert.ok(!JSON.stringify(backup).includes("SECRET"));
+  // Import drops them too, even from a hand-crafted file.
+  const out = parseBackup({ format: BACKUP_FORMAT, version: 1,
+    config: { name: "x", access_token: "SECRET" }, profiles: {} });
+  assert.ok(!JSON.stringify(out).includes("SECRET"));
+});
+
+test("parseBackup refuses junk all-or-nothing", () => {
+  assert.ok(parseBackup(null).errors);
+  assert.ok(parseBackup([1]).errors);
+  assert.ok(parseBackup({ format: "other", version: 1, config: {} }).errors);
+  assert.ok(parseBackup({ format: BACKUP_FORMAT, version: 99, config: {} }).errors);
+  assert.ok(parseBackup({ format: BACKUP_FORMAT, version: 1 }).errors);
+  // One bad profile refuses the whole file, named in the error.
+  const bad = parseBackup({ format: BACKUP_FORMAT, version: 1,
+    config: { name: "ok" },
+    profiles: { Good: { name: "g" }, Bad: { name: "" } } });
+  assert.ok(bad.errors.some((e) => e.includes('profile "Bad"')));
+  assert.equal(bad.config, undefined);
+  // Over-cap profile list is refused, not silently trimmed.
+  const many = Object.fromEntries(
+    Array.from({ length: MAX_PROFILES + 1 }, (_, i) => ["p" + i, { name: "x" }]));
+  assert.ok(parseBackup({ format: BACKUP_FORMAT, version: 1,
+    config: { name: "ok" }, profiles: many }).errors);
+});
+
+test("normalizeConfig drops unknown keys everywhere", () => {
+  const cfg = normalizeConfig({ name: "x", junk: 1,
+    custom_status: { message: "hi", junk: 2 },
+    quiet_hours: { enabled: false, junk: 3 },
+    place: { city: "Delhi", junk: 4 } });
+  assert.equal(cfg.junk, undefined);
+  assert.equal(cfg.custom_status.junk, undefined);
+  assert.equal(cfg.quiet_hours.junk, undefined);
+  assert.equal(cfg.place.junk, undefined);
+  assert.equal(cfg.place.city, "Delhi");
+});

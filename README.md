@@ -94,7 +94,11 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   the dashboard (captures the form as-is, same name again = update), switch
   or delete in one click, or drop JSON files in `profiles/` yourself:
   `python main.py --profile work`, `python main.py profiles`. Cloud mode
-  has them too (up to 20, applying live when your status is on).
+  has them too (up to 20, applying live when your status is on), plus
+  **Export/Import backup** — the whole cloud setup (config + every
+  profile) as one JSON file you can keep or share as a setup; importing
+  replaces both, applies live when your status is on, and a backup never
+  contains tokens.
 - **All activity types** — `playing`, `listening`, `watching`, `competing`,
   `streaming` (with `stream_url`). Plus a `platform` label (`PC`, `Xbox`,
   `PlayStation`…) appended to your details.
@@ -191,7 +195,7 @@ deceptively.
 
 ```bash
 python -m unittest discover -s tests -v   # 123 tests, no Discord needed
-cd cloud && node --test                   # 38 cloud tests
+cd cloud && node --test                   # 42 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

@@ -714,6 +714,12 @@ function renderDashboard(){
       +'<input id="f_profile_name" placeholder="Profile name (e.g. Work)" maxlength="40" style="max-width:220px">'
       +'<button type="button" class="btn ghost sm" onclick="saveProfile()">Save current as profile</button>'
     +'</div>'
+    +'<div class="chips" style="margin-top:10px">'
+      +'<button type="button" class="btn ghost sm" onclick="exportBackup()" title="Download config + all profiles as one JSON file">Export backup</button>'
+      +'<button type="button" class="btn ghost sm" onclick="document.getElementById(\\'f_backup_file\\').click()" title="Restore a backup file (replaces config + profiles)">Import backup</button>'
+      +'<input type="file" id="f_backup_file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">'
+      +'<span class="subcard-hint">Backup = current setup + every profile, one JSON file. No tokens inside.</span>'
+    +'</div>'
   +'</div>'
 
   +'<div id="rpc_workspace" class="'+(isCustom?"hidden":"")+'">'
@@ -1638,6 +1644,34 @@ async function applyProfile(name){
     rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
     renderDashboard(); markDirty(false);
     toast(d.applied?'Profile "'+name+'" is live ✓':'Profile "'+name+'" loaded ✓',true);
+    if(d.last_error)$("#msg").textContent=d.last_error;
+  }catch(e){ toast(e.message,false); }
+}
+async function exportBackup(){
+  try{
+    const r=await fetch("/api/backup");
+    if(!r.ok)throw new Error("export failed ("+r.status+")");
+    const url=URL.createObjectURL(await r.blob());
+    const a=document.createElement("a");
+    a.href=url; a.download="discord-custom-rpc-backup.json"; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    toast("Backup downloaded ✓",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function importBackup(input){
+  const file=input.files&&input.files[0];
+  input.value="";
+  if(!file)return;
+  if(!confirm("Import this backup? It replaces your current setup and all profiles."))return;
+  try{
+    const d=await api("/api/backup/import",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:await file.text()});
+    cfg=d.config; me.profiles=d.profiles; me.active=d.active;
+    if(d.echoed!==undefined)me.echoed=d.echoed;
+    place=cfg.place||null;
+    rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
+    renderDashboard(); markDirty(false);
+    toast(d.applied?"Backup imported and live ✓":"Backup imported ✓",true);
     if(d.last_error)$("#msg").textContent=d.last_error;
   }catch(e){ toast(e.message,false); }
 }

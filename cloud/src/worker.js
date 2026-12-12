@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, validateProfileName, normalizeProfiles, MAX_PROFILES } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, validateProfileName, normalizeProfiles, MAX_PROFILES, makeBackup, parseBackup } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -199,6 +199,31 @@ async function deleteHeadlessSession(record) {
     body: JSON.stringify({ token: record.session_token }),
   }).catch(() => {});
   record.session_token = null;
+}
+
+// After record.config changes (profile apply, backup import): push it to
+// Discord when live, or arm it hidden inside quiet hours. Caller saves.
+async function applyIfActive(env, id, record) {
+  let applied = false;
+  let retryAfter = null;
+  if (record.active && isQuietTime(record.config, Date.now())) {
+    record = await ensureFreshToken(env, id, record).catch(() => record);
+    await deleteHeadlessSession(record);
+    record.quiet = true;
+    record.last_error = null;
+  } else if (record.active) {
+    try {
+      record = await applyStatus(env, id, record, true);
+      record.quiet = false;
+      record.last_error = null;
+      applied = true;
+    } catch (e) {
+      if (isPermanentAuthError(e)) { record.active = false; record.last_error = LOGIN_EXPIRED; }
+      else record.last_error = e.message;
+      if (e.status === 429 && e.retryAfter) retryAfter = e.retryAfter;
+    }
+  }
+  return { record, applied, retryAfter };
 }
 
 // ---------- http helpers ----------
@@ -488,29 +513,52 @@ export default {
         record.config = profiles[name];
         record.config_updated_at = Date.now();
         const prevActive = !!record.active;
-        let applied = false;
-        let retryAfter = null;
-        if (record.active && isQuietTime(record.config, Date.now())) {
-          record = await ensureFreshToken(env, id, record).catch(() => record);
-          await deleteHeadlessSession(record);
-          record.quiet = true;
-          record.last_error = null;
-        } else if (record.active) {
-          try {
-            record = await applyStatus(env, id, record, true);
-            record.quiet = false;
-            record.last_error = null;
-            applied = true;
-          } catch (e) {
-            if (isPermanentAuthError(e)) { record.active = false; record.last_error = LOGIN_EXPIRED; }
-            else record.last_error = e.message;
-            if (e.status === 429 && e.retryAfter) retryAfter = e.retryAfter;
-          }
-        }
+        const { record: appliedRecord, applied, retryAfter } =
+          await applyIfActive(env, id, record);
+        record = appliedRecord;
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, config: record.config, applied,
                       active: !!record.active, retry_after: retryAfter,
                       profiles: Object.keys(profiles),
+                      last_error: record.last_error || null,
+                      echoed: record.last_echo || null });
+      }
+
+      // Backup: download the whole setup (config + profiles) as one JSON
+      // file, or import one back. Import replaces config and profiles
+      // (all-or-nothing, validated in parseBackup) and applies live when
+      // the status is on, respecting quiet hours like a profile switch.
+      if (path === "/api/backup" && request.method === "GET") {
+        const backup = makeBackup(record.config, record.profiles);
+        return new Response(JSON.stringify(backup, null, 2), {
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Disposition":
+              'attachment; filename="discord-custom-rpc-backup.json"',
+          },
+        });
+      }
+
+      if (path === "/api/backup/import" && request.method === "POST") {
+        const text = await request.text().catch(() => "");
+        if (text.length > 262144)
+          return json({ error: "backup file too large (max 256 KB)" }, 413);
+        let parsed;
+        try { parsed = JSON.parse(text); }
+        catch { return json({ error: "backup file is not valid JSON" }, 400); }
+        const result = parseBackup(parsed);
+        if (result.errors) return json({ errors: result.errors }, 400);
+        record.config = result.config;
+        record.profiles = result.profiles;
+        record.config_updated_at = Date.now();
+        const prevActive = !!record.active;
+        const { record: appliedRecord, applied, retryAfter } =
+          await applyIfActive(env, id, record);
+        record = appliedRecord;
+        await saveUser(env, id, record, prevActive);
+        return json({ ok: true, config: record.config, applied,
+                      active: !!record.active, retry_after: retryAfter,
+                      profiles: Object.keys(result.profiles),
                       last_error: record.last_error || null,
                       echoed: record.last_echo || null });
       }

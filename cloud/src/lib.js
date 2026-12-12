@@ -159,25 +159,61 @@ export function validateConfig(cfg) {
   return errors;
 }
 
-/** Merge user config over defaults, keeping only known fields. */
+// Fields a rotator entry may override (plus its own duration_seconds).
+const ENTRY_KEYS = [
+  "name", "details", "state", "type", "platform",
+  "large_image", "large_text", "small_image", "small_text", "stream_url",
+  "buttons", "timer", "countdown_minutes", "mode", "custom_status",
+  "party_current", "party_max",
+];
+
+function normalizeButtons(buttons) {
+  if (!Array.isArray(buttons)) return [];
+  return buttons.slice(0, 2).map((b) => ({
+    label: String(b?.label || ""), url: String(b?.url || ""),
+  }));
+}
+
+function normalizeCustomStatus(cs) {
+  return {
+    message: String(cs?.message || "").slice(0, MAX_TEXT),
+    emoji_name: String(cs?.emoji_name || "").slice(0, 64),
+    emoji_id: /^\d+$/.test(String(cs?.emoji_id || ""))
+      ? String(cs.emoji_id) : "",
+    animated: !!cs?.animated,
+  };
+}
+
+function normalizeEntry(entry) {
+  const out = {};
+  if (!entry || typeof entry !== "object") return out;
+  for (const k of ENTRY_KEYS) if (k in entry) out[k] = entry[k];
+  if ("buttons" in out) out.buttons = normalizeButtons(out.buttons);
+  if ("custom_status" in out) out.custom_status = normalizeCustomStatus(out.custom_status);
+  if (entry.duration_seconds != null) out.duration_seconds = entry.duration_seconds;
+  return out;
+}
+
+/**
+ * Merge user config over defaults, keeping only known fields. Unknown
+ * keys are dropped, never stored — so a config (or an exported backup)
+ * can never smuggle a token or other junk field along with it.
+ */
 export function normalizeConfig(input = {}) {
-  const cfg = { ...DEFAULT_CONFIG, ...input };
-  cfg.buttons = Array.isArray(cfg.buttons) ? cfg.buttons.slice(0, 2) : [];
+  const src = input && typeof input === "object" ? input : {};
+  const cfg = { ...DEFAULT_CONFIG };
+  for (const k of Object.keys(DEFAULT_CONFIG)) if (k in src) cfg[k] = src[k];
+  cfg.buttons = normalizeButtons(cfg.buttons);
   cfg.rotator = {
     enabled: !!cfg.rotator?.enabled,
     interval_seconds: Math.max(15, Number(cfg.rotator?.interval_seconds) || 60),
-    entries: Array.isArray(cfg.rotator?.entries) ? cfg.rotator.entries.slice(0, 20) : [],
+    entries: Array.isArray(cfg.rotator?.entries)
+      ? cfg.rotator.entries.slice(0, 20).map(normalizeEntry) : [],
     shuffle: !!cfg.rotator?.shuffle,
   };
   cfg.mode = cfg.mode === "custom" ? "custom" : "rpc";
   if (!(cfg.platform in PLATFORMS)) cfg.platform = "desktop";
-  cfg.custom_status = {
-    message: String(cfg.custom_status?.message || "").slice(0, MAX_TEXT),
-    emoji_name: String(cfg.custom_status?.emoji_name || "").slice(0, 64),
-    emoji_id: /^\d+$/.test(String(cfg.custom_status?.emoji_id || ""))
-      ? String(cfg.custom_status.emoji_id) : "",
-    animated: !!cfg.custom_status?.animated,
-  };
+  cfg.custom_status = normalizeCustomStatus(cfg.custom_status);
   cfg.party_current = Math.max(0, Math.floor(Number(cfg.party_current) || 0));
   cfg.party_max = Math.max(0, Math.floor(Number(cfg.party_max) || 0));
   cfg.autostop_minutes = Math.max(0, Math.floor(Number(cfg.autostop_minutes) || 0));
@@ -230,6 +266,69 @@ export function normalizeProfiles(input) {
     out[name.trim()] = normalizeConfig(cfg);
   }
   return out;
+}
+
+/**
+ * Backup file: the whole cloud setup (current config + every profile)
+ * as one JSON document the user can download, keep, share as a setup,
+ * and import back — e.g. after moving to a new Cloudflare account.
+ * Local mode needs no equivalent: its config/profiles are plain files.
+ * Only normalized configs go in, so a backup can never contain a token
+ * or session data (those live outside the config and are never read here).
+ */
+export const BACKUP_FORMAT = "discord-custom-rpc-backup";
+export const BACKUP_VERSION = 1;
+
+export function makeBackup(config, profiles, exportedAt = new Date().toISOString()) {
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exported_at: exportedAt,
+    config: normalizeConfig(config || {}),
+    profiles: normalizeProfiles(profiles),
+  };
+}
+
+/**
+ * Validate an imported backup. Returns { config, profiles } ready to
+ * store, or { errors } — import is all-or-nothing: a bad profile or an
+ * over-cap list refuses the whole file instead of silently dropping
+ * pieces of someone's setup. Unknown keys are dropped by normalize.
+ */
+export function parseBackup(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return { errors: ["backup must be a JSON object"] };
+  if (input.format !== BACKUP_FORMAT)
+    return { errors: ["not a Discord Custom RPC backup file"] };
+  if (!Number.isInteger(input.version) || input.version < 1
+      || input.version > BACKUP_VERSION)
+    return { errors: [`unsupported backup version: ${input.version}`] };
+  if (!input.config || typeof input.config !== "object" || Array.isArray(input.config))
+    return { errors: ["backup has no config"] };
+  const errors = [];
+  const config = normalizeConfig(input.config);
+  for (const e of validateConfig(config)) errors.push(`config: ${e}`);
+  const rawProfiles = input.profiles ?? {};
+  if (typeof rawProfiles !== "object" || Array.isArray(rawProfiles))
+    return { errors: ["backup profiles must be an object"] };
+  const names = Object.keys(rawProfiles);
+  if (names.length > MAX_PROFILES)
+    errors.push(`backup has ${names.length} profiles, max is ${MAX_PROFILES}`);
+  const profiles = {};
+  for (const name of names) {
+    const nameError = validateProfileName(name);
+    if (nameError) { errors.push(`profile "${name}": ${nameError}`); continue; }
+    const raw = rawProfiles[name];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      errors.push(`profile "${name.trim()}": must be an object`);
+      continue;
+    }
+    const cfg = normalizeConfig(raw);
+    for (const e of validateConfig(cfg)) errors.push(`profile "${name.trim()}": ${e}`);
+    profiles[name.trim()] = cfg;
+  }
+  if (errors.length) return { errors };
+  return { config, profiles };
 }
 
 /**

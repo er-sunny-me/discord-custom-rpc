@@ -1,5 +1,26 @@
 # Changelog
 
+## v2.15.0 — 2026-12-13
+
+- **Cloud backup: export & import your whole setup.** Local mode's
+  config and profiles are plain files you can copy; cloud's lived only
+  in KV, so moving accounts (or sharing a setup) meant retyping
+  everything. The dashboard now downloads one JSON backup — current
+  config + every profile — and imports it back: import replaces both,
+  applies live when your status is on (respecting quiet hours, like a
+  profile switch), and is all-or-nothing, so a bad profile or an
+  over-cap list refuses the whole file with the reason instead of
+  silently dropping pieces. Files over 256 KB and non-backup JSON are
+  refused with a clear error.
+- **Hardening: unknown config keys are now dropped, never stored.**
+  `normalizeConfig` used to spread the input, so junk fields (in the
+  config, buttons, rotator entries, custom status) were persisted as-is.
+  It now whitelists known fields everywhere — which is also why a
+  backup can never contain a token: only normalized configs go in.
+- Tests: 38 → 42 cloud (backup round-trip, token-smuggling refusal,
+  all-or-nothing junk handling, unknown-key dropping). Python
+  unchanged at 123.
+
 ## v2.14.0 — 2026-12-13
 
 - **Local profiles: save & delete from the dashboard.** Cloud got
