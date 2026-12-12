@@ -67,7 +67,9 @@ free-tier math: [`cloud/README.md`](cloud/README.md).
 (never exposed to your network): a live Discord-style preview card, editors
 for every field, the rotator, profile switcher, preset picker, and
 start/stop with connection status. Saving writes `config.json` and applies
-instantly — no restart.
+instantly — no restart. Other websites can't drive it either: every request
+must carry a localhost `Host`, and POSTs need a JSON content type with a
+same-origin `Origin` (CSRF / DNS-rebinding guard).
 
 ## Features
 
@@ -157,7 +159,7 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 46 tests, no Discord needed
+python -m unittest discover -s tests -v   # 51 tests, no Discord needed
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

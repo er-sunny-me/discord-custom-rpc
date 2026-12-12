@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Discord Custom RPC v2 — custom Discord Rich Presence, local and open source.
+"""Discord Custom RPC — custom Discord Rich Presence, local and open source.
 
 No token, no login, no cloud. Rich Presence talks to your local Discord
 desktop client over IPC and only needs the Application ID of a Discord
@@ -36,7 +36,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.0.0"
+VERSION = "2.1.1"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_BUTTON_LABEL = 32  # Discord limit for button labels
@@ -583,6 +583,47 @@ def handle_api(method: str, path: str, body: dict | None,
         return 400, {"error": str(exc)}
 
 
+
+# Localhost bind alone does not stop other websites: any page you visit can
+# blind-POST to 127.0.0.1 (CSRF: change your status/buttons, start/stop),
+# and DNS rebinding can make a hostile domain resolve here and read the API.
+# The dashboard therefore checks Host on every request, and on POST also
+# requires a JSON content type plus a same-origin Origin when one is sent
+# (browsers always send Origin on POST; curl/scripts may omit it).
+MAX_BODY_BYTES = 64 * 1024
+_LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+
+
+def _header(headers, name: str) -> str:
+    value = headers.get(name) or headers.get(name.lower()) or ""
+    return str(value).strip()
+
+
+def _is_local_host(host: str) -> bool:
+    host = host.strip().lower()
+    for local in _LOCAL_HOSTS:
+        if host == local:
+            return True
+        if host.startswith(local + ":") and host[len(local) + 1:].isdigit():
+            return True
+    return False
+
+
+def dashboard_request_error(method: str, headers) -> str | None:
+    """None if the request may proceed, else why it is rejected (403)."""
+    host = _header(headers, "Host")
+    if not _is_local_host(host):
+        return "Dashboard only answers to localhost."
+    if method == "POST":
+        content_type = _header(headers, "Content-Type").split(";")[0].strip().lower()
+        if content_type != "application/json":
+            return "Dashboard API requires Content-Type: application/json."
+        origin = _header(headers, "Origin")
+        if origin and origin.lower() != f"http://{host.lower()}":
+            return "Cross-origin dashboard requests are not allowed."
+    return None
+
+
 def make_handler(ctx: DashboardContext):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # keep the console clean
@@ -595,7 +636,17 @@ def make_handler(ctx: DashboardContext):
             self.end_headers()
             self.wfile.write(payload)
 
+        def _guard(self, method: str) -> bool:
+            error = dashboard_request_error(method, self.headers)
+            if error:
+                self._send(403, json.dumps({"error": error}).encode(),
+                           "application/json")
+                return False
+            return True
+
         def do_GET(self):
+            if not self._guard("GET"):
+                return
             if self.path in ("/", "/index.html"):
                 self._send(200, DASHBOARD_HTML.encode(), "text/html; charset=utf-8")
                 return
@@ -603,7 +654,17 @@ def make_handler(ctx: DashboardContext):
             self._send(code, json.dumps(data).encode(), "application/json")
 
         def do_POST(self):
-            length = int(self.headers.get("Content-Length") or 0)
+            if not self._guard("POST"):
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or length > MAX_BODY_BYTES:
+                self._send(413, json.dumps(
+                    {"error": "Request body too large."}).encode(),
+                    "application/json")
+                return
             raw = self.rfile.read(length) if length else b"{}"
             try:
                 body = json.loads(raw or b"{}")

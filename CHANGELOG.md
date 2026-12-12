@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.1.1 — 2026-12-12
+
+- **Dashboard CSRF / DNS-rebinding guard**: binding to `127.0.0.1` alone let
+  any website you visit blind-POST to the dashboard (change your status and
+  buttons, start/stop) and let a rebinding domain read the API. The local
+  dashboard now checks `Host` on every request (localhost names only),
+  requires `Content-Type: application/json` plus a same-origin `Origin` on
+  POST, and caps request bodies at 64 KB. The dashboard UI is unaffected;
+  local scripts (curl) keep working.
+- Version string now matches the changelog (`2.1.1`, was stuck at `2.0.0`).
+- Tests: 46 → 51 Python (request-guard cases), 9 cloud unchanged.
+
 ## v2.1.0 — 2026-12-12
 
 - **Cloud mode** (`cloud/`): 24/7 Rich Presence on a free Cloudflare Worker —

@@ -13,7 +13,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from main import (  # noqa: E402
-    ConfigError, DashboardContext, PresenceEngine, Rotator, build_activity,
+    VERSION, ConfigError, DashboardContext, PresenceEngine, Rotator,
+    build_activity, dashboard_request_error,
     format_elapsed, handle_api, list_presets, list_profiles, load_preset,
     load_profile, merge_entry, render_placeholders, validate_config,
     with_platform,
@@ -247,7 +248,7 @@ class TestDashboardApi(unittest.TestCase):
     def test_status_and_config(self):
         code, data = handle_api("GET", "/api/status", None, self.ctx)
         self.assertEqual(code, 200)
-        self.assertEqual(data["version"], "2.0.0")
+        self.assertEqual(data["version"], VERSION)
         code, data = handle_api("GET", "/api/config", None, self.ctx)
         self.assertEqual(data["config"]["details"], "Base")
 
@@ -278,6 +279,40 @@ class TestDashboardApi(unittest.TestCase):
     def test_unknown_endpoint_404(self):
         code, _ = handle_api("GET", "/api/nope", None, self.ctx)
         self.assertEqual(code, 404)
+
+
+class TestDashboardRequestGuard(unittest.TestCase):
+    """Localhost bind is not enough: CSRF + DNS-rebinding guard."""
+
+    def test_local_get_allowed(self):
+        for host in ("127.0.0.1:8767", "localhost:8767", "[::1]:8767", "localhost"):
+            self.assertIsNone(dashboard_request_error("GET", {"Host": host}), host)
+
+    def test_foreign_host_rejected(self):  # DNS rebinding / LAN access
+        for host in ("evil.example", "evil.example:8767", "192.168.1.5:8767",
+                     "127.0.0.1.evil.example", ""):
+            self.assertIsNotNone(dashboard_request_error("GET", {"Host": host}), host)
+
+    def test_same_origin_json_post_allowed(self):
+        headers = {"Host": "127.0.0.1:8767", "Content-Type": "application/json",
+                   "Origin": "http://127.0.0.1:8767"}
+        self.assertIsNone(dashboard_request_error("POST", headers))
+
+    def test_cross_site_post_rejected(self):  # blind CSRF form/fetch
+        base = {"Host": "127.0.0.1:8767"}
+        self.assertIsNotNone(dashboard_request_error(
+            "POST", {**base, "Content-Type": "text/plain",
+                     "Origin": "https://evil.example"}))
+        self.assertIsNotNone(dashboard_request_error(
+            "POST", {**base, "Content-Type": "application/json",
+                     "Origin": "https://evil.example"}))
+        self.assertIsNotNone(dashboard_request_error(
+            "POST", {**base, "Content-Type": "application/x-www-form-urlencoded"}))
+
+    def test_script_post_without_origin_allowed(self):  # curl / local tooling
+        headers = {"Host": "localhost:8767",
+                   "Content-Type": "application/json; charset=utf-8"}
+        self.assertIsNone(dashboard_request_error("POST", headers))
 
 
 if __name__ == "__main__":
