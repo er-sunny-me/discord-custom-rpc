@@ -363,12 +363,49 @@ const APPS=[
 ];
 
 const PRESETS={
-  Coding:{name:"Visual Studio Code",type:"playing",large_image:"https://www.google.com/s2/favicons?domain=code.visualstudio.com&sz=128",large_text:"Visual Studio Code"},
-  Gaming:{name:"Minecraft",type:"playing",large_image:"",large_text:"Minecraft"},
-  Music:{name:"Spotify",type:"listening",large_image:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128",large_text:"Spotify"},
-  Studying:{name:"Studying",type:"playing",large_image:"",large_text:""},
-  Streaming:{name:"Live Stream",type:"streaming",large_image:"https://www.google.com/s2/favicons?domain=twitch.tv&sz=128",large_text:"Live"}
+  Coding:{name:"Visual Studio Code",type:"playing",details:"Building a project",state:"In the zone",large_image:"https://www.google.com/s2/favicons?domain=code.visualstudio.com&sz=128",large_text:"Visual Studio Code"},
+  Gaming:{name:"Minecraft",type:"playing",details:"Playing Survival",state:"Overworld",large_image:"",large_text:"Minecraft"},
+  Music:{name:"Spotify",type:"listening",details:"Listening to music",state:"On repeat",large_image:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128",large_text:"Spotify"},
+  Studying:{name:"Studying",type:"playing",details:"Deep focus session",state:"No distractions",large_image:"",large_text:""},
+  Streaming:{name:"Live Stream",type:"streaming",details:"Live now",state:"Come hang out",large_image:"https://www.google.com/s2/favicons?domain=twitch.tv&sz=128",large_text:"Live"}
 };
+
+// Realistic in-game Rich Presence lines so picking a game immediately looks authentic on Discord.
+const GAME_PRESENCE=[
+  ["grand theft auto v","GTA Online · Free Mode","Los Santos"],
+  ["gta v","GTA Online · Free Mode","Los Santos"],
+  ["elden ring","Exploring the Lands Between","Solo"],
+  ["minecraft","Playing Survival","Overworld"],
+  ["valorant","Competitive · Ascent","In a Match"],
+  ["fortnite","Battle Royale · Zero Build","In Lobby"],
+  ["roblox","Playing an Experience","In Game"],
+  ["pubg","Squad · Erangel","In Match"],
+  ["overwatch","Competitive · Role Queue","In Game"],
+  ["league of legends","Summoner's Rift · Ranked","In Game"],
+  ["counter-strike 2","Competitive · Mirage","In a Match"],
+  ["apex legends","Trios · World's Edge","In Lobby"],
+  ["rocket league","Competitive 2v2","DFH Stadium"],
+  ["ea sports fc","Ultimate Team · Rivals","In Match"],
+  ["fifa","Ultimate Team · Rivals","In Match"],
+  ["call of duty","Multiplayer · Team Deathmatch","In a Match"],
+  ["among us","The Skeld","In Lobby"],
+  ["genshin impact","Exploring Teyvat","Adventure Rank 60"],
+  ["red dead redemption 2","Red Dead Online","New Hanover"],
+  ["cyberpunk 2077","Night City · Watson","Free Roam"],
+  ["dota 2","All Pick · Ranked","In a Match"],
+  ["forza","Horizon Festival","Free Roam"],
+  ["spider-man","New York City","Free Roam"],
+  ["god of war","Exploring the Nine Realms","Story Mode"],
+  ["witcher","The Continent · Velen","On a Contract"],
+  ["halo","Multiplayer · Arena","In Match"],
+  ["destiny","Orbit · Vanguard Ops","Fireteam"],
+  ["resident evil","Survival Horror","Story Mode"]
+];
+function matchGamePresence(name){
+  const n=String(name||"").toLowerCase();
+  for(const [k,d,s] of GAME_PRESENCE){ if(n.includes(k))return {details:d,state:s}; }
+  return null;
+}
 
 const DEMO_GAMES=[
   {name:"ELDEN RING",type:"playing",platform:"ps5",details:"Shadow of the Erdtree",state:"In Limgrave · {time}",icon:"https://www.google.com/s2/favicons?domain=bandainamcoent.com&sz=128"},
@@ -947,10 +984,14 @@ async function pickGame(el){
   setField("f_name",name);
   setField("f_large_image",icon);
   setField("f_large_text",name);
-  setField("f_details","");
-  setField("f_state","");
   setField("f_stream_url","");
-  lastAuto={details:"",state:""};
+
+  const real=matchGamePresence(name);
+  const initDet=real?real.details:"In Game";
+  const initSt=real?real.state:"";
+  setField("f_details",initDet);
+  setField("f_state",initSt);
+  lastAuto={details:initDet,state:initSt};
   gameSuggest=null;
   renderGameSuggest();
   markDirty(true);
@@ -960,6 +1001,12 @@ async function pickGame(el){
     +"&id="+encodeURIComponent(el.dataset.id)+"&name="+encodeURIComponent(name))
     .then(info=>{
       if($("#f_name")?.value!==name)return;
+      if(!real&&info&&(info.details||info.state)){
+        // For games without a curated in-game preset, apply their real metadata if user didn't edit yet.
+        if($("#f_details").value===lastAuto.details&&info.details){ setField("f_details",info.details); lastAuto.details=info.details; }
+        if($("#f_state").value===lastAuto.state&&info.state){ setField("f_state",info.state); lastAuto.state=info.state; }
+        preview();
+      }
       if(info&&(info.details||info.state)){ gameSuggest=info; renderGameSuggest(); }
     }).catch(()=>{});
 
@@ -973,11 +1020,11 @@ async function pickApp(name,domain,type,hint){
   setField("f_name",name);
   setField("f_large_image","https://www.google.com/s2/favicons?domain="+domain+"&sz=128");
   setField("f_large_text",name);
-  setField("f_details","");
+  setField("f_details",hint||"Active");
   setField("f_state","");
   if((type||"playing")!=="streaming") setField("f_stream_url","");
-  lastAuto={details:"",state:""};
-  gameSuggest=hint?{details:hint,state:""}:null;
+  lastAuto={details:hint||"Active",state:""};
+  gameSuggest=null;
   renderGameSuggest();
   markDirty(true);
   preview();
@@ -992,10 +1039,10 @@ async function preset(name){
   setField("f_name",p.name);
   setField("f_large_image",p.large_image);
   setField("f_large_text",p.large_text);
-  setField("f_details","");
-  setField("f_state","");
+  setField("f_details",p.details||"");
+  setField("f_state",p.state||"");
   if(p.type!=="streaming") setField("f_stream_url","");
-  lastAuto={details:"",state:""};
+  lastAuto={details:p.details||"",state:p.state||""};
   gameSuggest=null; renderGameSuggest();
   markDirty(true);
   preview();
