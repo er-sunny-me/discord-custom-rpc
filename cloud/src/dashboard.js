@@ -567,9 +567,9 @@ function preview(){
   tickPreviewTime(c);
   $("#pv_btns").innerHTML=c.buttons.map(b=>'<button type="button" disabled title="'+esc(b.url)+'">'+esc(b.label)+"</button>").join("");
   const wrap=$("#pv_imgwrap"), img=$("#pv_img"), small=$("#pv_small");
-  if(/^https:\/\//.test(c.large_image)){
+  if(/^https:\\/\\//.test(c.large_image)){
     img.src=c.large_image; img.title=c.large_text||""; wrap.style.display="";
-    if(/^https:\/\//.test(c.small_image)){ small.src=c.small_image; small.title=c.small_text||""; small.style.display=""; }
+    if(/^https:\\/\\//.test(c.small_image)){ small.src=c.small_image; small.title=c.small_text||""; small.style.display=""; }
     else { small.removeAttribute("src"); small.style.display="none"; }
   } else { img.removeAttribute("src"); wrap.style.display="none"; }
 }

@@ -286,3 +286,9 @@ test("CS2 details mapping: real Steam genres/developer, no preset text", () => {
   assert.equal(info.details, "Action, Free To Play");
   assert.equal(info.state, "Valve · 2012");
 });
+
+test("dashboard inline script is valid JS", async () => {
+  const { DASHBOARD_HTML } = await import("../src/dashboard.js");
+  const script = DASHBOARD_HTML.match(/<script>([\s\S]*)<\/script>/)[1];
+  assert.doesNotThrow(() => new Function(script));
+});
