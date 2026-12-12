@@ -1,5 +1,31 @@
 # Changelog
 
+## v2.5.0 — 2026-12-12
+
+- **Platforms.** Device selector with the values Discord actually
+  accepts on headless sessions (verified against Discord Userdoccers):
+  Desktop, Xbox, PlayStation 5/4, Meta Quest, Android, iOS, Samsung,
+  Console (Embedded) — preview shows "Playing … on Xbox" etc. There is
+  no web/mobile/console/VR activity platform in Discord's API; mobile =
+  android/ios, VR = meta_quest, console = embedded, labelled honestly.
+- **Custom status mode.** Emoji + message as a type-4 activity.
+  Headless sessions carry exactly one activity, so this is a mode that
+  replaces the game activity, not a stackable layer. Online/Idle/DND
+  cannot be set through the official API — the dashboard says so.
+- **Party size** current/max → "(35 of 50)".
+- **Config city + dynamic placeholders.** City search (Open-Meteo
+  geocoding, free, no key) stores city/country/timezone/coordinates.
+  Placeholders: `{time} {date} {day} {greeting}` in your timezone,
+  `{weather} {temp}` live from Open-Meteo (30-min cache, blank on
+  failure — never fake), `{city} {country}`, `{countdown:YYYY-MM-DD}`,
+  `{countup:YYYY-MM-DD}`, `{age:YYYY-MM-DD}`, `{random:a,b,c}`
+  (stable per 2-minute heartbeat, no flicker), `{uptime} {session}`.
+- **AutoStop** after X minutes; cron deletes the session and stops.
+- **Details verified real:** Counter-Strike 2 → "Action, Free To Play"
+  / "Valve · 2012" from live Steam appdetails; preset text never leaks.
+- Tests: 17 → 24 cloud (platforms, party, custom status, placeholders,
+  weather labels, CS2 mapping), 55 Python.
+
 ## v2.4.0 — 2026-12-12
 
 - **Real data per game, no fake text.** Every game showed the same

@@ -21,6 +21,7 @@ supposed to work.
 | Your data | Config + activity on their server | **Only on your PC** |
 | Open source | Closed, "all rights reserved" | **MIT, read every line** |
 | Rotator / presets / profiles | Paid or limited | **All included** |
+| Platforms, custom status, party, weather placeholders, AutoStop | Paid plans | **All included (cloud)** |
 | Dashboard | Their website | **Local, `127.0.0.1` only** |
 | Works when PC is off | Yes (their server) | **Yes — Cloud mode, your own free server** |
 

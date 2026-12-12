@@ -193,8 +193,10 @@ footer{border-top:1px solid var(--line-soft);margin-top:10px}
 <div id="toast" role="status"></div>
 
 <script>
-const $=s=>document.querySelector(s); let me=null, cfg=null, toastTimer=null;
+const $=s=>document.querySelector(s); let me=null, cfg=null, toastTimer=null, place=null;
 const TYPES={playing:"Playing",listening:"Listening to",watching:"Watching",competing:"Competing in",streaming:"Streaming"};
+const PLATFORMS={desktop:"Desktop",xbox:"Xbox",ps5:"PlayStation 5",ps4:"PlayStation 4",meta_quest:"Meta Quest (VR)",android:"Android (Mobile)",ios:"iOS (Mobile)",samsung:"Samsung",embedded:"Console (Embedded)"};
+const PLATFORM_LINE={xbox:"Xbox",ps5:"PlayStation 5",ps4:"PlayStation 4",meta_quest:"Meta Quest",embedded:"Console"};
 // Presets only set name + type. Details/state are the user's own words —
 // a preset must never invent a status that then leaks onto every game.
 const PRESETS={
@@ -212,7 +214,7 @@ function toast(text,ok){
 }
 async function boot(){
   const err=new URLSearchParams(location.search).get("login_error");
-  try{ me=await api("/api/me"); cfg=me.config; render(); }
+  try{ me=await api("/api/me"); cfg=me.config; place=cfg.place||null; render(); }
   catch(e){
     $("#app").innerHTML='<div class="login"><div class="panel">'
     +'<h2>Set your Discord status, once.</h2>'
@@ -257,10 +259,21 @@ function render(){
       field("f_name","Activity name",cfg.name,"My Game")
     +'<div class="field-row"><div class="field"><label for="f_type"><span>Type</span></label><select id="f_type" onchange="preview()">'
     +Object.keys(TYPES).map(t=>'<option '+(cfg.type===t?"selected":"")+'>'+t+'</option>').join("")+'</select></div>'
-    +field("f_platform","Platform",cfg.platform,"desktop")+'</div>'
+    +'<div class="field"><label for="f_platform"><span>Platform — device shown on your profile</span></label><select id="f_platform" onchange="preview()">'
+    +Object.keys(PLATFORMS).map(p=>'<option value="'+p+'" '+(cfg.platform===p?"selected":"")+'>'+PLATFORMS[p]+'</option>').join("")+'</select></div></div>'
     +field("f_details","Details",cfg.details,"In a match · {elapsed}",128)
     +field("f_state","State",cfg.state,"Solo queue",128)
+    +'<div class="field-row">'+field("f_party_cur","Party — current size (0 = off)",cfg.party_current||0,"35")
+    +field("f_party_max","Party — max size",cfg.party_max||0,"50")+'</div>'
     +field("f_stream_url","Stream URL — streaming type only",cfg.stream_url,"https://twitch.tv/you"))
+  +block("Custom status","emoji + message instead of the activity above",
+      '<div class="field"><label for="f_mode"><span>Mode</span></label><select id="f_mode" onchange="preview()">'
+    +'<option value="rpc" '+(cfg.mode!=="custom"?"selected":"")+'>Activity (RPC)</option>'
+    +'<option value="custom" '+(cfg.mode==="custom"?"selected":"")+'>Custom status</option></select></div>'
+    +field("f_cs_msg","Custom status message",cfg.custom_status?.message||"","{greeting}! {weather} {temp} in {city}",128)
+    +'<div class="field-row">'+field("f_cs_emoji","Emoji — paste one, e.g. 🔥",cfg.custom_status?.emoji_name||"","🔥")
+    +field("f_cs_emoji_id","Custom emoji ID — optional",cfg.custom_status?.emoji_id||"","1234567890")+'</div>'
+    +'<p class="note" style="border:none;padding:0;margin-top:14px">Discord allows one activity per cloud session, so Custom status replaces the game activity while this mode is on. Online / Idle / Do Not Disturb cannot be set through Discord\\'s official API — that stays whatever your Discord app shows.</p>')
   +block("Images","logo URL from the library, or your own art-asset key",
       '<div class="field-row">'+field("f_large_image","Large image — URL or key",cfg.large_image,"logo")
     +field("f_large_text","Large image text",cfg.large_text,"Hover text")+'</div>'
@@ -275,7 +288,13 @@ function render(){
       '<div class="field-row"><div class="field"><label for="f_timer"><span>Timer</span></label>'
     +'<select id="f_timer"><option value="elapsed" '+(cfg.timer&&!cfg.countdown_minutes?"selected":"")+'>Elapsed</option>'
     +'<option value="none" '+(!cfg.timer?"selected":"")+'>None</option></select></div>'
-    +field("f_countdown","Countdown minutes — 0 turns it off",cfg.countdown_minutes||0,"50")+'</div>')
+    +field("f_countdown","Countdown minutes — 0 turns it off",cfg.countdown_minutes||0,"50")+'</div>'
+    +field("f_autostop","AutoStop after minutes — 0 = never (60 = 1 hour)",cfg.autostop_minutes||0,"0"))
+  +block("Config","your city powers time, weather and greeting placeholders",
+      '<div class="field"><label for="f_city_q"><span>Search your city</span></label>'
+    +'<input id="f_city_q" placeholder="Delhi, Mumbai, London…" autocomplete="off" oninput="citySearch()"></div>'
+    +'<div id="city_status" class="lib-status">'+(cfg.place?.city?esc(cfg.place.city)+", "+esc(cfg.place.country)+" · "+esc(cfg.place.timezone):"No city set yet — placeholders use UTC and weather stays empty.")+'</div>'
+    +'<div id="city_grid" class="apps-row"></div>')
   +block("Rotator","cycle details and state lines automatically",
       '<div class="field"><label for="f_rotator"><span>One entry per line: details | state</span></label>'
     +'<textarea id="f_rotator" rows="4" placeholder="In a match | Solo&#10;Chilling | {time}">'
@@ -288,7 +307,12 @@ function render(){
   +(me.active?'<button class="stop" onclick="act(\\'/api/stop\\')">Stop presence</button>'
              :'<button class="primary" onclick="act(\\'/api/start\\')">Start 24/7</button>')
   +'</div><div id="msg" class="err">'+esc(me.last_error||"")+'</div>'
-  +'<p class="note">Placeholders you can use in details and state: <code>{time}</code> <code>{date}</code> <code>{day}</code> <code>{elapsed}</code> — they update on their own.</p>'
+  +'<p class="note">Placeholders for details, state and custom status — they update on their own:<br>'
+  +'<code>{time}</code> <code>{date}</code> <code>{day}</code> <code>{greeting}</code> '
+  +'<code>{weather}</code> <code>{temp}</code> <code>{city}</code> <code>{country}</code> '
+  +'<code>{elapsed}</code> <code>{uptime}</code> <code>{session}</code><br>'
+  +'<code>{countdown:2027-01-01}</code> days left · <code>{countup:2026-01-01}</code> days since · '
+  +'<code>{age:2004-04-04}</code> age in years · <code>{random:GG,WP,HF}</code> rotates every 2 minutes.</p>'
   +'</div>'
   +'<div class="preview-col"><p class="preview-label">Live preview</p>'
   +'<div class="popout"><div class="banner"></div><div class="body">'
@@ -367,6 +391,31 @@ function preset(name){
   set("f_name",p.name); set("f_type",p.type); set("f_details",p.details); set("f_state",p.state);
   preview(); toast(name+" preset applied — Save to keep it",true);
 }
+let cityTimer=null, citySeq=0, cityResults=[];
+function citySearch(){
+  clearTimeout(cityTimer);
+  cityTimer=setTimeout(async()=>{
+    const q=document.getElementById("f_city_q").value.trim(), seq=++citySeq;
+    const status=$("#city_status"), grid=$("#city_grid");
+    if(q.length<2){grid.innerHTML="";return}
+    status.textContent="Searching…";
+    try{
+      const d=await api("/api/city?q="+encodeURIComponent(q));
+      if(seq!==citySeq)return;
+      cityResults=d.cities||[];
+      status.textContent=cityResults.length?"Pick your city:":"No city found for that search.";
+      grid.innerHTML=cityResults.map((c,i)=>'<button type="button" class="app-chip" onclick="pickCity('+i+')">'
+        +esc(c.city)+(c.admin1?", "+esc(c.admin1):"")+", "+esc(c.country)+" · "+esc(c.timezone)+'</button>').join("");
+    }catch(e){ if(seq===citySeq)status.textContent="City search failed — "+e.message; }
+  },300);
+}
+function pickCity(i){
+  const c=cityResults[i]; if(!c)return;
+  place={city:c.city,country:c.country,timezone:c.timezone,latitude:c.latitude,longitude:c.longitude};
+  $("#city_grid").innerHTML="";
+  $("#city_status").textContent=c.city+", "+c.country+" · "+c.timezone+" — Save to keep it.";
+  toast(c.city+" set — Save to keep it",true);
+}
 function collect(){
   const v=id=>document.getElementById(id).value.trim();
   const buttons=[]; if(v("f_btn1"))buttons.push({label:v("f_btn1"),url:v("f_btn1u")}); if(v("f_btn2"))buttons.push({label:v("f_btn2"),url:v("f_btn2u")});
@@ -374,6 +423,11 @@ function collect(){
   return {name:v("f_name"),type:v("f_type"),platform:v("f_platform")||"desktop",details:v("f_details"),state:v("f_state"),
     large_image:v("f_large_image"),large_text:v("f_large_text"),small_image:v("f_small_image"),small_text:v("f_small_text"),
     stream_url:v("f_stream_url"),buttons,timer:v("f_timer")==="elapsed",countdown_minutes:Number(v("f_countdown"))||0,
+    mode:v("f_mode"),
+    custom_status:{message:v("f_cs_msg"),emoji_name:v("f_cs_emoji"),emoji_id:v("f_cs_emoji_id"),animated:false},
+    party_current:Number(v("f_party_cur"))||0,party_max:Number(v("f_party_max"))||0,
+    autostop_minutes:Number(v("f_autostop"))||0,
+    place:place||{city:"",country:"",timezone:"",latitude:null,longitude:null},
     rotator:{enabled:v("f_rot_on")==="1",interval_seconds:Number(v("f_interval"))||60,entries}};
 }
 function counter(id){
@@ -385,9 +439,22 @@ function counter(id){
 }
 function preview(){
   if(!document.getElementById("f_name"))return; const c=collect();
-  $("#pv_kind").textContent=TYPES[c.type]+" "+c.name;
+  if(c.mode==="custom"){
+    const line=(c.custom_status.emoji_name?c.custom_status.emoji_name+" ":"")+c.custom_status.message;
+    $("#pv_kind").textContent=line;
+    $("#pv_type").textContent="Custom status"; $("#pv_name").textContent=line;
+    $("#pv_details").textContent=""; $("#pv_state").textContent="";
+    $("#pv_time").textContent="";
+    $("#pv_btns").innerHTML="";
+    const img0=$("#pv_img"); img0.removeAttribute("src"); img0.style.display="none";
+    counter("f_details"); counter("f_state");
+    return;
+  }
+  $("#pv_kind").textContent=TYPES[c.type]+" "+c.name
+    +(PLATFORM_LINE[c.platform]?" on "+PLATFORM_LINE[c.platform]:"");
   $("#pv_type").textContent=TYPES[c.type]; $("#pv_name").textContent=c.name;
-  $("#pv_details").textContent=c.details; $("#pv_state").textContent=c.state;
+  $("#pv_details").textContent=c.details;
+  $("#pv_state").textContent=c.state+(c.party_max>0?" ("+Math.min(c.party_current,c.party_max)+" of "+c.party_max+")":"");
   tickPreviewTime(c);
   $("#pv_btns").innerHTML=c.buttons.map(b=>"<button>"+esc(b.label)+"</button>").join("");
   const img=$("#pv_img");

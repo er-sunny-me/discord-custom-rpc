@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   validateActivity, validateConfig, normalizeConfig,
   pickRotatorEntry, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
-  isPermanentAuthError,
+  isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -214,4 +214,75 @@ test("game info mapping: real genres/themes/developer, empty when unknown", asyn
   // search results carry id + source for /api/game-info
   const hits = searchGames([{ id: "7", name: "Minecraft", icon_hash: "b", aliases: [] }], "minecraft");
   assert.deepEqual([hits[0].id, hits[0].source], ["7", "discord"]);
+});
+
+test("platforms: only Discord-verified values, invalid falls back to desktop", () => {
+  assert.deepEqual(Object.keys(PLATFORMS),
+    ["desktop", "xbox", "ps5", "ps4", "meta_quest", "android", "ios", "samsung", "embedded"]);
+  const xbox = buildActivity(normalizeConfig({ name: "CS2", platform: "xbox" }), "1", NOW, NOW);
+  assert.equal(xbox.platform, "xbox");
+  assert.equal(normalizeConfig({ platform: "web" }).platform, "desktop");
+  assert.ok(validateActivity({ name: "x", platform: "vr" }).length > 0);
+});
+
+test("party size travels as activity.party [current, max]", () => {
+  const a = buildActivity(normalizeConfig(
+    { name: "CS2", party_current: 35, party_max: 50 }), "1", NOW, NOW);
+  assert.deepEqual(a.party, { size: [35, 50] });
+  const off = buildActivity(normalizeConfig({ name: "CS2" }), "1", NOW, NOW);
+  assert.equal(off.party, undefined);
+  assert.ok(validateActivity({ name: "x", party_current: 60, party_max: 50 }).length > 0);
+});
+
+test("custom status mode builds a type-4 activity", () => {
+  const cfg = normalizeConfig({ mode: "custom",
+    custom_status: { message: "GG {city}", emoji_name: "🔥" },
+    place: { city: "Delhi", country: "India", timezone: "Asia/Kolkata" } });
+  const a = buildActivity(cfg, "1", NOW, NOW, { city: "Delhi" });
+  assert.equal(a.type, 4);
+  assert.equal(a.name, "Custom Status");
+  assert.equal(a.state, "GG Delhi");
+  assert.deepEqual(a.emoji, { name: "🔥" });
+  assert.ok(validateConfig(normalizeConfig({ mode: "custom" })).length > 0);
+});
+
+test("placeholders: timezone time/date/day/greeting, weather, city", () => {
+  // 2026-12-12T12:00:00Z = 17:30 in Asia/Kolkata, a Saturday
+  const now = Date.parse("2026-12-12T12:00:00Z");
+  const ctx = { timezone: "Asia/Kolkata", city: "Delhi", country: "India",
+                weather: "Clear sky", temp: "18°C" };
+  assert.equal(fillPlaceholders("{time} {date} {day}", now, now, ctx),
+    "17:30 2026-12-12 Saturday");
+  assert.equal(fillPlaceholders("{greeting} from {city}, {country} — {weather}, {temp}",
+    now, now, ctx), "Good evening from Delhi, India — Clear sky, 18°C");
+  // no ctx = UTC + empty weather, never fake
+  assert.equal(fillPlaceholders("{time} {weather}", now, now), "12:00");
+});
+
+test("placeholders: countdown/countup/age/random/uptime", () => {
+  const now = Date.parse("2026-12-12T00:00:00Z");
+  assert.equal(fillPlaceholders("{countdown:2026-12-25}", now, now), "13 days left");
+  assert.equal(fillPlaceholders("{countup:2026-12-01}", now, now), "11 days");
+  assert.equal(fillPlaceholders("{age:2004-04-04}", now, now), "22");
+  const r1 = fillPlaceholders("{random:GG,WP,HF}", now, now);
+  assert.ok(["GG", "WP", "HF"].includes(r1));
+  assert.equal(fillPlaceholders("{random:GG,WP,HF}", now + 30_000, now), r1); // no flicker
+  assert.equal(fillPlaceholders("{uptime}", now, now - 90 * 60_000), "1h 30m");
+  assert.equal(fillPlaceholders("{session}", now, now - 2 * 86400_000), "2d 0h");
+});
+
+test("weatherLabel maps WMO codes, unknown is empty", () => {
+  assert.equal(weatherLabel(0), "Clear sky");
+  assert.equal(weatherLabel(61), "Rain");
+  assert.equal(weatherLabel(95), "Thunderstorm");
+  assert.equal(weatherLabel(999), "");
+});
+
+test("CS2 details mapping: real Steam genres/developer, no preset text", () => {
+  const info = gameInfoFromSteam({
+    genres: [{ description: "Action" }, { description: "Free To Play" }],
+    developers: ["Valve"], release_date: { date: "21 Aug, 2012" },
+  });
+  assert.equal(info.details, "Action, Free To Play");
+  assert.equal(info.state, "Valve · 2012");
 });

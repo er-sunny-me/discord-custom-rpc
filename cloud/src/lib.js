@@ -9,6 +9,22 @@ export const ACTIVITY_TYPES = {
   competing: 5,
 };
 
+// Activity platform values Discord actually accepts on headless sessions
+// (Discord Userdoccers, Presences -> Activity Platform). There is no
+// "web"/"mobile"/"console"/"vr" activity platform: mobile = android/ios,
+// console = embedded (Xbox/PlayStation session), VR = meta_quest.
+export const PLATFORMS = {
+  desktop: "Desktop",
+  xbox: "Xbox",
+  ps5: "PlayStation 5",
+  ps4: "PlayStation 4",
+  meta_quest: "Meta Quest (VR)",
+  android: "Android (Mobile)",
+  ios: "iOS (Mobile)",
+  samsung: "Samsung",
+  embedded: "Console (Embedded)",
+};
+
 export const DEFAULT_CONFIG = {
   name: "Discord Custom RPC",
   details: "Building something cool",
@@ -24,6 +40,16 @@ export const DEFAULT_CONFIG = {
   countdown_minutes: 0, // >0 = countdown instead of elapsed
   stream_url: "",
   rotator: { enabled: false, interval_seconds: 60, entries: [] },
+  // "rpc" = rich-presence activity, "custom" = type-4 Custom Status.
+  // Headless sessions carry exactly ONE activity, so these are modes,
+  // not stackable layers.
+  mode: "rpc",
+  custom_status: { message: "", emoji_name: "", emoji_id: "", animated: false },
+  party_current: 0, // >0 with party_max shows "(current of max)"
+  party_max: 0,
+  autostop_minutes: 0, // >0 = cron stops presence after this long
+  // Config place for {time}/{weather}/{city}... placeholders (Open-Meteo).
+  place: { city: "", country: "", timezone: "", latitude: null, longitude: null },
 };
 
 const MAX_TEXT = 128;
@@ -78,6 +104,19 @@ export function validateActivity(cfg) {
     if (!Number.isFinite(m) || m < 0 || m > 10080)
       errors.push("countdown_minutes must be 0-10080");
   }
+  if (cfg.platform != null && cfg.platform !== "" && !(cfg.platform in PLATFORMS))
+    errors.push(`unknown platform: ${cfg.platform} (use ${Object.keys(PLATFORMS).join(", ")})`);
+  if (cfg.mode != null && !["rpc", "custom"].includes(cfg.mode))
+    errors.push("mode must be rpc or custom");
+  if (cfg.mode === "custom" && !String(cfg.custom_status?.message || "").trim()
+      && !String(cfg.custom_status?.emoji_name || "").trim())
+    errors.push("custom status needs a message or an emoji");
+  const pc = Number(cfg.party_current || 0), pm = Number(cfg.party_max || 0);
+  if (pc < 0 || pm < 0 || pc > 9999 || pm > 9999 || (pm > 0 && pc > pm))
+    errors.push("party size must be current <= max, both 0-9999");
+  const as = Number(cfg.autostop_minutes || 0);
+  if (!Number.isFinite(as) || as < 0 || as > 43200)
+    errors.push("autostop_minutes must be 0-43200");
   return errors;
 }
 
@@ -106,6 +145,28 @@ export function normalizeConfig(input = {}) {
     interval_seconds: Math.max(15, Number(cfg.rotator?.interval_seconds) || 60),
     entries: Array.isArray(cfg.rotator?.entries) ? cfg.rotator.entries.slice(0, 20) : [],
   };
+  cfg.mode = cfg.mode === "custom" ? "custom" : "rpc";
+  if (!(cfg.platform in PLATFORMS)) cfg.platform = "desktop";
+  cfg.custom_status = {
+    message: String(cfg.custom_status?.message || "").slice(0, MAX_TEXT),
+    emoji_name: String(cfg.custom_status?.emoji_name || "").slice(0, 64),
+    emoji_id: /^\d+$/.test(String(cfg.custom_status?.emoji_id || ""))
+      ? String(cfg.custom_status.emoji_id) : "",
+    animated: !!cfg.custom_status?.animated,
+  };
+  cfg.party_current = Math.max(0, Math.floor(Number(cfg.party_current) || 0));
+  cfg.party_max = Math.max(0, Math.floor(Number(cfg.party_max) || 0));
+  cfg.autostop_minutes = Math.max(0, Math.floor(Number(cfg.autostop_minutes) || 0));
+  const p = cfg.place || {};
+  cfg.place = {
+    city: String(p.city || "").slice(0, 80),
+    country: String(p.country || "").slice(0, 80),
+    timezone: String(p.timezone || "").slice(0, 64),
+    latitude: Number.isFinite(Number(p.latitude)) && p.latitude !== null && p.latitude !== ""
+      ? Number(p.latitude) : null,
+    longitude: Number.isFinite(Number(p.longitude)) && p.longitude !== null && p.longitude !== ""
+      ? Number(p.longitude) : null,
+  };
   return cfg;
 }
 
@@ -119,15 +180,113 @@ export function pickRotatorEntry(cfg, startedAtMs, nowMs) {
   return { config: normalizeConfig({ ...cfg, ...r.entries[index], rotator: cfg.rotator }), index };
 }
 
-export function fillPlaceholders(text, nowMs, startedAtMs) {
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function fmtDuration(ms) {
+  const min = Math.max(0, Math.floor(ms / 60000));
+  if (min < 60) return `${min}m`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h}h ${min % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+function tzParts(nowMs, timezone) {
+  // Wall-clock parts in the configured timezone; UTC when unset/invalid.
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone || "UTC", hour12: false, weekday: "long",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit",
+    }).formatToParts(new Date(nowMs));
+    const get = (t) => parts.find((x) => x.type === t)?.value || "";
+    return {
+      time: `${get("hour")}:${get("minute")}`,
+      date: `${get("year")}-${get("month")}-${get("day")}`,
+      day: get("weekday"),
+      hour: Number(get("hour")) % 24,
+    };
+  } catch {
+    const d = new Date(nowMs);
+    return {
+      time: d.toISOString().slice(11, 16),
+      date: d.toISOString().slice(0, 10),
+      day: DAYS[d.getUTCDay()],
+      hour: d.getUTCHours(),
+    };
+  }
+}
+
+function daysUntil(dateStr, nowMs) {
+  const target = Date.parse(dateStr + "T00:00:00Z");
+  if (!Number.isFinite(target)) return null;
+  return Math.ceil((target - nowMs) / 86400000);
+}
+
+/**
+ * Dynamic placeholders (Roxy-style config). ctx carries the configured
+ * place + live weather from the worker: { timezone, city, country,
+ * weather, temp }. Weather/temp are empty when unavailable — never faked.
+ * {random:a,b,c} is deterministic per 2-minute heartbeat bucket so the
+ * status does not flicker between re-posts.
+ */
+export function fillPlaceholders(text, nowMs, startedAtMs, ctx = {}) {
   if (!text) return text;
-  const d = new Date(nowMs);
-  const elapsedMin = Math.max(0, Math.floor((nowMs - startedAtMs) / 60000));
+  const tz = tzParts(nowMs, ctx.timezone);
+  const greeting = tz.hour < 5 ? "Good night" : tz.hour < 12 ? "Good morning"
+    : tz.hour < 17 ? "Good afternoon" : tz.hour < 21 ? "Good evening" : "Good night";
+  const bucket = Math.floor(nowMs / 120000);
   return String(text)
-    .replaceAll("{time}", d.toISOString().slice(11, 16) + " UTC")
-    .replaceAll("{date}", d.toISOString().slice(0, 10))
-    .replaceAll("{day}", ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][d.getUTCDay()])
-    .replaceAll("{elapsed}", elapsedMin < 60 ? `${elapsedMin}m` : `${Math.floor(elapsedMin/60)}h ${elapsedMin%60}m`);
+    .replace(/\{random:([^}]*)\}/g, (_, list) => {
+      const opts = list.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!opts.length) return "";
+      let h = bucket;
+      for (const ch of list) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      return opts[h % opts.length];
+    })
+    .replace(/\{countdown:(\d{4}-\d{2}-\d{2})\}/g, (_, d) => {
+      const n = daysUntil(d, nowMs);
+      return n === null ? "" : n > 0 ? `${n} days left` : n === 0 ? "today" : `${-n} days ago`;
+    })
+    .replace(/\{countup:(\d{4}-\d{2}-\d{2})\}/g, (_, d) => {
+      const n = daysUntil(d, nowMs);
+      return n === null ? "" : n < 0 ? `${-n} days` : "0 days";
+    })
+    .replace(/\{age:(\d{4}-\d{2}-\d{2})\}/g, (_, d) => {
+      const birth = Date.parse(d + "T00:00:00Z");
+      if (!Number.isFinite(birth)) return "";
+      const now = new Date(nowMs), b = new Date(birth);
+      let age = now.getUTCFullYear() - b.getUTCFullYear();
+      if (now.getUTCMonth() < b.getUTCMonth()
+          || (now.getUTCMonth() === b.getUTCMonth() && now.getUTCDate() < b.getUTCDate())) age--;
+      return String(Math.max(0, age));
+    })
+    .replaceAll("{time}", tz.time)
+    .replaceAll("{date}", tz.date)
+    .replaceAll("{day}", tz.day)
+    .replaceAll("{greeting}", greeting)
+    .replaceAll("{city}", ctx.city || "")
+    .replaceAll("{country}", ctx.country || "")
+    .replaceAll("{weather}", ctx.weather || "")
+    .replaceAll("{temp}", ctx.temp || "")
+    .replaceAll("{elapsed}", fmtDuration(nowMs - startedAtMs))
+    .replaceAll("{uptime}", fmtDuration(nowMs - startedAtMs))
+    .replaceAll("{session}", fmtDuration(nowMs - startedAtMs))
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/** WMO weather code (Open-Meteo) -> short human label. */
+export function weatherLabel(code) {
+  const c = Number(code);
+  if (c === 0) return "Clear sky";
+  if ([1, 2].includes(c)) return "Partly cloudy";
+  if (c === 3) return "Overcast";
+  if ([45, 48].includes(c)) return "Fog";
+  if ([51, 53, 55, 56, 57].includes(c)) return "Drizzle";
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(c)) return "Rain";
+  if ([71, 73, 75, 77, 85, 86].includes(c)) return "Snow";
+  if ([95, 96, 99].includes(c)) return "Thunderstorm";
+  return "";
 }
 
 /**
@@ -135,15 +294,36 @@ export function fillPlaceholders(text, nowMs, startedAtMs) {
  * Discord requires name, type, platform and application_id on headless activities.
  * Buttons travel as labels + metadata.button_urls (gateway activity format).
  */
-export function buildActivity(cfg, applicationId, startedAtMs, nowMs) {
+export function buildActivity(cfg, applicationId, startedAtMs, nowMs, ctx = {}) {
+  const fill = (t) => fillPlaceholders(t, nowMs, startedAtMs, ctx);
+  if (cfg.mode === "custom") {
+    // Type 4 Custom Status: name is always "Custom Status", the message
+    // travels in state, emoji beside it. One activity per headless
+    // session, so this replaces the RPC activity while the mode is on.
+    const cs = cfg.custom_status || {};
+    const activity = {
+      name: "Custom Status",
+      type: 4,
+      platform: cfg.platform in PLATFORMS ? cfg.platform : "desktop",
+      application_id: String(applicationId),
+    };
+    const message = fill(cs.message || "");
+    if (message) activity.state = message.slice(0, MAX_TEXT);
+    if (cs.emoji_name) {
+      activity.emoji = { name: cs.emoji_name };
+      if (cs.emoji_id) activity.emoji.id = String(cs.emoji_id);
+      if (cs.animated) activity.emoji.animated = true;
+    }
+    return activity;
+  }
   const activity = {
-    name: fillPlaceholders(cfg.name, nowMs, startedAtMs).slice(0, MAX_TEXT),
+    name: fill(cfg.name).slice(0, MAX_TEXT),
     type: ACTIVITY_TYPES[cfg.type ?? "playing"] ?? 0,
-    platform: cfg.platform || "desktop",
+    platform: cfg.platform in PLATFORMS ? cfg.platform : "desktop",
     application_id: String(applicationId),
   };
-  const details = fillPlaceholders(cfg.details, nowMs, startedAtMs);
-  const state = fillPlaceholders(cfg.state, nowMs, startedAtMs);
+  const details = fill(cfg.details);
+  const state = fill(cfg.state);
   if (details) activity.details = details.slice(0, MAX_TEXT);
   if (state) activity.state = state.slice(0, MAX_TEXT);
   if (activity.type === 1 && cfg.stream_url) activity.url = cfg.stream_url;
@@ -169,6 +349,10 @@ export function buildActivity(cfg, applicationId, startedAtMs, nowMs) {
     activity.buttons = cfg.buttons.map((b) => b.label);
     activity.metadata = { button_urls: cfg.buttons.map((b) => b.url) };
   }
+  // Party size shows as "(35 of 50)" under the state line.
+  const pc = Math.floor(Number(cfg.party_current) || 0);
+  const pm = Math.floor(Number(cfg.party_max) || 0);
+  if (pm > 0) activity.party = { size: [Math.min(pc, pm), pm] };
   return activity;
 }
 

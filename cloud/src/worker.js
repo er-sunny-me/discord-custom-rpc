@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, weatherLabel } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -86,10 +86,43 @@ async function ensureFreshToken(env, id, record) {
   };
   return record; // caller persists; token change shows up in recordSnapshot
 }
+// Live weather for {weather}/{temp} placeholders, Open-Meteo (free, no
+// key). Cached 30 min per place in isolate memory; any failure returns
+// empty strings so placeholders blank out instead of showing fake data.
+const weatherCache = new Map();
+async function placeholderCtx(config) {
+  const p = config.place || {};
+  const ctx = { timezone: p.timezone || "", city: p.city || "", country: p.country || "",
+                weather: "", temp: "" };
+  const text = [config.details, config.state, config.custom_status?.message,
+                ...(config.rotator?.entries || []).flatMap((e) => [e.details, e.state])]
+    .join(" ");
+  if (!/\{(weather|temp)\}/.test(text)) return ctx;
+  if (p.latitude === null || p.latitude === undefined
+      || p.longitude === null || p.longitude === undefined) return ctx;
+  const key = p.latitude + "," + p.longitude;
+  const hit = weatherCache.get(key);
+  if (hit && Date.now() - hit.at < 30 * 60_000) return { ...ctx, ...hit.data };
+  try {
+    const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + p.latitude
+      + "&longitude=" + p.longitude + "&current=temperature_2m,weather_code");
+    if (!r.ok) return ctx;
+    const j = await r.json();
+    const data = {
+      weather: weatherLabel(j.current?.weather_code),
+      temp: Number.isFinite(j.current?.temperature_2m)
+        ? Math.round(j.current.temperature_2m) + "°C" : "",
+    };
+    weatherCache.set(key, { at: Date.now(), data });
+    return { ...ctx, ...data };
+  } catch { return ctx; }
+}
+
 async function postHeadlessSession(env, record) {
   const now = Date.now();
   const { config } = pickRotatorEntry(record.config, record.started_at, now);
-  const activity = buildActivity(config, env.DISCORD_CLIENT_ID, record.started_at, now);
+  const ctx = await placeholderCtx(config);
+  const activity = buildActivity(config, env.DISCORD_CLIENT_ID, record.started_at, now, ctx);
   const body = { activities: [activity] };
   if (record.session_token) body.token = record.session_token;
   const res = await fetch(DISCORD_API + "/users/@me/headless-sessions", {
@@ -314,6 +347,22 @@ export default {
         return json({ error: "source and id required" }, 400);
       }
 
+      if (path === "/api/city" && request.method === "GET") {
+        // City search for the Config section (Open-Meteo geocoding, free,
+        // no key). Returns timezone + coordinates with each result.
+        const q = (url.searchParams.get("q") || "").trim();
+        if (q.length < 2) return json({ cities: [] });
+        const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?name="
+          + encodeURIComponent(q) + "&count=6&language=en&format=json",
+          { cf: { cacheTtl: 86400, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "city search unavailable" }, 502);
+        const j = await r.json().catch(() => null);
+        return json({ cities: (j?.results || []).map((c) => ({
+          city: c.name, country: c.country || "", admin1: c.admin1 || "",
+          timezone: c.timezone || "", latitude: c.latitude, longitude: c.longitude,
+        })) });
+      }
+
       if (path === "/api/me" && request.method === "GET")
         return json({ profile: record.profile, config: record.config, active: record.active,
                       started_at: record.started_at, last_error: record.last_error || null });
@@ -392,6 +441,22 @@ export default {
       try {
         record = await loadUser(env, id);
         if (!record?.active) continue;
+        // AutoStop: presence older than the configured limit stops itself.
+        const autostop = Number(record.config?.autostop_minutes) || 0;
+        if (autostop > 0 && record.started_at
+            && Date.now() - record.started_at > autostop * 60_000) {
+          const latestStop = await loadUser(env, id).catch(() => null);
+          if (!isNewerConfig(latestStop, record)) {
+            record = await ensureFreshToken(env, id, record).catch(() => record);
+            await deleteHeadlessSession(record);
+            record.active = false;
+            record.last_error = "AutoStop: presence stopped after " + autostop + " minutes.";
+            await saveUser(env, id, record, true);
+            continue;
+          }
+          record = latestStop; // user just edited; honour the newer config
+          if (!record.active) continue;
+        }
         before = recordSnapshot(record);
         record = await applyStatus(env, id, record);
         record.last_error = null;
