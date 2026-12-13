@@ -272,6 +272,7 @@ The dashboard is one embedded HTML file, no CDN, bound to `127.0.0.1`.
 
 ## License
 
-MIT — do what you want, credit appreciated. Built by
+GPLv3 — use it, change it, share it, but keep your version open source
+under the same license. See [LICENSE](LICENSE). Built by
 [er-sunny-me](https://github.com/er-sunny-me) · [YouTube](https://www.youtube.com/@xyzzz-ai)
 · [Discord](https://discord.gg/YTW8A4EvrQ)
