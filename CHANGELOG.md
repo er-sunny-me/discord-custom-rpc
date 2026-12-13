@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.30.2 — 2026-12-13
+
+- `/logo.svg`, `/favicon.svg` and `assets/logo.svg` now carry the same
+  original mascot logo as the header (owner: keep the SVG the same);
+  the short-lived bold-X design is gone everywhere.
+
 ## v2.30.1 — 2026-12-13
 
 - Header logo reverted to the original mascot (owner's choice); the SVG
