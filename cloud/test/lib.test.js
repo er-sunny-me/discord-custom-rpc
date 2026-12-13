@@ -256,10 +256,10 @@ test("platforms: only Discord-verified values, invalid falls back to desktop", (
   assert.ok(validateActivity({ name: "x", platform: "vr" }).length > 0);
 });
 
-test("party size travels as activity.party [current, max]", () => {
+test("party size travels as activity.party object (headless format)", () => {
   const a = buildActivity(normalizeConfig(
     { name: "CS2", party_current: 35, party_max: 50 }), "1", NOW, NOW);
-  assert.deepEqual(a.party, { size: [35, 50] });
+  assert.deepEqual(a.party, { current_size: 35, max_size: 50 });
   const off = buildActivity(normalizeConfig({ name: "CS2" }), "1", NOW, NOW);
   assert.equal(off.party, undefined);
   assert.ok(validateActivity({ name: "x", party_current: 60, party_max: 50 }).length > 0);

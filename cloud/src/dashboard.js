@@ -525,7 +525,8 @@ function renderHomeProfile(){
   }
   const type=["Playing","Streaming","Listening to","Watching","Custom status","Competing in"][activity.type]||"Activity";
   const size=activity.party?.size;
-  const party=Array.isArray(size)?" ("+size.join(" of ")+")":"";
+  const party=Array.isArray(size)?" ("+size.join(" of ")+")":
+    (activity.party?.max_size>0?" ("+(activity.party.current_size||0)+" of "+activity.party.max_size+")":"");
   const custom=Number(activity.type)===4;
   const emoji=custom&&activity.emoji?.name?activity.emoji.name+" ":"";
   card.innerHTML='<div class="act-top"><strong>'+type+'</strong></div>'

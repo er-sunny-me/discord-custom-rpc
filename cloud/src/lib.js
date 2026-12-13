@@ -1044,10 +1044,13 @@ export function buildActivity(cfg, applicationId, startedAtMs, nowMs, ctx = {}) 
     // passing strings triggers 400 MODEL_TYPE_CONVERT: Expected an object/dictionary).
     activity.buttons = cfg.buttons.map((b) => ({ label: b.label, url: b.url }));
   }
-  // Party size shows as "(35 of 50)" under the state line.
+  // Party size shows as "(35 of 50)" under the state line. Headless
+  // sessions want an object here (live-verified 13 Dec 2026: the gateway
+  // array form [current, max] fails 400 MODEL_TYPE_CONVERT "Expected an
+  // object/dictionary" on party.size).
   const pc = Math.floor(Number(cfg.party_current) || 0);
   const pm = Math.floor(Number(cfg.party_max) || 0);
-  if (pm > 0) activity.party = { size: [Math.min(pc, pm), pm] };
+  if (pm > 0) activity.party = { current_size: Math.min(pc, pm), max_size: pm };
   return activity;
 }
 
@@ -1092,7 +1095,8 @@ export function recordSnapshot(record) {
     activity: record.last_echo ? [
       record.last_echo.type, record.last_echo.name, record.last_echo.details,
       record.last_echo.state, record.last_echo.assets?.large_image,
-      record.last_echo.emoji?.name, record.last_echo.party?.size,
+      record.last_echo.emoji?.name,
+      record.last_echo.party?.size ?? record.last_echo.party?.current_size,
       record.last_echo.timestamps?.start, record.last_echo.timestamps?.end,
     ] : null,
     activity_custom: record.last_echo_custom ? [

@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.29.1 — 2026-12-13
+
+- **Party size now actually goes live in cloud mode.** Headless
+  sessions reject the gateway array form `party.size: [current, max]`
+  with 400 MODEL_TYPE_CONVERT; the activity now sends
+  `party: { current_size, max_size }` (live-verified). This also fixes
+  Copilot game changes (which set a party size) failing to go live.
+
 ## v2.29.0 — 2026-12-13
 
 - **Multi status in cloud mode: game activity + custom status at the
