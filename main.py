@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.22.0"
+VERSION = "2.23.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)

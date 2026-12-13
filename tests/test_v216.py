@@ -32,7 +32,7 @@ global.document = {
   getElementById: el,
   querySelectorAll: () => [],
   addEventListener() {},
-  createElement: () => ({style: {}}),
+  createElement: () => ({style: {}, appendChild() {}, append() {}}),
 };
 global.fetch = async () => { throw new Error("offline in test"); };
 """

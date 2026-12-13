@@ -1,5 +1,27 @@
 # Changelog
 
+## v2.23.0 — 2026-12-13
+
+- **Local rotator row editor — cloud parity, no more raw JSON.** Cloud
+  mode edited rotator entries row by row; the local dashboard still
+  made you hand-write a JSON list in a textarea, where one stray comma
+  broke the save. Local entries are now rows too: details, state and
+  per-entry seconds, with add / duplicate / move up-down / remove, and
+  a live line under the card ("Now showing entry 2 of 3 · next in
+  12s"). The editor is lossless for hand-written configs: extra entry
+  fields (`activity_type`, images, buttons…) ride along untouched and
+  are labelled under their row, a field you never touch keeps
+  inheriting the base status, and an explicit `""` keeps clearing it
+  for that entry — absent and empty are never blurred. A blank new row
+  is dropped on save, a bad duration errors clearly instead of
+  vanishing, and a disabled entry-less rotator stays entry-less (no
+  starter rows silently injected; toggling the rotator on offers them).
+- Tests: 184 → 191 Python (fill→collect round-trip with extra fields +
+  absent-vs-empty, reorder/duplicate/delete/add, cleared-field,
+  bad-duration error, absent/starter/empty rotator, editor HTML; the
+  v2.16 dashboard harness stub learned `append`). Cloud unchanged at
+  52 — it already had the row editor.
+
 ## v2.22.0 — 2026-12-13
 
 - **Duplicate profiles, local + cloud.** Making a variant (Work →

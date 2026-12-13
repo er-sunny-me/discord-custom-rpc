@@ -30,6 +30,9 @@ button:hover{filter:brightness(1.12)}.btns{display:flex;gap:10px;flex-wrap:wrap;
 .art{width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--rose));
 display:flex;align-items:center;justify-content:center;font-size:26px;float:left;margin-right:14px}
 .msg{min-height:22px;color:var(--mint);margin-top:10px}.err{color:#fb7185}
+.rotrow{display:grid;grid-template-columns:1fr 1fr 84px auto auto auto auto;gap:6px;margin-bottom:8px}
+.rotrow button{padding:8px 10px}.rotrow button:disabled{opacity:.35;cursor:default}
+@media(max-width:560px){.rotrow{grid-template-columns:1fr 1fr 70px auto}}
 small{color:var(--muted)}
 </style></head><body><div class="wrap">
 <h1>🌹 Discord Custom RPC</h1>
@@ -86,12 +89,18 @@ small{color:var(--muted)}
 <div id="msg" class="msg"></div></div>
 
 <div class="card"><h3>Rotator</h3>
-<label><input type="checkbox" id="rot_enabled" style="width:auto"> Cycle activities automatically</label>
+<label><input type="checkbox" id="rot_enabled" style="width:auto" onchange="rotToggled()"> Cycle activities automatically</label>
 <label><input type="checkbox" id="rot_shuffle" style="width:auto"> Shuffle — fresh random order every cycle (each entry once per cycle)</label>
 <label>Interval (seconds, min 5)</label><input id="rot_interval" type="number" min="5" value="30">
-<label>Entries (JSON list of activity objects)</label>
-<textarea id="rot_entries" spellcheck="false">[{"details":"First status","state":"One"},{"details":"Second status","state":"Two"}]</textarea>
-<small>Each entry overrides the fields above. Add <code>"duration_seconds": 300</code> to an entry to keep it up longer than the interval. Save &amp; apply to use it.</small></div>
+<label>Entries</label>
+<div id="rot_rows"></div>
+<div class="btns"><button class="ghost" onclick="addRotRow()">+ Add status</button></div>
+<small>Each row overrides the fields above; a field you never touch keeps
+inheriting them, and clearing a field you typed in clears it for that
+entry. Seconds blank = the interval above. Extra entry fields from
+config.json (type, images, buttons…) are kept as-is — edit those in the
+file. Save &amp; apply to use it.</small>
+<div><small id="rot_now"></small></div></div>
 </div><div>
 <div class="card"><h3>Live preview</h3><div class="preview">
 <div class="art">🎮</div><div class="kind" id="p_kind">Playing</div>
@@ -137,6 +146,7 @@ const FIELDS=["client_id","activity_type","platform","details","state","large_im
 "large_text","small_image","small_text","stream_url"];
 let cfg={};
 let schedRows=[];
+let rotRows=[];
 function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
  $("activity_type").value=c.activity_type||"playing";
  // An epoch start_timestamp (timer already running since a fixed time)
@@ -162,7 +172,8 @@ function fill(c){cfg=c;FIELDS.forEach(f=>$(f).value=c[f]||"");
  const r=c.rotator||{};$("rot_enabled").checked=!!r.enabled;
  $("rot_shuffle").checked=!!r.shuffle;
  $("rot_interval").value=r.interval_seconds||30;
- if(r.entries)$("rot_entries").value=JSON.stringify(r.entries,null,1);
+ rotRows=Array.isArray(r.entries)?r.entries.map(rotRowFromEntry):defaultRotRows();
+ renderRot();
  schedRows=(c.profile_schedule||[]).map(e=>({time:e.time||"09:00",
   profile:e.profile||"",days:Array.isArray(e.days)?e.days.slice():null}));
  renderSched();cityStatus();preview();}
@@ -194,6 +205,58 @@ function renderSched(){const box=$("sched_rows");box.innerHTML="";
   row.append(time,prof,days,del);box.appendChild(row);});}
 function addSchedRow(){schedRows.push({time:"09:00",profile:"",days:[1,2,3,4,5]});
  renderSched();}
+// Rotator rows: details/state are null when the entry never set them
+// (inherit the fields above) and "" when set empty on purpose (clear
+// them for that entry) — the editor must not blur the two. Any other
+// entry field from config.json rides along untouched in `extra`.
+function rotRowFromEntry(e){const extra={...e};
+ delete extra.details;delete extra.state;delete extra.duration_seconds;
+ return {details:"details" in e?e.details:null,
+  state:"state" in e?e.state:null,
+  duration:e.duration_seconds==null?"":String(e.duration_seconds),extra};}
+function defaultRotRows(){return [
+ {details:"First status",state:"One",duration:"",extra:{}},
+ {details:"Second status",state:"Two",duration:"",extra:{}}];}
+function rotToggled(){if($("rot_enabled").checked&&!rotRows.length){
+ rotRows=defaultRotRows();renderRot();}}
+function renderRot(){const box=$("rot_rows");box.innerHTML="";
+ if(!rotRows.length){box.innerHTML="<small>No entries yet.</small>";return;}
+ rotRows.forEach((r,i)=>{const row=document.createElement("div");
+  row.className="rotrow";
+  const mk=(value,placeholder,title,type)=>{const el=document.createElement("input");
+   if(type)el.type=type;el.value=value==null?"":value;
+   el.placeholder=placeholder;el.title=title;return el;};
+  const det=mk(r.details,"Details (line 1)","Details for this entry");
+  det.oninput=()=>{r.details=det.value;};
+  const sta=mk(r.state,"State (line 2)","State for this entry");
+  sta.oninput=()=>{r.state=sta.value;};
+  const dur=mk(r.duration,"secs",
+   "Seconds this status stays up (blank = interval)","number");
+  dur.min="5";dur.max="86400";
+  dur.oninput=()=>{r.duration=dur.value;};
+  const btn=(label,title,fn,disabled)=>{const b=document.createElement("button");
+   b.className="ghost";b.textContent=label;b.title=title;
+   b.disabled=!!disabled;b.onclick=fn;return b;};
+  row.append(det,sta,dur,
+   btn("↑","Move up",()=>moveRotRow(i,-1),i===0),
+   btn("↓","Move down",()=>moveRotRow(i,1),i===rotRows.length-1),
+   btn("⧉","Duplicate this status",()=>dupRotRow(i)),
+   btn("×","Remove this status",()=>delRotRow(i)));
+  box.appendChild(row);
+  const extraKeys=Object.keys(r.extra);
+  if(extraKeys.length){const note=document.createElement("small");
+   note.textContent="+ "+extraKeys.join(", ")+
+    " from config.json (kept as-is)";
+   note.style.display="block";note.style.margin="-4px 0 8px";
+   box.appendChild(note);}});}
+function addRotRow(){rotRows.push({details:null,state:null,duration:"",extra:{}});
+ renderRot();}
+function delRotRow(i){rotRows.splice(i,1);renderRot();}
+function dupRotRow(i){rotRows.splice(i+1,0,
+ JSON.parse(JSON.stringify(rotRows[i])));renderRot();}
+function moveRotRow(i,dir){const j=i+dir;
+ if(j<0||j>=rotRows.length)return;
+ [rotRows[i],rotRows[j]]=[rotRows[j],rotRows[i]];renderRot();}
 function cityStatus(){const p=cfg.place||{};
  $("city_status").textContent=p.city?p.city+", "+(p.country||"")+" — weather placeholders live.":
   "No city set — weather placeholders stay empty.";
@@ -241,12 +304,24 @@ function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim()
  else delete c.quiet_hours;
  c.buttons=[[$("b1label").value,$("b1url").value],[$("b2label").value,$("b2url").value]]
   .filter(([l,u])=>l&&u).map(([label,url])=>({label,url}));
- if($("rot_enabled").checked||cfg.rotator){try{c.rotator={
-  enabled:$("rot_enabled").checked,
-  interval_seconds:Number($("rot_interval").value)||30,
-  entries:JSON.parse($("rot_entries").value)};
+ if($("rot_enabled").checked||cfg.rotator){
+  const interval=Number($("rot_interval").value)||30;
+  if(interval<5)throw new Error(
+   "Rotator interval must be at least 5 seconds.");
+  const entries=[];
+  rotRows.forEach((r,i)=>{const e={...r.extra};
+   if(r.details!==null)e.details=r.details;
+   if(r.state!==null)e.state=r.state;
+   const d=String(r.duration).trim();
+   if(d){const n=Number(d);
+    if(!Number.isFinite(n)||n<5||n>86400)throw new Error(
+     "Rotator entry "+(i+1)+": seconds must be 5-86400 "+
+     "(blank = interval).");
+    e.duration_seconds=n;}
+   if(Object.keys(e).length)entries.push(e);});
+  c.rotator={enabled:$("rot_enabled").checked,
+   interval_seconds:interval,entries};
   if($("rot_shuffle").checked)c.rotator.shuffle=true;}
-  catch(e){if($("rot_enabled").checked)throw e;c.rotator=cfg.rotator;}}
  else delete c.rotator;
  const sched=schedRows.filter(r=>r.profile.trim()).map(r=>{
   if(!r.time)throw new Error("Profile schedule: every switch needs a time.");
@@ -350,6 +425,10 @@ async function status(){try{const s=await api("/api/status");
  const nxt=$("sched_next");
  if(nxt)nxt.textContent=s.next_scheduled_switch?
   "Next scheduled switch: "+s.next_scheduled_switch.label:"";
+ const rot=s.rotator,rn=$("rot_now");
+ if(rn)rn.textContent=(rot&&rot.enabled&&s.running&&rot.index!=null)?
+  "Now showing entry "+(rot.index+1)+" of "+rot.entries+
+  " · next in "+Math.ceil(rot.next_in_seconds)+"s":"";
  if(s.schedule_error)note(s.schedule_error,true);
  else if(s.last_error&&!s.connected)note(s.last_error,true);}catch(e){}}
 (async()=>{try{fill((await api("/api/config")).config);
