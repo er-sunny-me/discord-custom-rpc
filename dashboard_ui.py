@@ -3,7 +3,7 @@
 DASHBOARD_HTML = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Discord Custom RPC</title>
+<title>Xyz RPC</title>
 <style>
 :root{--bg:#0b0e14;--card:#151a24;--card2:#1b2230;--text:#e8ecf4;--muted:#8b94a7;
 --accent:#5865f2;--mint:#34d399;--rose:#f472b6;--border:#252d3d}
@@ -35,7 +35,7 @@ display:flex;align-items:center;justify-content:center;font-size:26px;float:left
 @media(max-width:560px){.rotrow{grid-template-columns:1fr 1fr 70px auto}}
 small{color:var(--muted)}
 </style></head><body><div class="wrap">
-<h1>🌹 Discord Custom RPC</h1>
+<h1>🌹 Xyz RPC</h1>
 <div class="sub">Local &amp; open source — no login, no token, no cloud.
 <span id="conn" class="pill off">checking…</span></div>
 <div class="grid"><div>
@@ -401,7 +401,7 @@ async function exportBackup(){try{const d=await api("/api/backup");
  const url=URL.createObjectURL(new Blob([JSON.stringify(d.backup,null,2)],
   {type:"application/json"}));
  const a=document.createElement("a");a.href=url;
- a.download="discord-custom-rpc-backup.json";a.click();
+ a.download="xyz-rpc-backup.json";a.click();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
  note(d.warnings&&d.warnings.length?
   "Backup downloaded ✓ Note: "+d.warnings.join(" "):"Backup downloaded ✓");

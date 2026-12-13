@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Discord Custom RPC — custom Discord Rich Presence, local and open source.
+"""Xyz RPC — custom Discord Rich Presence, local and open source.
 
 No token, no login, no cloud. Rich Presence talks to your local Discord
 desktop client over IPC and only needs the Application ID of a Discord
@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.26.0"
+VERSION = "2.27.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
@@ -694,7 +694,7 @@ _CLOUD_TO_LOCAL_PLATFORM = {
     "meta_quest": "Meta Quest (VR)", "android": "Mobile", "ios": "Mobile",
     "samsung": "Samsung", "embedded": "Console",
 }
-_CLOUD_DEFAULT_NAME = "Discord Custom RPC"
+_CLOUD_DEFAULT_NAME = "Xyz RPC"
 
 
 def _warn(warnings: list[str], message: str) -> None:
@@ -997,7 +997,7 @@ def parse_backup(data, client_id: str) -> tuple[dict, dict[str, dict], list[str]
     if not isinstance(data, dict):
         raise ConfigError("Backup must be a JSON object.")
     if data.get("format") != BACKUP_FORMAT:
-        raise ConfigError("Not a Discord Custom RPC backup file.")
+        raise ConfigError("Not an Xyz RPC backup file.")
     version = data.get("version")
     if not isinstance(version, int) or isinstance(version, bool) \
             or not 1 <= version <= BACKUP_VERSION:
@@ -1369,7 +1369,7 @@ def fetch_weather(latitude: float, longitude: float, opener=None) -> dict:
     })
     request = urllib.request.Request(
         f"https://api.open-meteo.com/v1/forecast?{query}",
-        headers={"User-Agent": f"discord-custom-rpc/{VERSION}"},
+        headers={"User-Agent": f"xyz-rpc/{VERSION}"},
     )
     open_url = opener or urllib.request.urlopen
     with open_url(request, timeout=5) as response:
@@ -2038,7 +2038,7 @@ def run(config: dict, config_path: Path | None = None) -> int:
     engine = PresenceEngine(config, profile_loader=load_profile,
                             on_schedule_switch=_persist_switch)
     engine.start(background=False)
-    print(f"Discord Custom RPC v{VERSION} — press Ctrl+C to stop.")
+    print(f"Xyz RPC v{VERSION} — press Ctrl+C to stop.")
     deadline = autostop_deadline(engine.config, engine.session_start)
     if deadline is not None:
         print(f"AutoStop: {format_autostop(deadline, time.time())}.")
@@ -2313,7 +2313,7 @@ def serve_dashboard(config: dict, config_path: Path, port: int = 8767) -> int:
     engine.start()
     ctx = DashboardContext(engine, config_path)
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(ctx))
-    print(f"Discord Custom RPC v{VERSION} dashboard: http://127.0.0.1:{port}")
+    print(f"Xyz RPC v{VERSION} dashboard: http://127.0.0.1:{port}")
     print("Localhost only. Press Ctrl+C to stop.")
     try:
         server.serve_forever()
@@ -2355,7 +2355,7 @@ def discord_ipc_pipes() -> list[str]:
 
 
 def doctor(config_path: Path) -> int:
-    print(f"Discord Custom RPC v{VERSION} — doctor")
+    print(f"Xyz RPC v{VERSION} — doctor")
     print(f"  Python:      {_platform.python_version()} ({sys.executable})")
     print(f"  Platform:    {_platform.system()} {_platform.release()}")
     print(f"  pypresence:  {'installed' if Presence else 'MISSING — pip install -r requirements.txt'}")
@@ -2392,7 +2392,7 @@ def main(argv: list[str] | None = None) -> int:
         argv = ["run", *argv]
 
     parser = argparse.ArgumentParser(
-        prog="discord-custom-rpc",
+        prog="xyz-rpc",
         description="Custom Discord Rich Presence — local, open source, no token.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(dest="command")
@@ -2451,8 +2451,8 @@ def main(argv: list[str] | None = None) -> int:
         "export-backup",
         help="write config + profiles as one backup file (cloud-compatible)")
     p_exp.add_argument("--config", default="config.json")
-    p_exp.add_argument("--output", default="discord-custom-rpc-backup.json",
-                       help="file to write (default: discord-custom-rpc-backup.json)")
+    p_exp.add_argument("--output", default="xyz-rpc-backup.json",
+                       help="file to write (default: xyz-rpc-backup.json)")
 
     p_imp = sub.add_parser(
         "import-backup",

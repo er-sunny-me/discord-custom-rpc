@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.27.0 — 2026-12-13
+
+- **Rebrand: Discord Custom RPC is now Xyz RPC.** New name across the
+  cloud dashboard and landing page, local dashboard, CLI, docs and
+  default activity name; GitHub links point at the renamed
+  `er-sunny-me/xyz-rpc` repo and backup downloads are now
+  `xyz-rpc-backup.json`. Nothing under the hood changed: worker name,
+  KV bindings, config format, backup format id and OAuth routes are
+  untouched, so existing installs and the live deploy keep working.
+
 ## v2.26.0 — 2026-12-13
 
 - **Placeholder typo validation, local + cloud.** Unknown config keys

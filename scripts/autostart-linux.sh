@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Discord Custom RPC — start automatically on login (systemd user unit).
+# Xyz RPC — start automatically on login (systemd user unit).
 # Run once:  bash scripts/autostart-linux.sh
 # Undo:      systemctl --user disable --now discord-custom-rpc
 set -euo pipefail
@@ -8,7 +8,7 @@ UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$UNIT_DIR"
 cat > "$UNIT_DIR/discord-custom-rpc.service" <<EOF
 [Unit]
-Description=Discord Custom RPC
+Description=Xyz RPC
 After=graphical-session.target
 
 [Service]

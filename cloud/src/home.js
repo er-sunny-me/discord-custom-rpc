@@ -1,6 +1,6 @@
 import {icons, mascot} from "./art.js";
 
-const source="https://github.com/er-sunny-me/discord-custom-rpc";
+const source="https://github.com/er-sunny-me/xyz-rpc";
 const features=[
   ["games","Games & apps","Pick a game from Discord or Steam, or start with a preset for coding, music or study."],
   ["rotator","Rotating activities","Cycle through updates in order or shuffle them. Give each one its own duration."],
@@ -10,10 +10,10 @@ const faq=[
   ["Does my PC need to stay on?","No. Once you start your presence, the cloud service refreshes it every two minutes. You can close this tab and shut down your computer."],
   ["How do I get started?","Sign in through Discord, pick an activity and edit the preview. Select Start 24/7 to publish it. You can stop it from the same dashboard."],
   ["What does sign-in share?","Discord asks you to authorize access to your profile and presence. This instance stores your settings and encrypted OAuth tokens. Never paste your Discord password or account token here."],
-  ["Can I host my own copy?",`Yes. Custom RPC is open source. Follow the <a href="${source}/tree/main/cloud">Cloudflare setup guide</a> to deploy your own instance.`],
+  ["Can I host my own copy?",`Yes. Xyz RPC is open source. Follow the <a href="${source}/tree/main/cloud">Cloudflare setup guide</a> to deploy your own instance.`],
 ];
 export const header=`<header class="topbar"><div class="topbar-in">
-<a class="logo" href="#home" onclick="openHome();return false">${mascot}Custom RPC</a>
+<a class="logo" href="#home" onclick="openHome();return false">${mascot}Xyz RPC</a>
 <nav class="siteNav"><a href="#features">Features</a><a href="#faq">FAQ</a><a href="${source}">GitHub ↗</a></nav>
 <a id="top_guest" class="cta small" href="/auth/login">Sign in</a>
 <button id="nav_dash" class="btn primary hidden" onclick="openDashboard()">Dashboard →</button>

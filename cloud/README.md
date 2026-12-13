@@ -1,4 +1,4 @@
-# Discord Custom RPC — Cloud mode ☁️
+# Xyz RPC — Cloud mode ☁️
 
 The 24/7 mode: your Rich Presence stays alive **even when your PC is off**,
 hosted free on Cloudflare Workers. You log in with Discord (official OAuth2),

@@ -1,4 +1,4 @@
-# Discord Custom RPC 🌹
+# Xyz RPC 🌹
 
 **Your Discord status, your rules — local, open source, free forever.**
 
@@ -14,7 +14,7 @@ supposed to work.
 
 ## Why not a cloud RPC service?
 
-| | Cloud RPC services | Discord Custom RPC |
+| | Cloud RPC services | Xyz RPC |
 |---|---|---|
 | Price | Free tier + ₹79–129/month plans | **Free forever** |
 | Login | Discord OAuth to their server | **None — no token ever** |
@@ -49,8 +49,8 @@ free-tier math: [`cloud/README.md`](cloud/README.md).
 2. **Install and configure:**
 
    ```bash
-   git clone https://github.com/er-sunny-me/discord-custom-rpc.git
-   cd discord-custom-rpc
+   git clone https://github.com/er-sunny-me/xyz-rpc.git
+   cd xyz-rpc
    pip install -r requirements.txt
    cp config.example.json config.json   # then put your Application ID in it
    ```
@@ -135,7 +135,7 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   custom status, party secrets, a fixed timer start) are reported as
   notes instead of silently changing — and secrets/`client_id` are never
   written into a backup. CLI too: `python main.py export-backup`,
-  `python main.py import-backup discord-custom-rpc-backup.json`.
+  `python main.py import-backup xyz-rpc-backup.json`.
 - **All activity types** — `playing`, `listening`, `watching`, `competing`,
   `streaming` (with `stream_url`). Plus a `platform` label (`PC`, `Xbox`,
   `PlayStation`…) appended to your details.

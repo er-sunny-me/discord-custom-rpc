@@ -3,7 +3,7 @@ import {header, landing} from "./home.js";
 import {icons} from "./art.js";
 export const DASHBOARD_HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Custom RPC — 24/7 Discord Rich Presence</title>
+<title>Xyz RPC — 24/7 Discord Rich Presence</title>
 <style>
 :root{
   --bg:#0b0d12; --bg-glow:rgba(88,101,242,.12); --panel:#13161f; --panel-2:#191d28; --panel-3:#1f2432;
@@ -232,9 +232,9 @@ footer{border-top:1px solid var(--line);margin-top:20px}
 ${theme}
 </style></head><body>
 ${header}
-<div class="wrap"><main id="app"><p class="loading">Loading Custom RPC…</p></main></div>
-<footer><div class="footer-in">Custom RPC · Open source under MIT<span class="spacer"></span>
-<a href="https://github.com/er-sunny-me/discord-custom-rpc">GitHub ↗</a></div></footer>
+<div class="wrap"><main id="app"><p class="loading">Loading Xyz RPC…</p></main></div>
+<footer><div class="footer-in">Xyz RPC · Open source under MIT<span class="spacer"></span>
+<a href="https://github.com/er-sunny-me/xyz-rpc">GitHub ↗</a></div></footer>
 
 <dialog id="question" aria-labelledby="dialogTitle">
   <form method="dialog">
@@ -481,7 +481,7 @@ async function boot(){
   }
 }
 function renderHome(err){
-  document.title="Custom RPC · Discord Rich Presence";
+  document.title="Xyz RPC · Discord Rich Presence";
   updateTopBar();
   $("#app").innerHTML=(err?'<div class="err">Could not connect to Discord. '+esc(err)+'</div>':"")+${JSON.stringify(landing)};
   if(me){$("#login").textContent="Open dashboard →";$("#login").href="#dashboard";$("#login").onclick=e=>{e.preventDefault();openDashboard()}}
@@ -915,7 +915,7 @@ function switchTab(t){
   activeTab=Object.hasOwn(sections,t)?t:"activity";
   history.replaceState(null,"","#dashboard/"+activeTab);
   $("#sectionTitle").textContent=sections[activeTab][0];
-  document.title=sections[activeTab][0]+" · Custom RPC";
+  document.title=sections[activeTab][0]+" · Xyz RPC";
   $("#subtitle").textContent=sections[activeTab][1];
   document.querySelectorAll(".tab").forEach(b=>{
     const selected=b.dataset.tab===activeTab;
@@ -1314,7 +1314,7 @@ function collect(){
     return e;}).filter(e=>e.details||e.state);
 
   return {
-    name:v("f_name")||"Custom RPC",
+    name:v("f_name")||"Xyz RPC",
     type:v("f_type")||"playing",
     platform:v("f_platform")||"desktop",
     details:v("f_details"),
@@ -1673,7 +1673,7 @@ async function exportBackup(){
     if(!r.ok)throw new Error("export failed ("+r.status+")");
     const url=URL.createObjectURL(await r.blob());
     const a=document.createElement("a");
-    a.href=url; a.download="discord-custom-rpc-backup.json"; a.click();
+    a.href=url; a.download="xyz-rpc-backup.json"; a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
     toast("Backup downloaded ✓",true);
   }catch(e){ toast(e.message,false); }

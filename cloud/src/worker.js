@@ -1,4 +1,4 @@
-// Discord Custom RPC — Cloud mode (Cloudflare Worker, free tier).
+// Xyz RPC — Cloud mode (Cloudflare Worker, free tier).
 // Official Discord OAuth2 only. No user tokens, no selfbot, ever.
 //
 // Flow: Login with Discord (OAuth2) -> edit activity in dashboard -> Start.
@@ -664,7 +664,7 @@ export default {
           headers: {
             "Content-Type": "application/json",
             "Content-Disposition":
-              'attachment; filename="discord-custom-rpc-backup.json"',
+              'attachment; filename="xyz-rpc-backup.json"',
           },
         });
       }

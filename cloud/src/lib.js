@@ -1,4 +1,4 @@
-// Pure logic for Discord Custom RPC — Cloud mode.
+// Pure logic for Xyz RPC — Cloud mode.
 // No network, no Cloudflare APIs: everything here is unit-testable with node --test.
 
 export const ACTIVITY_TYPES = {
@@ -26,7 +26,7 @@ export const PLATFORMS = {
 };
 
 export const DEFAULT_CONFIG = {
-  name: "Discord Custom RPC",
+  name: "Xyz RPC",
   details: "Building something cool",
   state: "",
   type: "playing",
@@ -520,7 +520,7 @@ export function parseBackup(input) {
   if (!input || typeof input !== "object" || Array.isArray(input))
     return { errors: ["backup must be a JSON object"] };
   if (input.format !== BACKUP_FORMAT)
-    return { errors: ["not a Discord Custom RPC backup file"] };
+    return { errors: ["not an Xyz RPC backup file"] };
   if (!Number.isInteger(input.version) || input.version < 1
       || input.version > BACKUP_VERSION)
     return { errors: [`unsupported backup version: ${input.version}`] };
