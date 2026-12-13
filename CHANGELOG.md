@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.30.1 — 2026-12-13
+
+- Header logo reverted to the original mascot (owner's choice); the SVG
+  logo stays available at `/logo.svg` and `assets/logo.svg`.
+
 ## v2.30.0 — 2026-12-13
 
 - **Xyz RPC logo (SVG).** Bold X with a green presence dot on a blurple

@@ -6,8 +6,6 @@ import {icons} from "./art.js";
 export const DASHBOARD_HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Xyz RPC — 24/7 Discord Rich Presence</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<meta property="og:image" content="/logo.svg">
 <style>
 :root{
   --bg:#0b0d12; --bg-glow:rgba(88,101,242,.12); --panel:#13161f; --panel-2:#191d28; --panel-3:#1f2432;

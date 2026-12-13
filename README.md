@@ -1,6 +1,5 @@
 # Xyz RPC 🌹
 
-<p align="center"><img src="assets/logo.svg" width="120" alt="Xyz RPC logo"></p>
 
 **Your Discord status, your rules — local, open source, free forever.**
 
