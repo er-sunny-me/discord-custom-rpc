@@ -1050,7 +1050,10 @@ export function buildActivity(cfg, applicationId, startedAtMs, nowMs, ctx = {}) 
   // object/dictionary" on party.size).
   const pc = Math.floor(Number(cfg.party_current) || 0);
   const pm = Math.floor(Number(cfg.party_max) || 0);
-  if (pm > 0) activity.party = { current_size: Math.min(pc, pm), max_size: pm };
+  if (pm > 0) activity.party = {
+    id: "xyz-rpc-" + String(ctx.partyId || applicationId),
+    current_size: Math.min(pc, pm), max_size: pm,
+  };
   return activity;
 }
 

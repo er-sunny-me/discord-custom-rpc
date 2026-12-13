@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.29.2 — 2026-12-13
+
+- Party object now also carries the `id` Discord's headless sessions
+  require (per-user), completing the v2.29.1 party-size fix.
+
 ## v2.29.1 — 2026-12-13
 
 - **Party size now actually goes live in cloud mode.** Headless

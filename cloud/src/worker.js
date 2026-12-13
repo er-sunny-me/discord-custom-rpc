@@ -196,6 +196,7 @@ async function postHeadlessSession(env, record) {
   const now = Date.now();
   const { config } = pickRotatorEntry(record.config, record.started_at, now);
   const ctx = await placeholderCtx(config);
+  ctx.partyId = record.profile?.id;
   const wanted = buildActivities(config, env.DISCORD_CLIENT_ID,
                                  record.started_at, now, ctx);
   // A kind the config no longer wants (mode switched away from "both",
