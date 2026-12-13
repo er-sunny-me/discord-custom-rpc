@@ -1,4 +1,6 @@
 import {theme} from "./theme.js";
+import {assistantHTML,assistantCSS} from "./copilot-view.js";
+import {assistantScript} from "./copilot-client.js";
 import {header, landing} from "./home.js";
 import {icons} from "./art.js";
 export const DASHBOARD_HTML = `<!doctype html>
@@ -230,6 +232,7 @@ footer{border-top:1px solid var(--line);margin-top:20px}
 #toast.bad{border-color:rgba(237,66,69,.6)}
 .hidden{display:none!important}
 ${theme}
+${assistantCSS}
 </style></head><body>
 ${header}
 <div class="wrap"><main id="app"><p class="loading">Loading Xyz RPC…</p></main></div>
@@ -250,7 +253,7 @@ ${header}
 
 <script>
 const $=s=>document.querySelector(s);
-let me=null, cfg=null, toastTimer=null, place=null;
+let me=null, cfg=null, toastTimer=null, place=null, animatedEmojiId="";
 let view="home", activeTab="activity", dirty=false, lastFocusId="f_details";
 let rotRows=[], schedRows=[], gameSuggest=null, lastAuto={details:"",state:"",small_image:"",small_text:""}, lastAutoBtns="[]", lastAutoParty="0/0";
 let autoApply=false, autoTimer=null;
@@ -391,6 +394,9 @@ const PLATFORM_ICON={
 PLATFORM_ICON.ps4=PLATFORM_ICON.ps5; PLATFORM_ICON.ios=PLATFORM_ICON.android; PLATFORM_ICON.samsung=PLATFORM_ICON.android;
 
 async function api(path,opts){
+  if(me && opts?.method && opts.method!=="GET"){
+    opts={...opts,headers:{...opts.headers,"X-RPC-Account":me.profile.id}};
+  }
   const r=await fetch(path,opts);
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw Object.assign(new Error(d.error||(d.errors||[]).join("\\n")||r.status),{status:r.status});
@@ -457,12 +463,14 @@ async function openHome(){
   if(view==="dashboard"&&(powering||saving))return;
   if(dirty&&!await ask("Discard unsaved changes and return home?","Discard"))return;
   clearTimeout(autoTimer);clearTimeout(retryTimer);clearTimeout(cityTimer);clearTimeout(gameTimer);
+  aiCancel();
   if(cfg)loadDraft(cfg);
   view="home";history.replaceState(null,"","#home");renderHome();refreshHome();window.scrollTo(0,0);
 }
 function openDashboard(){if(!me)return;view="dashboard";renderDashboard();window.scrollTo(0,0)}
 function loadDraft(config){
   cfg=config;
+  animatedEmojiId=cfg.custom_status?.animated?cfg.custom_status.emoji_id:"";
   place=cfg.place||null;
   if(!place?.timezone)place={...place,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"};
   rotRows=(cfg.rotator?.entries||[]).map(rotRowFromEntry);
@@ -567,6 +575,7 @@ async function refreshHome(){
 document.addEventListener("visibilitychange",refreshHome);
 const sections={
   activity:["Activity","Choose how your activity appears on Discord.","Presence"],
+  copilot:["RPC Copilot","Chat with Cloudflare AI to manage your presence."],
   games:["Game library","Select a game, app or preset to fill in your activity."],
   media:["Images","Add artwork and a corner badge to your Rich Presence."],
   links:["Buttons & party","Add up to two links and show how many people are playing."],
@@ -604,7 +613,7 @@ function renderDashboard(){
   clearTimeout(cityTimer);clearTimeout(gameTimer);
   updateTopBar();
   const p=me.profile;
-  const av=p.avatar?'<img src="https://cdn.discordapp.com/avatars/'+p.id+'/'+p.avatar+'.png?size=128" alt="">':esc(p.username[0].toUpperCase());
+  const av=p.avatar?'<img src="'+discordImage(p,"avatars",p.avatar,128)+'" alt="">':esc(p.username[0].toUpperCase());
   const isCustom=cfg.mode==="custom";
 
   $("#app").innerHTML='<div class="grid">'
@@ -613,6 +622,7 @@ function renderDashboard(){
   +'<h1 id="sectionTitle"></h1><p id="subtitle"></p>'
   +'<div class="banner-note banner-info hidden" id="quietNotice">Quiet hours are active. Your presence will return automatically.</div>'
   +'<div id="msg" role="alert" class="err">'+esc(me.last_error||"")+'</div>'
+  +${JSON.stringify(assistantHTML)}
     +'<div id="sec_activity" class="sec-pane">'
   +'<div class="toolbar">'
     +'<div class="seg" role="group" aria-label="Presence mode">'
@@ -888,12 +898,19 @@ function renderDashboard(){
   +'</div>';
 
   const bn=$("#pv_banner");
-  if(p.banner)bn.style.backgroundImage="url(https://cdn.discordapp.com/banners/"+p.id+"/"+p.banner+".png?size=480)";
+  if(p.banner){
+    bn.style.backgroundImage="url("+discordImage(p,"banners",p.banner,1024)+")";
+    bn.style.backgroundSize="cover";
+    bn.style.backgroundPosition="center";
+  }else if(p.accent_color!=null){
+    bn.style.background="#"+Number(p.accent_color).toString(16).padStart(6,"0");
+  }
 
   renderRotatorList();
   renderSchedList();
   updateQuietNext();
   updateAutostopNext();
+  aiInit();
   switchTab(activeTab);
   preview();
 
@@ -925,6 +942,7 @@ function switchTab(t){
   document.querySelectorAll(".sec-pane").forEach(el=>el.classList.toggle("hidden",el.id!=="sec_"+activeTab));
   toggleMenu(false);
   if(activeTab==="games"&&!$("#lib_grid").childElementCount)loadGames($("#f_game_q").value);
+  aiTab(activeTab);
   window.scrollTo({top:0,behavior:"instant"});
 }
 function setType(t){
@@ -1359,15 +1377,16 @@ function collect(){
     timer,
     countdown_minutes,
     mode:v("f_mode")||"rpc",
-    custom_status:{message:v("f_cs_msg"),emoji_name:v("f_cs_emoji"),emoji_id:v("f_cs_emoji_id"),animated:false},
+    custom_status:{message:v("f_cs_msg"),emoji_name:v("f_cs_emoji"),emoji_id:v("f_cs_emoji_id"),
+      animated:!!animatedEmojiId&&animatedEmojiId===v("f_cs_emoji_id")},
     party_current:Number(v("f_party_cur"))||0,
     party_max:Number(v("f_party_max"))||0,
     autostop_minutes:Number(v("f_autostop"))||0,
     quiet_hours:{enabled:v("f_quiet_on")==="1",start:v("f_quiet_start")||"23:00",end:v("f_quiet_end")||"07:00",
       days:[...document.querySelectorAll(".f_quiet_day")].filter(el=>el.checked).map(el=>Number(el.value))},
     place:place||{city:"",country:"",timezone:"",latitude:null,longitude:null},
-    profile_schedule:schedRows.filter(r=>r.profile.trim()).map(r=>{
-      const e={time:r.time||"09:00",profile:r.profile.trim()};
+    profile_schedule:schedRows.map(r=>{
+      const e={time:r.time,profile:r.profile.trim()};
       if(r.days&&r.days.length<7)e.days=r.days;return e;}),
     rotator:{enabled:v("f_rot_on")==="1",interval_seconds:Math.max(15,Number(v("f_interval"))||60),entries,shuffle:v("f_rot_shuffle")==="1"}
   };
@@ -1513,20 +1532,7 @@ function preview(){
   counter("f_large_text",128); counter("f_small_text",128);
   counter("f_btn1",32); counter("f_btn2",32); counter("f_cs_msg",128);
 
-  const csMsg=fillPreview(c.custom_status.message,c);
-  const csEmoji=c.custom_status.emoji_id
-    ?'<img src="https://cdn.discordapp.com/emojis/'+esc(c.custom_status.emoji_id)+'.png?size=32" alt="">'
-    :(c.custom_status.emoji_name?esc(c.custom_status.emoji_name):"");
-  const csLine=(csEmoji||csMsg)?(csEmoji+(csEmoji&&csMsg?" ":"")+esc(csMsg)):"";
-  $("#pv_custom").innerHTML=c.mode==="custom"?csLine:"";
-  $("#pv_act_wrap").style.display=c.mode==="custom"?"none":"";
-
-  if(c.mode==="custom"){
-    $("#pv_json").textContent=JSON.stringify({mode:"custom",emoji:c.custom_status.emoji_name||null,state:csMsg},null,2);
-    return;
-  }
-
-  let details=c.details, state=c.state, rotNote="", rotEntry=null;
+  let rotNote="";
   const rot=c.rotator;
   if(rot.enabled&&rot.entries.length){
     const started=me.active&&me.started_at?me.started_at:Date.now();
@@ -1541,23 +1547,32 @@ function preview(){
       :durs.map((_,i)=>i);
     let idx=order[order.length-1];
     for(const i of order){if(pos<durs[i]){idx=i;break;}pos-=durs[i];}
-    rotEntry=rot.entries[idx];
-    // Absent field = inherit the base status; "" = cleared on purpose.
-    if("details" in rotEntry)details=rotEntry.details;
-    if("state" in rotEntry)state=rotEntry.state;
+    Object.assign(c,rot.entries[idx]);
     rotNote="Rotator "+(idx+1)+"/"+rot.entries.length+" · this one "+durs[idx]+"s"
       +(rot.shuffle?" · shuffle on":"");
   }
 
-  const effType=rotEntry?.type||c.type;
-  const verb=TYPES[effType]||"Playing";
+  const csMsg=fillPreview(c.custom_status.message,c);
+  const csEmoji=c.custom_status.emoji_id
+    ?'<img src="https://cdn.discordapp.com/emojis/'+esc(c.custom_status.emoji_id)+'.png?size=32" alt="">'
+    :(c.custom_status.emoji_name?esc(c.custom_status.emoji_name):"");
+  const csLine=(csEmoji||csMsg)?(csEmoji+(csEmoji&&csMsg?" ":"")+esc(csMsg)):"";
+  $("#pv_custom").innerHTML=c.mode==="custom"?csLine:"";
+  $("#pv_act_wrap").style.display=c.mode==="custom"?"none":"";
+
+  if(c.mode==="custom"){
+    $("#pv_json").textContent=JSON.stringify({mode:"custom",emoji:c.custom_status.emoji_name||null,state:csMsg},null,2);
+    return;
+  }
+
+  const verb=TYPES[c.type]||"Playing";
   const onLine=PLATFORM_LINE[c.platform]?" on "+PLATFORM_LINE[c.platform]:"";
   $("#pv_type").innerHTML=(PLATFORM_ICON[c.platform]||"")+"<span>"+esc(verb+onLine)+"</span>";
-  const rName=fillPreview(c.name,c), rDetails=fillPreview(details,c), rState=fillPreview(state,c);
+  const rName=fillPreview(c.name,c), rDetails=fillPreview(c.details,c), rState=fillPreview(c.state,c);
   $("#pv_name").textContent=rName;
   $("#pv_details").textContent=rDetails;
   $("#pv_state").textContent=rState+(c.party_max>0?(rState?" ":"")+"("+Math.min(c.party_current,c.party_max)+" of "+c.party_max+")":"");
-  $("#pv_stream").textContent=effType==="streaming"?(rotEntry?.stream_url||c.stream_url):"";
+  $("#pv_stream").textContent=c.type==="streaming"?c.stream_url:"";
   $("#pv_rot").textContent=rotNote;
   tickPreviewTime(c);
 
@@ -1582,7 +1597,7 @@ function preview(){
 
   $("#pv_json").textContent=JSON.stringify({
     sent:{
-      name:rName, type:effType, platform:c.platform,
+      name:rName, type:c.type, platform:c.platform,
       details:rDetails||undefined, state:rState||undefined,
       large_image:c.large_image||undefined,
       buttons:c.buttons.length?c.buttons:undefined
@@ -1630,14 +1645,36 @@ setInterval(()=>{
   }
 },1000);
 
-// Poll live server state every 15s while active so errors/autostop reflect in real time.
-setInterval(async()=>{
+// Check for a session change before merging data from another tab.
+function sessionChanged(message){
+  aiCancel();
+  clearTimeout(autoTimer);clearTimeout(retryTimer);
+  autoApply=false;
+  if($("#chk_auto"))$("#chk_auto").checked=false;
+  $("#msg").textContent=message;
+  $("#top_status").className="pill";
+  $("#top_status_txt").textContent="Disconnected";
+  $("#pv_dot").className="presence";
+  $("#pv_live_lbl").textContent="Draft";
+  $("#pv_live_lbl").parentNode.className="pill";
+  $("#rt_sync").textContent=message;
+}
+async function pollSession(){
   if(view==="home")return refreshHome();
-  if(!me||saving||powering||document.hidden||$("#question").open)return;
+  if(!me||saving||powering||aiBusy||aiRecorder||document.hidden||$("#question").open)return;
   try{
     const fresh=await api("/api/me");
-    if(view!=="dashboard"||saving||powering)return;
+    if(view!=="dashboard"||saving||powering||$("#question").open)return;
+    if(fresh.profile.id!==me.profile.id){
+      sessionChanged("Discord account changed. Reload to open the other account.");
+      return;
+    }
     if(fresh.config_version<me.config_version)return;
+    if(JSON.stringify(me.profiles)!==JSON.stringify(fresh.profiles)){
+      me.profiles=fresh.profiles;
+      renderProfileChips();
+      renderSchedList();
+    }
     me.config_version=fresh.config_version;
     me.profile=fresh.profile;
     me.quiet=fresh.quiet;
@@ -1648,7 +1685,7 @@ setInterval(async()=>{
     if(fresh.echoed!==undefined)me.echoed=fresh.echoed;
     updateTopBar();
     if(!dirty){
-      if(fresh.active&&JSON.stringify(fresh.config)!==JSON.stringify(cfg)){
+      if(JSON.stringify(fresh.config)!==JSON.stringify(cfg)){
         loadDraft(fresh.config);
         renderDashboard();
       }
@@ -1659,8 +1696,12 @@ setInterval(async()=>{
       else if(!dirty)$("#msg").textContent="";
     }
     preview();
-  }catch(e){}
-},15000);
+  }catch(e){
+    if(view==="dashboard"&&e.status===401)sessionChanged("Session expired. Sign in again to reconnect.");
+  }
+}
+setInterval(pollSession,15000);
+document.addEventListener("visibilitychange",()=>{if(view==="dashboard")pollSession()});
 
 function profileChipsHtml(){
   const names=me?.profiles||[];
@@ -1680,6 +1721,7 @@ async function saveProfile(){
   try{
     const d=await api("/api/profiles",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({name,config:collect()})});
+    me.config_version=d.config_version??me.config_version;
     me.profiles=d.profiles; renderProfileChips();renderSchedList();
     const inp=$("#f_profile_name"); if(inp)inp.value="";
     toast('Profile "'+name+'" saved ✓',true);
@@ -1694,9 +1736,7 @@ async function applyProfile(name){
     cfg=d.config; me.config_version=d.config_version; me.profiles=d.profiles; me.active=d.active; me.quiet=!!d.quiet; me.last_error=d.last_error||null;
     if(d.echoed!==undefined)me.echoed=d.echoed;
     me.autostop_next=null; // config replaced; poll brings the new deadline
-    place=cfg.place||null;
-    rotRows=(cfg.rotator?.entries||[]).map(rotRowFromEntry);
-    schedRows=schedFromCfg(cfg);
+    loadDraft(cfg);
     activeTab="activity";renderDashboard(); markDirty(false);
     toast(d.applied?'Profile "'+name+'" is live ✓':'Profile "'+name+'" loaded ✓',true);
     if(d.last_error)$("#msg").textContent=d.last_error;
@@ -1704,7 +1744,7 @@ async function applyProfile(name){
 }
 async function exportBackup(){
   try{
-    const r=await fetch("/api/backup");
+    const r=await fetch("/api/backup",{headers:{"X-RPC-Account":me.profile.id}});
     if(!r.ok)throw new Error("export failed ("+r.status+")");
     const url=URL.createObjectURL(await r.blob());
     const a=document.createElement("a");
@@ -1725,9 +1765,7 @@ async function importBackup(input){
     cfg=d.config; me.config_version=d.config_version; me.profiles=d.profiles; me.active=d.active; me.quiet=!!d.quiet; me.last_error=d.last_error||null;
     if(d.echoed!==undefined)me.echoed=d.echoed;
     me.autostop_next=null; // config replaced; poll brings the new deadline
-    place=cfg.place||null;
-    rotRows=(cfg.rotator?.entries||[]).map(rotRowFromEntry);
-    schedRows=schedFromCfg(cfg);
+    loadDraft(cfg);
     activeTab="activity";renderDashboard(); markDirty(false);
     toast(d.applied?"Backup imported and live ✓":"Backup imported ✓",true);
     if(d.last_error)$("#msg").textContent=d.last_error;
@@ -1739,6 +1777,7 @@ async function renameProfile(name){
   try{
     const d=await api("/api/profiles/rename",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({name,new_name:next.trim()})});
+    me.config_version=d.config_version??me.config_version;
     me.profiles=d.profiles;
     // Follow the rename in the form (incl. unsaved schedule edits)
     // without clobbering other unsaved fields with the server config.
@@ -1755,6 +1794,7 @@ async function duplicateProfile(name){
   try{
     const d=await api("/api/profiles/duplicate",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({name,new_name:next.trim()})});
+    me.config_version=d.config_version??me.config_version;
     me.profiles=d.profiles;
     // Scheduled switches stay on the original — form rows unchanged.
     renderProfileChips();
@@ -1768,6 +1808,7 @@ async function deleteProfile(name){
   try{
     const d=await api("/api/profiles/delete",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({name})});
+    me.config_version=d.config_version??me.config_version;
     me.profiles=d.profiles;
     // Its scheduled switches are gone server-side; drop them from the
     // form too (incl. unsaved rows) so a later save can't revive them.
@@ -1782,7 +1823,7 @@ async function deleteProfile(name){
 
 
 function setBusy(){
-  $("#btn_save").disabled=$("#btn_power").disabled=saving||powering;
+  $("#btn_save").disabled=$("#btn_power").disabled=!!(saving||powering||aiBusy||aiRecorder);
   if(saving)$("#btn_save").textContent="Saving…";
   if(powering)$("#btn_power").textContent=me.active?"Stopping…":"Starting…";
 }
@@ -1799,6 +1840,11 @@ function syncResult(d){
   preview();
 }
 async function save(isRetry=false){
+  if(aiBusy||aiRecorder){
+    if(isRetry)retryTimer=setTimeout(()=>{if(me.active&&!dirty)save(true)},1200);
+    else if(dirty&&autoApply&&me.active)scheduleLiveSave(1200);
+    return;
+  }
   clearTimeout(autoTimer);clearTimeout(retryTimer);
   if(saving||powering){saveQueued=true;return}
   saving=true;setBusy();
@@ -1824,7 +1870,7 @@ async function save(isRetry=false){
   }
 }
 async function togglePower(){
-  if(powering||saving)return;
+  if(powering||saving||aiBusy||aiRecorder)return;
   clearTimeout(autoTimer);clearTimeout(retryTimer);
   const stopping=me.active;
   const sent=JSON.stringify(collect());
@@ -1849,5 +1895,6 @@ async function togglePower(){
     powering=false;saveQueued=false;updateTopBar();setBusy();
   }
 }
+${assistantScript}
 boot();
 </script></body></html>`;

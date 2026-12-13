@@ -11,6 +11,8 @@
 
 import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
+import { base64, copilot, limitedBytes } from "./copilot.js";
+export { CopilotQuota } from "./quota.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
 // activities.write is no longer available to new apps (Discord docs, 2026).
@@ -21,7 +23,7 @@ const DEFAULT_SCOPES = "openid sdk.social_layer_presence";
 // ---------- crypto helpers ----------
 const enc = new TextEncoder();
 const dec = new TextDecoder();
-const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+const b64url = (buf) => base64(new Uint8Array(buf)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 const unb64url = (s) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
 
 async function aesKey(secret) {
@@ -299,6 +301,101 @@ async function startPresence(env, id, record) {
     autostop_next: autostopDeadline(record.config, record.started_at, Date.now()) });
 }
 
+// The model never calls this endpoint. The authenticated editor submits
+// a proposed change, previews it, then commits against the same revision.
+async function commitCopilot(request,env,id,record){
+  let body;
+  try{body=JSON.parse(new TextDecoder().decode(await limitedBytes(request,262144)))}
+  catch{return json({error:"Invalid edit. Use JSON up to 256 KiB."},400)}
+  const actions=["start","update","stop","save_profile","apply_profile","delete_profile","reset","undo"];
+  if(!actions.includes(body?.action))return json({error:"Unknown edit."},400);
+  const {action,profile,profiles=[]}=body;
+  const revision=record.config_updated_at||0;
+  if(body.version!==revision)return json({error:"Settings changed. Refresh and generate a new preview."},409);
+  const previous=makeBackup(record.config,record.profiles);
+  const wasActive=!!record.active;
+  let next=makeBackup(record.config,record.profiles);
+  let active=action==="start"||wasActive&&action!=="stop";
+  const names=[];
+  const profileOnly=action==="save_profile"||action==="delete_profile";
+  if(action==="undo"){
+    next=body.previous?.backup;
+    active=body.previous?.active===true;
+  }else if(action==="reset"){
+    next.config=normalizeConfig({});
+    active=false;
+  }else if(action==="apply_profile"||action==="delete_profile"){
+    if(!Object.hasOwn(next.profiles,profile))return json({error:"Profile not found."},404);
+    if(action==="delete_profile"){
+      const result=deleteProfile(next.profiles,next.config,record.schedule_fired,profile,Date.now());
+      if(result.error)return json({error:result.error},400);
+      next.config=result.config;
+      next.profiles=result.profiles;
+      record.schedule_fired=result.schedule_fired;
+    }else next.config={...next.profiles[profile],profile_schedule:record.config.profile_schedule||[]};
+  }else if(action!=="stop"){
+    if(!Array.isArray(profiles)||profiles.length>6)return json({error:"Up to six profiles per edit."},400);
+    if(!profileOnly)next.config=body.config;
+    const additions=profileOnly?[{name:profile,config:body.config}]:profiles;
+    for(const entry of additions){
+      const error=validateProfileName(entry?.name);
+      if(error||Object.hasOwn(Object.prototype,entry.name.trim()))return json({error:error||"Choose another name."},400);
+      const name=entry.name.trim();
+      if(names.includes(name))return json({error:"Duplicate profile name."},400);
+      names.push(name);
+      next.profiles[name]=entry.config;
+    }
+  }
+  const parsed=parseBackup(next);
+  if(parsed.errors)return json({errors:parsed.errors},400);
+  record.config=parsed.config;
+  record.profiles=parsed.profiles;
+  const scheduleChanged=JSON.stringify(record.config.profile_schedule)!==JSON.stringify(previous.config.profile_schedule);
+  if(scheduleChanged&&["start","update"].includes(action)){
+    const missing=record.config.profile_schedule.find(e=>!Object.hasOwn(record.profiles,e.profile));
+    if(missing)return json({error:"Missing scheduled profile: "+missing.profile},400);
+    record.schedule_fired=null;
+    if(active)applyDueSchedule(record);
+  }else if(["apply_profile","undo","reset","start"].includes(action)){
+    record.schedule_fired=dueScheduleEntry(record.config,Date.now())?.key??null;
+  }
+  const summary={active,config:record.config,profiles:Object.keys(record.profiles),names,
+    overwrite:names.filter(n=>Object.hasOwn(previous.profiles,n))};
+  if(body.preview===true)return json({...summary,profileConfigs:names.map(n=>record.profiles[n])});
+  if(body.confirmed!==true)return json({error:"Confirm the preview first."},400);
+  record.config_updated_at=Math.max(Date.now(),revision+1);
+  if(!profileOnly){
+    if(!active){
+      try{
+        if(record.session_token){
+          await ensureFreshToken(env,id,record);
+          await deleteHeadlessSession(record);
+        }
+      }catch(e){
+        const original=await loadUser(env,id);
+        if(original&&(original.config_updated_at||0)===revision){
+          original.tokens=record.tokens;
+          await saveUser(env,id,original,wasActive);
+        }
+        return json({error:"Discord could not clear the session. Retry Stop."},502);
+      }
+      record.active=false;
+      record.quiet=false;
+      record.last_error=null;
+    }else{
+      record.active=true;
+      if(!wasActive)record.started_at=Date.now();
+      await applyIfActive(env,id,record);
+      if(record.last_error&&!wasActive&&!record.session_token)record.active=false;
+    }
+  }
+  await saveUser(env,id,record,wasActive);
+  return json({...summary,active:!!record.active,quiet:!!record.quiet,started_at:record.started_at,
+    echoed:record.last_echo||null,last_error:record.last_error||null,config_version:record.config_updated_at,
+    autostop_next:record.active?autostopDeadline(record.config,record.started_at,Date.now()):null,
+    previous:{backup:previous,active:wasActive}});
+}
+
 // ---------- http helpers ----------
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -328,6 +425,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+    if (/^\/art\/[a-f0-9-]{36}$/.test(path) && request.method==="GET") {
+      const image=await env.RPC_KV.get("art:"+path.slice(5),"arrayBuffer");
+      if(!image)return json({error:"Image unavailable"},404);
+      return new Response(image,{headers:{"Content-Type":"image/jpeg","X-Content-Type-Options":"nosniff",
+        "Content-Security-Policy":"default-src 'none'; sandbox","Cache-Control":"public, max-age=300"}});
+    }
 
     if (path === "/") return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
@@ -399,9 +502,18 @@ export default {
     if (path.startsWith("/api/")) {
       const id = await sessionUserId(env, request);
       if (!id) return json({ error: "login required" }, 401);
+      // A second browser tab can change the login while an editor is open.
+      const editorId = request.headers.get("X-RPC-Account");
+      if (editorId && editorId !== id)
+        return json({ error: "Discord account changed. Reload before editing." }, 409);
       if (rateLimited(id)) return json({ error: "slow down" }, 429);
       let record = await loadUser(env, id);
       if (!record) return json({ error: "session expired, login again" }, 401);
+      if(path.startsWith("/api/copilot/")&&path!=="/api/copilot/commit"){
+        return copilot(request,env,id,record,path);
+      }
+      if(path==="/api/copilot/commit"&&request.method==="POST")
+        return commitCopilot(request,env,id,record);
 
       if (path === "/api/games" && request.method === "GET") {
         // Two libraries merged: Discord's detectable games (25,000+, square
@@ -547,12 +659,18 @@ export default {
                       echoed: record.last_echo || null });
       }
 
+      let body;
+      if (request.method === "POST" && (path === "/api/profiles" || path.startsWith("/api/profiles/"))) {
+        body = await request.json().catch(() => null);
+        if (!body || typeof body !== "object" || Array.isArray(body))
+          return json({ error: "Expected a profile object." }, 400);
+      }
+
       // Saved profiles: named config snapshots, one-click switching.
       // Saving/deleting bumps config_updated_at too — it is the record's
       // last-write-wins clock, so a concurrent heartbeat merge can never
       // write back a stale record that wipes the profiles.
       if (path === "/api/profiles" && request.method === "POST") {
-        const body = await request.json().catch(() => ({}));
         const name = typeof body.name === "string" ? body.name.trim() : "";
         const nameError = validateProfileName(name);
         if (nameError) return json({ error: nameError }, 400);
@@ -567,11 +685,10 @@ export default {
         record.profiles = profiles;
         record.config_updated_at = Date.now();
         await saveUser(env, id, record, !!record.active);
-        return json({ ok: true, profiles: Object.keys(profiles) });
+        return json({ ok: true, config_version: record.config_updated_at, profiles: Object.keys(profiles) });
       }
 
       if (path === "/api/profiles/delete" && request.method === "POST") {
-        const body = await request.json().catch(() => ({}));
         const result = deleteProfile(record.profiles, record.config,
                                      record.schedule_fired,
                                      body.name, Date.now());
@@ -584,13 +701,12 @@ export default {
         record.schedule_fired = result.schedule_fired;
         record.config_updated_at = Date.now();
         await saveUser(env, id, record, !!record.active);
-        return json({ ok: true, config: record.config,
+        return json({ ok: true, config_version: record.config_updated_at, config: record.config,
                       schedule_removed: result.schedule_removed,
                       profiles: Object.keys(result.profiles) });
       }
 
       if (path === "/api/profiles/rename" && request.method === "POST") {
-        const body = await request.json().catch(() => ({}));
         const result = renameProfile(record.profiles, record.config,
                                      record.schedule_fired,
                                      body.name, body.new_name);
@@ -606,7 +722,7 @@ export default {
         record.schedule_fired = result.schedule_fired;
         record.config_updated_at = Date.now();
         await saveUser(env, id, record, !!record.active);
-        return json({ ok: true, name: String(body.new_name).trim(),
+        return json({ ok: true, config_version: record.config_updated_at, name: String(body.new_name).trim(),
                       old_name: String(body.name).trim(),
                       schedule_refs: result.schedule_refs,
                       config: record.config,
@@ -614,7 +730,6 @@ export default {
       }
 
       if (path === "/api/profiles/duplicate" && request.method === "POST") {
-        const body = await request.json().catch(() => ({}));
         const result = duplicateProfile(record.profiles,
                                         body.name, body.new_name);
         if (result.error)
@@ -626,13 +741,12 @@ export default {
         record.profiles = result.profiles;
         record.config_updated_at = Date.now();
         await saveUser(env, id, record, !!record.active);
-        return json({ ok: true, name: String(body.new_name).trim(),
+        return json({ ok: true, config_version: record.config_updated_at, name: String(body.new_name).trim(),
                       source_name: String(body.name).trim(),
                       profiles: Object.keys(result.profiles) });
       }
 
       if (path === "/api/profiles/apply" && request.method === "POST") {
-        const body = await request.json().catch(() => ({}));
         const name = typeof body.name === "string" ? body.name.trim() : "";
         const profiles = normalizeProfiles(record.profiles);
         if (!(name in profiles)) return json({ error: "no such profile" }, 404);
@@ -641,6 +755,9 @@ export default {
         // at the next boundary, and until then this choice sticks.
         record.config = { ...profiles[name],
           profile_schedule: record.config?.profile_schedule || [] };
+        // A manual switch can land after the boundary but before cron.
+        // Consume that boundary using the newly selected profile's timezone.
+        record.schedule_fired = dueScheduleEntry(record.config, Date.now())?.key ?? null;
         record.config_updated_at = Date.now();
         const prevActive = !!record.active;
         const { record: appliedRecord, applied, retryAfter } =
@@ -737,12 +854,14 @@ export default {
         // AutoStop: presence older than the configured limit stops itself.
         const autostop = Number(record.config?.autostop_minutes) || 0;
         if (autostop > 0 && record.started_at
-            && Date.now() - record.started_at > autostop * 60_000) {
+            && Date.now() - record.started_at >= autostop * 60_000) {
           const latestStop = await loadUser(env, id).catch(() => null);
           if (!isNewerConfig(latestStop, record)) {
             record = await ensureFreshToken(env, id, record).catch(() => record);
             await deleteHeadlessSession(record);
             record.active = false;
+            record.quiet = false;
+            record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
             record.last_error = "AutoStop: presence stopped after " + autostop + " minutes.";
             await saveUser(env, id, record, true);
             continue;
@@ -765,6 +884,7 @@ export default {
               record.quiet = true;
               // Keep a just-fired schedule error visible; otherwise clear.
               if (!scheduleChanged) record.last_error = null;
+              if (scheduleChanged) record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
               await saveUser(env, id, record, true);
             }
             continue; // already hidden: no Discord call, no KV write
@@ -796,8 +916,8 @@ export default {
           }
           await saveUser(env, id, record, true);
         } else if (recordChanged(before, record)) {
-          // Steady heartbeat = no KV write. Only token rotation, a token
-          // refresh, or an error-state change costs a write (free-tier cap).
+          // Persist changed activity and session state, skip steady heartbeats.
+          if (scheduleChanged) record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
           await saveUser(env, id, record, true);
         }
       } catch (e) {

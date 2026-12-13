@@ -1,5 +1,6 @@
 // Original vector artwork, generated once when the Worker loads.
 const paths = {
+ copilot:"M10 3l2.6 7.4L20 13l-7.4 2.6L10 23l-2.6-7.4L0 13l7.4-2.6L10 3ZM19 1v6m-3-3h6",
  activity:"M2 12h5l3-9 4 18 3-9h5",
  games:"M8 6h8q4 0 5 7l1 4q0 5-6-1H8q-6 6-6 1l1-4q1-7 5-7ZM6 11h4m-2-2v4m7-1h.2m2-2h.2",
  media:"M3 3h18v18H3zM3 17l5-5 4 4 4-6 5 6M8 8h.1",

@@ -41,12 +41,12 @@ function fixture(t) {
     const result = await worker.fetch(new Request("https://rpc.test/auth/callback?code="+id+"&state=abc",
       {headers:{Cookie:"rpc_state=abc"}}),env);
     const Cookie = result.headers.get("Set-Cookie").split(";")[0];
-    return (path,body) => worker.fetch(new Request("https://rpc.test/api/"+path,{
-      method:path==="me"?"GET":path==="config"?"PUT":"POST", headers:{Cookie},
+    return (path,body,headers={}) => worker.fetch(new Request("https://rpc.test/api/"+path,{
+      method:path==="me"?"GET":path==="config"?"PUT":"POST", headers:{Cookie,...headers},
       body:typeof body==="string"?body:JSON.stringify(body)
     }),env);
   }
-  return { login, db, posts, deletes, writes, state, tick:()=>worker.scheduled({},env,{}) };
+  return { login, db, posts, deletes, writes, state, env, tick:()=>worker.scheduled({},env,{}) };
 }
 
 test("Start validates the draft before posting and persists it once",async t=>{
@@ -129,4 +129,149 @@ test("Failed replacement never posts a second session before successful deletion
   assert.equal((await (await api("config",{name:"Workspace"})).json()).applied,true);
   assert.deepEqual(deletes,["session-1","session-1"]);
   assert.equal(posts.length,2);
+});
+
+test("AutoStop clears at the exact deadline", async t=>{
+  const {login,tick,deletes,posts}=fixture(t);
+  const api=await login("81");
+  const start=await (await api("start",{autostop_minutes:2})).json();
+  t.mock.method(Date,"now",()=>start.started_at+120000);
+  await tick();
+  const me=await (await api("me")).json();
+  assert.equal(me.active,false);
+  assert.equal(me.quiet,false);
+  assert.equal(posts.length,1);
+  assert.equal(deletes.length,1);
+});
+
+test("A manual profile choice survives a pending switch until the next boundary", async t=>{
+  const {login,tick}=fixture(t);
+  let now=Date.UTC(2026,11,14,8,59);
+  t.mock.method(Date,"now",()=>now);
+  const api=await login("82");
+  for(const name of ["Day","Manual"])
+    await api("profiles",{name,config:{name}});
+  await api("start",{profile_schedule:[{time:"09:00",profile:"Day"}]});
+  now+=60000;
+  await api("profiles/apply",{name:"Manual"});
+  await tick();
+  assert.equal((await (await api("me")).json()).config.name,"Manual");
+  now+=86400000;
+  await tick();
+  assert.equal((await (await api("me")).json()).config.name,"Day");
+});
+
+test("Enabling quiet hours with no selected days is rejected, not expanded to all days",async t=>{
+  const {login,posts}=fixture(t);
+  const api=await login("83");
+  const result=await api("start",{quiet_hours:{enabled:true,days:[],start:"22:00",end:"07:00"}});
+  assert.equal(result.status,400);
+  assert.equal(posts.length,0);
+});
+
+test("Custom status can start without a hidden streaming URL",async t=>{
+  const {login,posts}=fixture(t);
+  const api=await login("84");
+  const result=await api("start",{mode:"custom",custom_status:{message:"Focus"},type:"streaming"});
+  assert.equal(result.status,200);
+  assert.equal(posts[0].activities[0].state,"Focus");
+});
+
+test("AutoStop during quiet hours clears the hidden state",async t=>{
+  const {login,tick,posts}=fixture(t);
+  let now=Date.UTC(2026,11,14,1);
+  t.mock.method(Date,"now",()=>now);
+  const api=await login("85");
+  const start=await (await api("start",{autostop_minutes:1,
+    quiet_hours:{enabled:true,start:"23:00",end:"07:00"}})).json();
+  assert.equal(start.quiet,true);
+  now+=120000;
+  await tick();
+  const saved=await (await api("config",{name:"Updated"})).json();
+  assert.equal(saved.active,false);
+  assert.equal(saved.quiet,false);
+  assert.equal(posts.length,0);
+});
+
+test("Invalid profile requests return a client error",async t=>{
+  const {login}=fixture(t);
+  const api=await login("86");
+  for(const route of ["profiles","profiles/delete","profiles/apply","profiles/duplicate","profiles/rename"]){
+    assert.equal((await api(route,"null")).status,400);
+  }
+});
+
+test("Backup import refuses ambiguous profile names and preserves the saved copy",async t=>{
+  const {login}=fixture(t);
+  const api=await login("87");
+  await api("profiles",{name:"Original"});
+  const {makeBackup}=await import("../src/lib.js");
+  const data=makeBackup({name:"Example"},{});
+  data.profiles={"Work":{name:"A"}," Work ":{name:"B"}};
+  assert.equal((await api("backup/import",data)).status,400);
+  assert.deepEqual((await (await api("me")).json()).profiles,["Original"]);
+});
+
+test("A stale editor cannot write its draft to a different signed-in account",async t=>{
+  const {login,posts}=fixture(t);
+  const api=await login("88");
+  const start=await api("start",{name:"Previous account"},{"X-RPC-Account":"87"});
+  assert.equal(start.status,409);
+  assert.equal(posts.length,0);
+  assert.equal((await api("start",{name:"Current account"},{"X-RPC-Account":"88"})).status,200);
+});
+
+test("Copilot previews without posting, applies PS5, rejects stale edits and undoes",async t=>{
+  const {login,posts,deletes}=fixture(t);
+  const api=await login("90");
+  const body={action:"start",version:0,config:{name:"Grand Theft Auto V",platform:"ps5"}};
+  const edit=b=>api("copilot/commit",b);
+  assert.equal((await edit(body)).status,400);
+  const preview=await (await edit({...body,preview:true})).json();
+  assert.equal(preview.config.platform,"ps5");
+  assert.equal(posts.length,0);
+  const saved=await (await edit({...body,confirmed:true})).json();
+  assert.equal(posts[0].activities[0].platform,"ps5");
+  assert.equal(saved.active,true);
+  assert.equal((await edit({...body,confirmed:true})).status,409);
+  const undo=await (await edit({action:"undo",previous:saved.previous,version:saved.config_version,confirmed:true})).json();
+  assert.equal(undo.active,false);
+  assert.equal(undo.config.platform,"desktop");
+  assert.equal(deletes.length,1);
+});
+
+test("Copilot validates the full routine before creating profiles",async t=>{
+  const {login,posts}=fixture(t);
+  const api=await login("91");
+  const day={name:"Work",config:{name:"VS Code"}};
+  const night={name:"Games",config:{name:"Valorant"}};
+  const body={version:0,action:"start",confirmed:true,profiles:[day],config:{profile_schedule:[
+    {time:"09:00",profile:"Work"},{time:"18:00",profile:"Games"}]}};
+  assert.equal((await api("copilot/commit",body)).status,400);
+  assert.deepEqual((await (await api("me")).json()).profiles,[]);
+  body.profiles.push(night);
+  const result=await (await api("copilot/commit",body)).json();
+  assert.deepEqual(result.profiles,["Work","Games"]);
+  assert.equal(posts.length,1);
+});
+
+test("Copilot routes require a session and fail closed without quota storage",async t=>{
+  const {env,login}=fixture(t);
+  env.AI={run:()=>assert.fail("no inference allowed")};
+  const req=new Request("https://rpc.test/api/copilot/chat",{method:"POST"});
+  assert.equal((await worker.fetch(req,env)).status,401);
+  const api=await login("92");
+  assert.equal((await api("copilot/chat",{message:"hello"})).status,503);
+});
+
+test("Copilot invalidates stale changes after manual profile edits and limits input size",async t=>{
+  const {login}=fixture(t);
+  const api=await login("93");
+  const preview={action:"update",config:{name:"Test"},version:0,preview:true};
+  const saved=await (await api("profiles",{name:"Test"})).json();
+  assert.ok(saved.config_version);
+  assert.equal((await api("copilot/commit",preview)).status,409);
+  preview.version=saved.config_version;
+  assert.equal((await api("copilot/commit",preview)).status,200);
+  assert.equal((await api("copilot/commit",{...preview,excess:"x".repeat(262144)})).status,400);
 });

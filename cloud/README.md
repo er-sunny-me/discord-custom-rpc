@@ -1,11 +1,11 @@
 # Xyz RPC — Cloud mode ☁️
 
 The 24/7 mode: your Rich Presence stays alive **even when your PC is off**,
-hosted free on Cloudflare Workers. You log in with Discord (official OAuth2),
+hosted on Cloudflare Workers. You log in with Discord (official OAuth2),
 edit your activity in a dashboard, press Start — a cron heartbeat keeps the
 session alive, rotates statuses, and refreshes tokens.
 
-No user tokens. No selfbot. No paid plan. Your tokens are stored
+No user tokens. No selfbot. Your OAuth tokens are stored
 AES-GCM-encrypted in your own Cloudflare KV.
 
 ## ⚠️ Read this first — the scope situation (honest)
@@ -31,7 +31,7 @@ Risks that follow, plainly:
 - Don't fake presence deceptively (pretending to play games you don't, etc.) —
   Discord's terms prohibit misleading presence and accounts can be restricted.
 
-## Deploy (free, ~10 minutes)
+## Deploy
 
 ### 1. Discord application
 1. [Discord Developer Portal](https://discord.com/developers/applications) →
@@ -43,9 +43,9 @@ Risks that follow, plainly:
 4. Optional: **Rich Presence → Art Assets** → upload images; the asset keys
    go into the dashboard's image fields.
 
-### 2. Cloudflare (free account, no card)
+### 2. Cloudflare
 ```bash
-npm install -g wrangler        # or use npx wrangler
+npm install -g wrangler@4
 wrangler login
 cd cloud
 wrangler kv namespace create RPC_KV
@@ -65,7 +65,62 @@ redirect URI (step 1.3), then **Login with Discord → edit → Start 24/7**.
 Local dev: copy `.dev.vars.example` to `.dev.vars`, fill it in,
 `wrangler dev` (add `http://localhost:8787/auth/callback` as a redirect URI).
 
-## Free-tier math
+## RPC Copilot
+
+Open **Copilot** from the cloud dashboard. Try “GTA 5 laga do PS5 par”,
+then “Xbox kar do” to revise the preview. This changes the Discord
+activity label. It does not connect to a console or start a game.
+
+- **Ask** starts with a preview. Review the changes, edit the draft or
+  apply it. Ask for status ideas, troubleshooting, timers, custom emoji,
+  buttons, weather, rotating messages or a weekly schedule with profiles.
+- **Agent** can publish simple edits and start or stop presence immediately.
+  New links, location, profile and schedule changes need review. Deleting
+  or overwriting profiles, resetting and undoing require confirmation.
+  Undo restores the last Copilot edit in this page session, including the
+  previous profiles and power state. A newer saved revision invalidates it.
+- **Voice** sends up to 20 seconds to Workers AI for transcription after
+  confirmation. Review the transcript before sending it as a command.
+- **Image** compresses the chosen file to JPEG in the browser. Uploading
+  creates a public link in KV for 30 days. Anyone with the URL can view it.
+  Use a permanent hosted image for longer-lived artwork.
+
+### Limits and deployment
+
+Deploy from `cloud/` with Wrangler 4. Existing installations should keep
+their KV namespace and secrets. The included [Workers AI binding](https://developers.cloudflare.com/workers-ai/configuration/bindings/)
+is `AI`. Keep the `copilot-v1` migration and `COPILOT_QUOTA` binding in
+`wrangler.toml`. They create one [SQLite-backed Durable Object](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)
+per signed-in Discord user on first use. Chat uses Llama 3.3 70B Instruct
+FP8 Fast and transcription uses Whisper Large V3 Turbo through Workers AI.
+No separate model API key is required.
+
+The defaults are **6 requests per rolling 60 seconds** (`AI_RPM`) and
+**60 per UTC day** (`AI_RPD`, reset at 05:30 IST). Change the variables
+in `wrangler.toml` and redeploy to tune them. Tabs and devices share both
+counters. Each chat, regeneration, transcription and image upload costs one
+request. Sending a transcribed command uses a second request. Failed calls
+after reservation count. Reading usage, previewing, applying and undoing
+do not use AI quota. A full quota returns HTTP 429 with `Retry-After`.
+If usage storage fails, inference is blocked. The general API throttle
+still applies separately.
+
+The per-user limits do not cap total account costs. Check Workers AI,
+Durable Objects and KV usage in Cloudflare before opening a deployment to
+others. A dry run checks packaging only. Real inference requires access
+to the Cloudflare account.
+
+### Privacy
+
+Chat history and saved preferences stay in this browser, scoped by Discord
+account. History retains up to ten chats of forty messages each. Clear
+history and saved preferences separately on shared devices. Each chat
+request sends up to eight recent messages, saved preferences, the current
+draft, profile names and diagnostics to the model. The app excludes OAuth
+credentials and session tokens. Keep secrets out of prompts, links and
+status fields. Clearing history does not delete uploaded artwork.
+
+## Worker and KV usage
 
 - Workers free: **100,000 requests/day**. Dashboard/API use is tiny.
 - Cron every 2 minutes = 720 invocations/day, each re-posting one headless

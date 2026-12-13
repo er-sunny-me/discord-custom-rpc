@@ -181,7 +181,7 @@ export function validateActivity(cfg) {
   }
   const type = cfg.type ?? "playing";
   if (!(type in ACTIVITY_TYPES)) errors.push(`unknown activity type: ${type}`);
-  if (type === "streaming" && !isHttpUrl(cfg.stream_url || ""))
+  if (cfg.mode !== "custom" && type === "streaming" && !isHttpUrl(cfg.stream_url || ""))
     errors.push("streaming needs a valid stream_url (https://...)");
   if (cfg.buttons != null) {
     if (!Array.isArray(cfg.buttons) || cfg.buttons.length > 2)
@@ -349,7 +349,9 @@ export function normalizeConfig(input = {}) {
     enabled: !!q.enabled,
     start: parseHHMM(q.start) !== null ? String(q.start).trim() : "23:00",
     end: parseHHMM(q.end) !== null ? String(q.end).trim() : "07:00",
-    days: normalizeQuietDays(q.days),
+    // An explicit empty selection must reach validation. Omitted days
+    // still mean every day for older saved configurations.
+    days: q.enabled && Array.isArray(q.days) && !q.days.length ? [] : normalizeQuietDays(q.days),
   };
   const p = cfg.place || {};
   cfg.place = {
@@ -539,6 +541,10 @@ export function parseBackup(input) {
   for (const name of names) {
     const nameError = validateProfileName(name);
     if (nameError) { errors.push(`profile "${name}": ${nameError}`); continue; }
+    if (Object.hasOwn(profiles, name.trim())) {
+      errors.push('duplicate profile name after trimming: ' + name.trim());
+      continue;
+    }
     const raw = rawProfiles[name];
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       errors.push(`profile "${name.trim()}": must be an object`);

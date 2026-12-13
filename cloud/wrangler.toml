@@ -3,6 +3,17 @@ main = "src/worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "COPILOT_QUOTA"
+class_name = "CopilotQuota"
+
+[[migrations]]
+tag = "copilot-v1"
+new_sqlite_classes = ["CopilotQuota"]
+
 # Heartbeat: re-post headless sessions + advance rotators every 2 minutes.
 [triggers]
 crons = ["*/2 * * * *"]
@@ -12,6 +23,8 @@ binding = "RPC_KV"
 id = "7b6c810a78534cfe9398f67ab9800e02"
 
 [vars]
+AI_RPM = "6"
+AI_RPD = "60"
 # Optional: override OAuth scopes. Default is "openid sdk.social_layer_presence"
 # (activities.write is no longer available to new Discord apps).
 # DISCORD_SCOPES = "openid sdk.social_layer_presence"
