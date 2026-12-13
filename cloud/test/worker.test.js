@@ -275,3 +275,39 @@ test("Copilot invalidates stale changes after manual profile edits and limits in
   assert.equal((await api("copilot/commit",preview)).status,200);
   assert.equal((await api("copilot/commit",{...preview,excess:"x".repeat(262144)})).status,400);
 });
+
+test("Both mode posts two sessions, heartbeat re-posts both, stop deletes both",async t=>{
+  const {login,posts,deletes,tick}=fixture(t);
+  const api=await login("90");
+  const start=await (await api("start",{name:"ELDEN RING",details:"Boss",
+    mode:"both",custom_status:{message:"GG",emoji_name:"🔥"}})).json();
+  assert.equal(posts.length,2);
+  assert.equal(posts[0].activities[0].name,"ELDEN RING");
+  assert.equal(posts[1].activities[0].type,4);
+  assert.equal(posts[1].activities[0].state,"GG");
+  assert.equal(start.echoed.name,"ELDEN RING");
+  assert.equal(start.echoed_custom.state,"GG");
+  posts.length=0;
+  await tick();
+  assert.equal(posts.length,2);
+  assert.deepEqual(posts.map(p=>p.token),["session-1","session-2"]);
+  assert.equal((await api("stop")).status,200);
+  assert.deepEqual(deletes,["session-1","session-2"]);
+});
+
+test("Switching from both to rpc deletes the custom session, keeps RPC",async t=>{
+  const {login,posts,deletes}=fixture(t);
+  const api=await login("91");
+  await api("start",{name:"Game",mode:"both",
+    custom_status:{message:"hi"}});
+  posts.length=0; deletes.length=0;
+  const saved=await (await api("config",{name:"Game",mode:"rpc",
+    custom_status:{message:"hi"}})).json();
+  assert.equal(saved.applied,true);
+  // forceReplace clears both old sessions, then only RPC is re-posted.
+  assert.deepEqual(deletes,["session-1","session-2"]);
+  assert.equal(posts.length,1);
+  assert.equal(posts[0].activities[0].type,0);
+  const me=await (await api("me")).json();
+  assert.equal(me.echoed_custom,null);
+});

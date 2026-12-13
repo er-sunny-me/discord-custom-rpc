@@ -40,9 +40,10 @@ export const DEFAULT_CONFIG = {
   countdown_minutes: 0, // >0 = countdown instead of elapsed
   stream_url: "",
   rotator: { enabled: false, interval_seconds: 60, entries: [], shuffle: false },
-  // "rpc" = rich-presence activity, "custom" = type-4 Custom Status.
-  // Headless sessions carry exactly ONE activity, so these are modes,
-  // not stackable layers.
+  // "rpc" = rich-presence activity, "custom" = type-4 Custom Status,
+  // "both" = the two together (multi status). One headless session
+  // carries exactly ONE activity, so "both" runs two sessions — one
+  // per activity — each with its own session token on the record.
   mode: "rpc",
   custom_status: { message: "", emoji_name: "", emoji_id: "", animated: false },
   party_current: 0, // >0 with party_max shows "(current of max)"
@@ -200,9 +201,10 @@ export function validateActivity(cfg) {
   }
   if (cfg.platform != null && cfg.platform !== "" && !(cfg.platform in PLATFORMS))
     errors.push(`unknown platform: ${cfg.platform} (use ${Object.keys(PLATFORMS).join(", ")})`);
-  if (cfg.mode != null && !["rpc", "custom"].includes(cfg.mode))
-    errors.push("mode must be rpc or custom");
-  if (cfg.mode === "custom" && !String(cfg.custom_status?.message || "").trim()
+  if (cfg.mode != null && !["rpc", "custom", "both"].includes(cfg.mode))
+    errors.push("mode must be rpc, custom or both");
+  if (["custom", "both"].includes(cfg.mode)
+      && !String(cfg.custom_status?.message || "").trim()
       && !String(cfg.custom_status?.emoji_name || "").trim())
     errors.push("custom status needs a message or an emoji");
   const pc = Number(cfg.party_current || 0), pm = Number(cfg.party_max || 0);
@@ -337,7 +339,7 @@ export function normalizeConfig(input = {}) {
       ? cfg.rotator.entries.slice(0, 20).map(normalizeEntry) : [],
     shuffle: !!cfg.rotator?.shuffle,
   };
-  cfg.mode = cfg.mode === "custom" ? "custom" : "rpc";
+  cfg.mode = ["custom", "both"].includes(cfg.mode) ? cfg.mode : "rpc";
   if (!(cfg.platform in PLATFORMS)) cfg.platform = "desktop";
   cfg.custom_status = normalizeCustomStatus(cfg.custom_status);
   cfg.party_current = Math.max(0, Math.floor(Number(cfg.party_current) || 0));
@@ -633,6 +635,10 @@ export function pickRotatorEntry(cfg, startedAtMs, nowMs) {
     position -= durations[i] * 1000;
   }
   const { duration_seconds, ...entry } = r.entries[index];
+  // Multi status: the rotator cycles the RPC activity while the custom
+  // status stays fixed — an entry's own mode/custom_status never
+  // replaces the pair the user set up in "both" mode.
+  if (cfg.mode === "both") { delete entry.mode; delete entry.custom_status; }
   return { config: normalizeConfig({ ...cfg, ...entry, rotator: cfg.rotator }), index };
 }
 
@@ -986,7 +992,8 @@ export function buildActivity(cfg, applicationId, startedAtMs, nowMs, ctx = {}) 
   if (cfg.mode === "custom") {
     // Type 4 Custom Status: name is always "Custom Status", the message
     // travels in state, emoji beside it. One activity per headless
-    // session, so this replaces the RPC activity while the mode is on.
+    // session, so in "both" mode this gets its own session next to the
+    // RPC activity's (see buildActivities).
     const cs = cfg.custom_status || {};
     const activity = {
       name: "Custom Status",
@@ -1045,6 +1052,26 @@ export function buildActivity(cfg, applicationId, startedAtMs, nowMs, ctx = {}) 
 }
 
 /**
+ * Every activity a config wants live, as [{ kind, activity }]. "rpc" and
+ * "custom" yield one; "both" (multi status) yields the RPC activity AND
+ * the type-4 custom status. Each kind gets its own headless session —
+ * Discord carries one activity per session — so the worker posts these
+ * one by one and stores one session token per kind.
+ */
+export function buildActivities(cfg, applicationId, startedAtMs, nowMs, ctx = {}) {
+  if (cfg.mode === "custom")
+    return [{ kind: "custom",
+              activity: buildActivity(cfg, applicationId, startedAtMs, nowMs, ctx) }];
+  const rpc = { kind: "rpc",
+    activity: buildActivity({ ...cfg, mode: "rpc" }, applicationId,
+                            startedAtMs, nowMs, ctx) };
+  if (cfg.mode !== "both") return [rpc];
+  return [rpc, { kind: "custom",
+    activity: buildActivity({ ...cfg, mode: "custom" }, applicationId,
+                            startedAtMs, nowMs, ctx) }];
+}
+
+/**
  * Snapshot of everything persisted for a user record. The cron heartbeat
  * compares before/after and only writes to KV when something actually
  * changed (session-token rotation, token refresh, error state) — a steady
@@ -1059,6 +1086,7 @@ export function recordSnapshot(record) {
     started_at: record.started_at ?? 0,
     config_updated_at: record.config_updated_at ?? 0,
     session_token: record.session_token ?? null,
+    session_token_custom: record.session_token_custom ?? null,
     // Home reads the last confirmed activity even when a rotation keeps
     // the same session token. Ignore unrelated gateway metadata.
     activity: record.last_echo ? [
@@ -1066,6 +1094,10 @@ export function recordSnapshot(record) {
       record.last_echo.state, record.last_echo.assets?.large_image,
       record.last_echo.emoji?.name, record.last_echo.party?.size,
       record.last_echo.timestamps?.start, record.last_echo.timestamps?.end,
+    ] : null,
+    activity_custom: record.last_echo_custom ? [
+      record.last_echo_custom.type, record.last_echo_custom.name,
+      record.last_echo_custom.state, record.last_echo_custom.emoji?.name,
     ] : null,
     last_error: record.last_error ?? null,
     quiet: !!record.quiet,
@@ -1106,6 +1138,8 @@ export function mergeHeartbeatRecord(heartbeat, latest) {
       ...latest,
       tokens: heartbeat.tokens,
       session_token: heartbeat.session_token ?? latest.session_token ?? null,
+      session_token_custom: heartbeat.session_token_custom
+        ?? latest.session_token_custom ?? null,
       last_error: heartbeat.last_error ?? null,
       quiet: !!heartbeat.quiet,
     },

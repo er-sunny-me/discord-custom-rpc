@@ -615,6 +615,7 @@ function renderDashboard(){
   const p=me.profile;
   const av=p.avatar?'<img src="'+discordImage(p,"avatars",p.avatar,128)+'" alt="">':esc(p.username[0].toUpperCase());
   const isCustom=cfg.mode==="custom";
+  const isBoth=cfg.mode==="both";
 
   $("#app").innerHTML='<div class="grid">'
   +'<nav id="sections" aria-label="Dashboard">'+navigation()+'</nav>'
@@ -626,8 +627,9 @@ function renderDashboard(){
     +'<div id="sec_activity" class="sec-pane">'
   +'<div class="toolbar">'
     +'<div class="seg" role="group" aria-label="Presence mode">'
-      +'<button type="button" id="m_rpc" class="'+(!isCustom?"active":"")+'" onclick="setMode(\\'rpc\\')">Rich Presence</button>'
+      +'<button type="button" id="m_rpc" class="'+(!isCustom&&!isBoth?"active":"")+'" onclick="setMode(\\'rpc\\')">Rich Presence</button>'
       +'<button type="button" id="m_custom" class="'+(isCustom?"active":"")+'" onclick="setMode(\\'custom\\')">Custom Status</button>'
+      +'<button type="button" id="m_both" class="'+(isBoth?"active":"")+'" title="Game activity and custom status together" onclick="setMode(\\'both\\')">Both</button>'
     +'</div>'
     +'<div class="chips">'
       +'<label class="switch-lbl" title="Automatically push edits to Discord while live"><input type="checkbox" id="chk_auto" '+(autoApply?"checked":"")+' onchange="autoApply=this.checked;if(!autoApply)clearTimeout(autoTimer)"> Auto-apply live</label>'
@@ -678,8 +680,8 @@ function renderDashboard(){
       +'</div>'
     +'</div>'
   // CUSTOM STATUS MODE
-  +'<div id="custom_workspace" class="'+(isCustom?"":"hidden")+'">'
-    +'<div class="banner-note banner-info"><span><strong>Custom Status mode</strong> shows an emoji + text bubble under your username instead of a game activity.</span></div>'
+  +'<div id="custom_workspace" class="'+(isCustom||isBoth?"":"hidden")+'">'
+    +'<div class="banner-note banner-info"><span>'+(isBoth?"<strong>Both mode</strong> shows the game activity above and this emoji + text bubble under your username, at the same time.":"<strong>Custom Status mode</strong> shows an emoji + text bubble under your username instead of a game activity.")+'</span></div>'
     +field("f_cs_msg","Custom status message",cfg.custom_status?.message||"","Chilling · {time} · {weather}",128,{clearable:true})
     +'<div class="field-row">'
       +field("f_cs_emoji","Emoji (paste any emoji)",cfg.custom_status?.emoji_name||"","🔥",0,{clearable:true})
@@ -854,7 +856,7 @@ function renderDashboard(){
         +'</div>'
       +'</div>'
     +'</div>'
-  +'<input type="hidden" id="f_mode" value="'+(isCustom?"custom":"rpc")+'">'
+  +'<input type="hidden" id="f_mode" value="'+(isCustom?"custom":isBoth?"both":"rpc")+'">'
   +'</section>'
 
   // RIGHT COLUMN: LIVE DISCORD PREVIEW
@@ -921,8 +923,9 @@ function setMode(m){
   $("#resetFields").classList.toggle("hidden",m==="custom");
   $("#m_rpc").className=m==="rpc"?"active":"";
   $("#m_custom").className=m==="custom"?"active":"";
+  $("#m_both").className=m==="both"?"active":"";
   $("#rpc_workspace").classList.toggle("hidden",m==="custom");
-  $("#custom_workspace").classList.toggle("hidden",m!=="custom");
+  $("#custom_workspace").classList.toggle("hidden",m==="rpc");
   lastFocusId=m==="custom"?"f_cs_msg":"f_details";
   onEdit();
 }
@@ -1547,7 +1550,9 @@ function preview(){
       :durs.map((_,i)=>i);
     let idx=order[order.length-1];
     for(const i of order){if(pos<durs[i]){idx=i;break;}pos-=durs[i];}
+    const bothMode=c.mode==="both",bothCs=c.custom_status;
     Object.assign(c,rot.entries[idx]);
+    if(bothMode){c.mode="both";c.custom_status=bothCs;}
     rotNote="Rotator "+(idx+1)+"/"+rot.entries.length+" · this one "+durs[idx]+"s"
       +(rot.shuffle?" · shuffle on":"");
   }
@@ -1557,7 +1562,7 @@ function preview(){
     ?'<img src="https://cdn.discordapp.com/emojis/'+esc(c.custom_status.emoji_id)+'.png?size=32" alt="">'
     :(c.custom_status.emoji_name?esc(c.custom_status.emoji_name):"");
   const csLine=(csEmoji||csMsg)?(csEmoji+(csEmoji&&csMsg?" ":"")+esc(csMsg)):"";
-  $("#pv_custom").innerHTML=c.mode==="custom"?csLine:"";
+  $("#pv_custom").innerHTML=c.mode==="rpc"?"":csLine;
   $("#pv_act_wrap").style.display=c.mode==="custom"?"none":"";
 
   if(c.mode==="custom"){
@@ -1600,9 +1605,11 @@ function preview(){
       name:rName, type:c.type, platform:c.platform,
       details:rDetails||undefined, state:rState||undefined,
       large_image:c.large_image||undefined,
-      buttons:c.buttons.length?c.buttons:undefined
+      buttons:c.buttons.length?c.buttons:undefined,
+      custom_status:c.mode==="both"?{emoji:c.custom_status.emoji_name||null,state:csMsg}:undefined
     },
-    discord_echoed:me?.echoed||null
+    discord_echoed:me?.echoed||null,
+    discord_echoed_custom:me?.echoed_custom||null
   },null,2);
 
   const bnote=$("#btn_status_note");

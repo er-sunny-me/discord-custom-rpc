@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { base64, copilot, limitedBytes } from "./copilot.js";
 export { CopilotQuota } from "./quota.js";
@@ -133,13 +133,22 @@ async function placeholderCtx(config) {
   } catch { return ctx; }
 }
 
-async function postHeadlessSession(env, record) {
-  const now = Date.now();
-  const { config } = pickRotatorEntry(record.config, record.started_at, now);
-  const ctx = await placeholderCtx(config);
-  const activity = buildActivity(config, env.DISCORD_CLIENT_ID, record.started_at, now, ctx);
+// Multi status ("both" mode): the RPC activity and the type-4 custom
+// status each get their own headless session, because one session
+// carries exactly one activity. Tokens/echoes are stored per kind;
+// the RPC kind keeps the original field names so old records work.
+const SESSION_KEYS = {
+  rpc: ["session_token", "last_echo"],
+  custom: ["session_token_custom", "last_echo_custom"],
+};
+const hasSession = (record) =>
+  !!(record.session_token || record.session_token_custom);
+const echoedOf = (record) => record.last_echo || record.last_echo_custom || null;
+
+async function postOneSession(env, record, kind, activity) {
+  const [tokenKey, echoKey] = SESSION_KEYS[kind];
   const body = { activities: [activity] };
-  if (record.session_token) body.token = record.session_token;
+  if (record[tokenKey]) body.token = record[tokenKey];
   const doPost = () => fetch(DISCORD_API + "/users/@me/headless-sessions", {
     method: "POST",
     headers: { Authorization: "Bearer " + record.tokens.access_token, "Content-Type": "application/json" },
@@ -174,12 +183,32 @@ async function postHeadlessSession(env, record) {
     throw err;
   }
   const data = await res.json();
-  if (data.token) record.session_token = data.token;
-  record.last_echo = data?.activities?.[0] || null;
+  if (data.token) record[tokenKey] = data.token;
+  record[echoKey] = data?.activities?.[0] || null;
   // Verify the echo: a reused session token can leave the OLD name/details
   // on the profile even though Discord answered 200.
   const echoError = activityEchoError(activity, data);
-  if (echoError) throw new Error(echoError);
+  if (echoError)
+    throw new Error(kind === "custom" ? "Custom status: " + echoError : echoError);
+}
+
+async function postHeadlessSession(env, record) {
+  const now = Date.now();
+  const { config } = pickRotatorEntry(record.config, record.started_at, now);
+  const ctx = await placeholderCtx(config);
+  const wanted = buildActivities(config, env.DISCORD_CLIENT_ID,
+                                 record.started_at, now, ctx);
+  // A kind the config no longer wants (mode switched away from "both",
+  // or an old custom-only session sitting in the RPC token field) must
+  // not linger on the profile next to the new status.
+  for (const kind of Object.keys(SESSION_KEYS))
+    if (!wanted.some((w) => w.kind === kind) && record[SESSION_KEYS[kind][0]])
+      await deleteOneSession(record, kind);
+  // Sequential: if Discord refuses the second session, the first is
+  // already live and its token is on the record for the caller to save;
+  // the error names what failed instead of claiming both stuck.
+  for (const { kind, activity } of wanted)
+    await postOneSession(env, record, kind, activity);
 }
 const LOGIN_EXPIRED = "Discord login expired or was revoked — log in again, then press Start.";
 
@@ -206,12 +235,13 @@ async function applyStatus(env, id, record, forceReplace = false) {
   return record;
 }
 
-async function deleteHeadlessSession(record) {
-  if (!record.session_token) return;
+async function deleteOneSession(record, kind) {
+  const [tokenKey, echoKey] = SESSION_KEYS[kind];
+  if (!record[tokenKey]) return;
   const res = await fetch(DISCORD_API + "/users/@me/headless-sessions/delete", {
     method: "POST",
     headers: { Authorization: "Bearer " + record.tokens.access_token, "Content-Type": "application/json" },
-    body: JSON.stringify({ token: record.session_token }),
+    body: JSON.stringify({ token: record[tokenKey] }),
   });
   if (!res.ok && res.status !== 404) {
     const error = new Error("Discord could not clear the activity (" + res.status + "). Please retry.");
@@ -220,8 +250,21 @@ async function deleteHeadlessSession(record) {
       error.retryAfter = parseRetryAfter(await res.text(), res.headers.get("Retry-After")) || 6;
     throw error;
   }
-  record.session_token = null;
-  record.last_echo = null;
+  record[tokenKey] = null;
+  record[echoKey] = null;
+}
+
+// Delete every session the record holds (RPC + custom). Both deletes are
+// attempted even when one fails, so Stop/quiet/AutoStop never leave the
+// custom status behind because the RPC delete hiccuped; the first error
+// is rethrown for the caller to report and retry.
+async function deleteHeadlessSession(record) {
+  let firstError = null;
+  for (const kind of Object.keys(SESSION_KEYS)) {
+    try { await deleteOneSession(record, kind); }
+    catch (e) { firstError ??= e; }
+  }
+  if (firstError) throw firstError;
 }
 
 // Profile schedule: when a boundary has passed since the last fired
@@ -256,7 +299,7 @@ async function applyIfActive(env, id, record) {
   if (record.active) {
     try {
       if (isQuietTime(record.config, Date.now())) {
-        if (record.session_token) {
+        if (hasSession(record)) {
           await ensureFreshToken(env, id, record);
           await deleteHeadlessSession(record);
         }
@@ -287,7 +330,7 @@ async function startPresence(env, id, record) {
   const { applied, retryAfter } = await applyIfActive(env, id, record);
   if (!applied && record.last_error) {
     // Keep a session we already had (or Discord just created) controllable.
-    record.active = record.active && !!record.session_token;
+    record.active = record.active && hasSession(record);
     await saveUser(env, id, record, prevActive);
     return json({ error: record.last_error, retry_after: retryAfter },
                 retryAfter ? 429 : record.last_error === LOGIN_EXPIRED ? 401 : 502);
@@ -297,7 +340,7 @@ async function startPresence(env, id, record) {
   return json({ ok: true, active: true, quiet: !!record.quiet,
     config: record.config, config_version: record.config_updated_at,
     started_at: record.started_at, last_error: record.last_error,
-    echoed: record.last_echo || null,
+    echoed: echoedOf(record), echoed_custom: record.last_echo_custom || null,
     autostop_next: autostopDeadline(record.config, record.started_at, Date.now()) });
 }
 
@@ -367,7 +410,7 @@ async function commitCopilot(request,env,id,record){
   if(!profileOnly){
     if(!active){
       try{
-        if(record.session_token){
+        if(hasSession(record)){
           await ensureFreshToken(env,id,record);
           await deleteHeadlessSession(record);
         }
@@ -386,12 +429,12 @@ async function commitCopilot(request,env,id,record){
       record.active=true;
       if(!wasActive)record.started_at=Date.now();
       await applyIfActive(env,id,record);
-      if(record.last_error&&!wasActive&&!record.session_token)record.active=false;
+      if(record.last_error&&!wasActive&&!hasSession(record))record.active=false;
     }
   }
   await saveUser(env,id,record,wasActive);
   return json({...summary,active:!!record.active,quiet:!!record.quiet,started_at:record.started_at,
-    echoed:record.last_echo||null,last_error:record.last_error||null,config_version:record.config_updated_at,
+    echoed:echoedOf(record),echoed_custom:record.last_echo_custom||null,last_error:record.last_error||null,config_version:record.config_updated_at,
     autostop_next:record.active?autostopDeadline(record.config,record.started_at,Date.now()):null,
     previous:{backup:previous,active:wasActive}});
 }
@@ -618,7 +661,7 @@ export default {
                         : null,
                       next_scheduled_switch: nextScheduleEntry(record.config, Date.now()),
                       profiles: Object.keys(normalizeProfiles(record.profiles)),
-                      echoed: record.last_echo || null });
+                      echoed: echoedOf(record), echoed_custom: record.last_echo_custom || null });
 
       const starting = path === "/api/start" && request.method === "POST";
       // Start may carry the draft so that validation and activation use
@@ -648,7 +691,7 @@ export default {
                           ? autostopDeadline(merged.config, merged.started_at, Date.now())
                           : null,
                         retry_after: retryAfter, last_error: merged.last_error || null,
-                        echoed: merged.last_echo || null });
+                        echoed: echoedOf(merged), echoed_custom: merged.last_echo_custom || null });
         }
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, config: cfg, config_version: record.config_updated_at, applied, active: !!record.active, quiet: !!record.quiet,
@@ -656,7 +699,7 @@ export default {
                         ? autostopDeadline(cfg, record.started_at, Date.now())
                         : null,
                       retry_after: retryAfter, last_error: record.last_error || null,
-                      echoed: record.last_echo || null });
+                      echoed: echoedOf(record), echoed_custom: record.last_echo_custom || null });
       }
 
       let body;
@@ -768,7 +811,7 @@ export default {
                       active: !!record.active, quiet: !!record.quiet, retry_after: retryAfter,
                       profiles: Object.keys(profiles),
                       last_error: record.last_error || null,
-                      echoed: record.last_echo || null });
+                      echoed: echoedOf(record), echoed_custom: record.last_echo_custom || null });
       }
 
       // Backup: download the whole setup (config + profiles) as one JSON
@@ -808,7 +851,7 @@ export default {
                       active: !!record.active, quiet: !!record.quiet, retry_after: retryAfter,
                       profiles: Object.keys(result.profiles),
                       last_error: record.last_error || null,
-                      echoed: record.last_echo || null });
+                      echoed: echoedOf(record), echoed_custom: record.last_echo_custom || null });
       }
 
       if (starting) return startPresence(env, id, record);
@@ -816,7 +859,7 @@ export default {
       if (path === "/api/stop" && request.method === "POST") {
         const prevActive = !!record.active;
         try {
-          if (record.session_token) {
+          if (hasSession(record)) {
             await ensureFreshToken(env, id, record);
             await deleteHeadlessSession(record);
           }
@@ -878,7 +921,7 @@ export default {
         if (isQuietTime(record.config, Date.now())) {
           const latestQuiet = await loadUser(env, id).catch(() => null);
           if (!isNewerConfig(latestQuiet, record)) {
-            if (record.session_token || !record.quiet || scheduleChanged) {
+            if (hasSession(record) || !record.quiet || scheduleChanged) {
               record = await ensureFreshToken(env, id, record).catch(() => record);
               await deleteHeadlessSession(record);
               record.quiet = true;

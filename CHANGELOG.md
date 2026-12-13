@@ -1,5 +1,32 @@
 # Changelog
 
+## v2.29.0 — 2026-12-13
+
+- **Multi status in cloud mode: game activity + custom status at the
+  same time.** The dashboard's presence mode gains **Both** next to
+  Rich Presence / Custom Status. One headless session carries one
+  activity, so "both" runs two sessions — one per activity, each with
+  its own stored session token and echo verification; the heartbeat
+  re-posts both, Stop/quiet hours/AutoStop clear both, and switching
+  away from Both deletes the leftover session. The rotator cycles the
+  RPC activity while the custom status stays fixed; profiles and
+  backups carry the mode like any other setting. Local IPC mode still
+  shows one activity, so importing a "both" backup locally keeps the
+  game activity and warns that the custom status was dropped.
+- **Copilot game changes actually change the game.** "Minecraft PS5
+  par laga do" could answer "Minecraft on PS5 ready." while only the
+  platform changed and the old activity (name, artwork, details,
+  buttons) stayed, when the model dropped the plan's game field. The
+  prompt now insists on it, and the client falls back to the game
+  named in the patch or in the user's own message, resolving artwork
+  and lines from the game library. Game/app applies also set the
+  curated buttons and party size instead of leaving the old ones.
+- Tests: 220 → 222 Python ("both" backup import warns and keeps the
+  game activity) and 80 → 86 cloud (both-mode activities/validation,
+  rotator keeps custom fixed, backup round-trip, snapshot/merge keep
+  the custom token, two-session start/heartbeat/stop, mode switch
+  clears the custom session, Copilot game-change regression).
+
 ## v2.28.0 — 2026-12-13
 
 - **Rotator entries: per-entry activity type in both dashboards, and

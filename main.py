@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.28.0"
+VERSION = "2.29.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
@@ -856,15 +856,26 @@ def _activity_cloud_to_local(cfg: dict, warnings: list[str],
                              where: str) -> dict:
     """Convert the activity fields present in a cloud config/entry."""
     out: dict = {}
-    if cfg.get("mode") == "custom":
+    if cfg.get("mode") in ("custom", "both"):
         custom = cfg.get("custom_status") or {}
         message = str(custom.get("message") or "").strip()
-        if message:
-            out["details"] = message[:MAX_TEXT]
-        _warn(warnings, f"{where}custom status imported as a normal "
-                        "activity (local IPC has no custom-status mode"
-                        + (", emoji dropped" if custom.get("emoji_name") else "")
-                        + ").")
+        if cfg.get("mode") == "both":
+            # Multi status is cloud-only: local IPC carries one activity,
+            # so the game activity imports and the custom status cannot.
+            _warn(warnings, f"{where}multi status (\"both\") imported as "
+                            "the game activity only — local IPC shows one "
+                            "activity, so the custom status"
+                            + (f' "{message}"' if message else "")
+                            + " was dropped"
+                            + (", emoji included" if custom.get("emoji_name")
+                               else "") + ".")
+        else:
+            if message:
+                out["details"] = message[:MAX_TEXT]
+            _warn(warnings, f"{where}custom status imported as a normal "
+                            "activity (local IPC has no custom-status mode"
+                            + (", emoji dropped" if custom.get("emoji_name")
+                               else "") + ").")
     if "type" in cfg:
         out["activity_type"] = cfg["type"]
     if "platform" in cfg:

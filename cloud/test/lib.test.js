@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   validateActivity, validateConfig, normalizeConfig,
-  pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
+  pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, buildActivities, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
   parseHHMM, isQuietTime, nextQuietTransition, autostopDeadline,
   dueScheduleEntry, nextScheduleEntry,
@@ -964,4 +964,63 @@ test("placeholder typo validation mirrors local mode", () => {
   const errs = validateConfig(normalizeConfig({ rotator: { enabled: true,
     interval_seconds: 60, entries: [{ details: "ok" }, { state: "{tim}" }] } }));
   assert.ok(errs.some((e) => e.includes("rotator entry 2")), errs.join("; "));
+});
+
+test("both mode builds RPC + custom activities for two sessions", () => {
+  const cfg = normalizeConfig({ mode: "both", name: "ELDEN RING",
+    details: "Boss fight", platform: "ps5",
+    custom_status: { message: "GG {city}", emoji_name: "🔥" },
+    place: { city: "Delhi", country: "India", timezone: "Asia/Kolkata" } });
+  assert.equal(cfg.mode, "both");
+  assert.deepEqual(validateConfig(cfg), []);
+  const acts = buildActivities(cfg, "1", NOW, NOW, { city: "Delhi" });
+  assert.deepEqual(acts.map((a) => a.kind), ["rpc", "custom"]);
+  assert.equal(acts[0].activity.name, "ELDEN RING");
+  assert.equal(acts[0].activity.type, 0);
+  assert.equal(acts[0].activity.timestamps.start, String(NOW)); // ms
+  assert.equal(acts[1].activity.type, 4);
+  assert.equal(acts[1].activity.state, "GG Delhi");
+  // Single modes still yield exactly one activity.
+  assert.deepEqual(buildActivities(normalizeConfig({}), "1", NOW, NOW)
+    .map((a) => a.kind), ["rpc"]);
+  assert.deepEqual(buildActivities(normalizeConfig({ mode: "custom",
+    custom_status: { message: "hi" } }), "1", NOW, NOW)
+    .map((a) => a.kind), ["custom"]);
+  // Both without a custom message/emoji is refused, like custom mode.
+  assert.ok(validateConfig(normalizeConfig({ mode: "both" })).length > 0);
+  assert.ok(validateActivity({ name: "x", mode: "multi" }).length > 0);
+});
+
+test("both mode: rotator cycles RPC side, custom status stays fixed", () => {
+  const cfg = normalizeConfig({ mode: "both", name: "Game",
+    custom_status: { message: "fixed" },
+    rotator: { enabled: true, interval_seconds: 60, entries: [
+      { details: "one", mode: "custom",
+        custom_status: { message: "entry tries to replace" } },
+      { details: "two" } ] } });
+  const first = pickRotatorEntry(cfg, NOW, NOW).config;
+  assert.equal(first.mode, "both");
+  assert.equal(first.details, "one");
+  assert.equal(first.custom_status.message, "fixed");
+  const second = pickRotatorEntry(cfg, NOW, NOW + 61000).config;
+  assert.equal(second.details, "two");
+  assert.equal(second.custom_status.message, "fixed");
+});
+
+test("both mode survives backup round-trip; snapshot/merge keep custom token", () => {
+  const cfg = { mode: "both", name: "Game",
+                custom_status: { message: "hi" } };
+  const parsed = parseBackup(makeBackup(cfg, { P: cfg }));
+  assert.equal(parsed.errors, undefined);
+  assert.equal(parsed.config.mode, "both");
+  assert.equal(parsed.profiles.P.mode, "both");
+  const before = recordSnapshot({ session_token: "a" });
+  assert.ok(recordChanged(before,
+    { session_token: "a", session_token_custom: "b" }));
+  const merged = mergeHeartbeatRecord(
+    { config_updated_at: 1, tokens: {}, session_token: "a",
+      session_token_custom: "b" },
+    { config_updated_at: 2, config: {} });
+  assert.equal(merged.configWasNewer, true);
+  assert.equal(merged.record.session_token_custom, "b");
 });

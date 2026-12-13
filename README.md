@@ -33,7 +33,13 @@ supposed to work.
 Want the status alive while your PC sleeps? Deploy the included
 **Cloudflare Worker** ([`cloud/`](cloud/README.md)) on the free tier:
 login with Discord (official OAuth2), edit in the dashboard, press Start —
-a cron heartbeat keeps your presence up 24/7, rotator included. Tokens are
+a cron heartbeat keeps your presence up 24/7, rotator included. Cloud
+mode also does **multi status**: pick **Both** in the dashboard and the
+game activity and your custom status (emoji + text bubble) show at the
+same time, as two headless sessions; the rotator cycles the activity
+while the custom status stays fixed. (Local IPC mode shows one activity
+only, so a "both" backup imported locally keeps the game activity and
+warns that the custom status was dropped.) Tokens are
 AES-GCM-encrypted in your own KV; no user token, no selfbot, no paid plan.
 
 Honest catch, up front: Discord retired the narrow `activities.write`

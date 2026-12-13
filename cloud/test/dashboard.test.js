@@ -30,3 +30,41 @@ test("Editing the activity preserves an imported animated custom emoji",()=>{
   const custom_status={emoji_name:"dance",emoji_id:"12345",animated:true};
   assert.equal(roundTrip({custom_status}).custom_status.animated,true);
 });
+
+test("Copilot game change replaces name/artwork/lines even when plan drops game",async()=>{
+  const source=DASHBOARD_HTML.match(/<script>([\s\S]*)<\/script>/)[1].split("\nboot();")[0];
+  const base=normalizeConfig({name:"Grand Theft Auto VI",details:"Exploring Vice City",
+    state:"Leonida",platform:"desktop",
+    large_image:"https://example.com/gta6.png",large_text:"Grand Theft Auto VI",
+    small_image:"https://example.com/rockstar.png",small_text:"Rockstar Games",
+    buttons:[{label:"Grand Theft Auto VI",url:"https://www.rockstargames.com/VI"}],
+    party_current:0,party_max:0});
+  const makeContext=()=>({base,structuredClone,setInterval(){},window:{addEventListener(){}},
+    document:{addEventListener(){},querySelectorAll(){return[]},
+      getElementById(){return{value:""}}},
+    fetch:async(url)=>{
+      assert.match(String(url),/^\/api\/games\?q=Minecraft$/);
+      return {ok:true,json:async()=>({games:[{id:"1",name:"Minecraft",
+        icon:"https://cdn.discordapp.com/app-icons/1/mc.png",source:"discord"}]})};
+    }});
+  // Live bug: reply said "Minecraft on PS5 ready." but the plan carried
+  // only the platform patch, so GTA VI stayed. Message fallback + full
+  // game resolve must replace every old-game field.
+  const resolved=JSON.parse(JSON.stringify(await vm.runInNewContext(
+    source+"\naiResolve(base,{patch:{platform:'ps5'}},'Minecraft PS5 par laga do')",
+    makeContext())));
+  assert.equal(resolved.name,"Minecraft");
+  assert.equal(resolved.platform,"ps5");
+  assert.equal(resolved.large_image,"https://cdn.discordapp.com/app-icons/1/mc.png");
+  assert.equal(resolved.details,"Playing Survival");
+  assert.equal(resolved.state,"Overworld");
+  assert.deepEqual(resolved.buttons,[{label:"Minecraft.net",url:"https://www.minecraft.net"}]);
+  assert.equal(resolved.party_current,1);
+  assert.equal(resolved.party_max,8);
+  // Same when the model names the game only in patch.name.
+  const byPatch=await vm.runInNewContext(
+    source+"\naiResolve(base,{patch:{name:'Minecraft',platform:'ps5'}})",makeContext());
+  assert.equal(byPatch.name,"Minecraft");
+  assert.equal(byPatch.details,"Playing Survival");
+  assert.equal(byPatch.buttons[0].label,"Minecraft.net");
+});

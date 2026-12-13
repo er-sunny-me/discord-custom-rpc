@@ -137,11 +137,11 @@ function aiPaint(){
   }else if(p?.result){
     const {result:r,body:b}=p;
     const c=b.action==="save_profile"?b.config:r.config;
-    const status=c.mode==="custom"?[c.custom_status.emoji_name,c.custom_status.message]:[c.name,c.details,c.state];
+    const status=c.mode==="custom"?[c.custom_status.emoji_name,c.custom_status.message]:c.mode==="both"?[c.name,c.details,c.state,[c.custom_status.emoji_name,c.custom_status.message].filter(Boolean).join(" ")]:[c.name,c.details,c.state];
     const changes=Object.entries(c).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(cfg[k]));
     html+='<div class="ai-card">'+(c.large_image?.startsWith("https://")?'<img class="ai-thumb" alt="" src="'+esc(c.large_image)+'" onerror="this.remove()">':"")+
       '<div class="ai-small">'+esc(b.action.replaceAll("_"," "))+" "+esc(b.profile||"")+' · '+(r.active?"On":"Off")+'</div>'+
-      '<h3>'+esc(c.mode==="custom"?"Custom status":(TYPES[c.type]||"Playing")+" · "+PLATFORMS[c.platform])+'</h3>'+
+      '<h3>'+esc(c.mode==="custom"?"Custom status":c.mode==="both"?"Both · "+(TYPES[c.type]||"Playing")+" · "+PLATFORMS[c.platform]:(TYPES[c.type]||"Playing")+" · "+PLATFORMS[c.platform])+'</h3>'+
       '<p class="ai-line">'+esc(status.filter(Boolean).join("\n"))+'</p>'+
       (r.names.length?'<p class="ai-line">Profiles: '+esc(r.names.join(", "))+'</p>':"")+
       (r.overwrite.length?'<strong>Replace '+esc(r.overwrite.join(", "))+'?</strong>':"")+
@@ -161,13 +161,42 @@ function aiPaint(){
 function aiFill(i){$("#aiPrompt").value=aiSamples[i][1];$("#aiPrompt").focus()}
 function aiDismiss(){aiPending=null;aiPaint()}
 
-async function aiResolve(base,part){
+// Known-game scan of the user's own words. The model sometimes answers
+// "Minecraft on PS5 ready." with only a platform patch and no game
+// field; without this fallback the old activity (name, artwork,
+// details, buttons) silently stayed. Longest key wins so
+// "grand theft auto vi" beats "gta vi" style prefixes.
+function aiGameInMessage(message){
+  const text=" "+String(message||"").toLowerCase().replace(/[^a-z0-9]+/g," ")+" ";
+  let best="";
+  for(const g of GAME_PRESENCE){
+    const key=g.k.replace(/[^a-z0-9]+/g," ").trim();
+    if(key.length>best.length&&text.includes(" "+key+" "))best=key;
+  }
+  if(!best)return "";
+  const pretty={pubg:"PUBG",bgmi:"BGMI",dota:"Dota 2"};
+  return pretty[best]||best.replace(/\b\w/g,ch=>ch.toUpperCase());
+}
+
+async function aiResolve(base,part,message=""){
   const c=structuredClone(base);
   let game=part.game||"";
+  let gameFromMessage=false;
+  const sameName=(a,b)=>String(a||"").trim().toLowerCase()===String(b||"").trim().toLowerCase();
+  // Model named the new game only in patch.name: resolve artwork and
+  // lines for it instead of keeping the previous game's.
+  if(!game&&!part.app&&part.patch?.name&&!sameName(part.patch.name,base.name))
+    game=String(part.patch.name).trim();
+  // Model dropped the game entirely: trust the user's message when it
+  // names a known game different from the current activity.
+  if(!game&&!part.app&&message){
+    const found=aiGameInMessage(message);
+    if(found&&!sameName(found,base.name)){game=found;gameFromMessage=true;}
+  }
   if(/^(gta|grand theft auto)\s*(5|v)$/i.test(game))game="Grand Theft Auto V";
   if(game||part.app){
-    Object.assign(c,{mode:"rpc",type:"playing",small_image:"",small_text:"",stream_url:"",
-      party_current:0,party_max:0,rotator:{...c.rotator,enabled:false}});
+    Object.assign(c,{mode:c.mode==="both"?"both":"rpc",type:"playing",small_image:"",small_text:"",stream_url:"",
+      party_current:0,party_max:0,buttons:[],rotator:{...c.rotator,enabled:false}});
     if(game){
       const hits=await api("/api/games?q="+encodeURIComponent(game)).catch(()=>({games:[]}));
       const title=game.toLowerCase();
@@ -175,13 +204,19 @@ async function aiResolve(base,part){
       const fallback=title==="grand theft auto v"?siteFavicon("https://rockstargames.com"):"";
       const icon=hit?.icon||fallback;
       const info=matchGamePresence(game,hit?.source,hit?.id,icon);
-      Object.assign(c,{name:game,large_image:icon,large_text:game,details:info.details,state:info.state,
-        small_image:icon?info.small_image:"",small_text:info.small_text});
+      // A message-scanned key is lowercase ("minecraft"); the library's
+      // canonical name wins. A model-supplied title stays as given.
+      const name=gameFromMessage?(hit?.name||game):game;
+      Object.assign(c,{name,large_image:icon,large_text:name,details:info.details,state:info.state,
+        small_image:icon?info.small_image:"",small_text:info.small_text,
+        buttons:info.buttons||[],
+        party_current:info.party?.[0]||0,party_max:info.party?.[1]||0});
     }else{
       const app=APPS.find(a=>a[0].toLowerCase()===part.app.toLowerCase());
       if(!app)throw Error("I couldn't find that app. Try its name from Game library.");
       Object.assign(c,{name:app[0],type:app[2],large_image:siteFavicon("https://"+app[1]),
-        large_text:app[0],details:app[3],state:""});
+        large_text:app[0],details:app[3],state:"",
+        buttons:app[4]&&app[5]?[{label:app[4],url:app[5]}]:[]});
     }
   }
   if(part.city){
@@ -231,7 +266,7 @@ function aiSend(message,again=false){
     if(activeTab!=="copilot")throw Error("Open Copilot and regenerate to preview this change.");
     if((me.config_version||0)!==version||JSON.stringify(current)!==JSON.stringify(collect()))throw Error("Your settings changed. Regenerate with the new draft.");
     if(refining&&prior.body.action==="start"&&plan.action==="update")plan.action="start";
-    await aiPrepare(plan,seq,agent,draft);
+    await aiPrepare(plan,seq,agent,draft,prompt);
   });
 }
 function aiSpecial(){
@@ -246,12 +281,12 @@ function aiIdea(i){
   const patch=aiPending.ideas[i];
   aiTask(seq=>aiPrepare({action:"update",patch},seq,false));
 }
-async function aiPrepare(plan,seq,agent,base){
+async function aiPrepare(plan,seq,agent,base,message=""){
   const {action,profile}=plan;
   const version=me.config_version||0;
   const current=collect(),fingerprint=JSON.stringify(current);
   const draft=base||current;
-  const config=await aiResolve(draft,plan);
+  const config=await aiResolve(draft,plan,message);
   const profiles=[];
   for(const part of plan.profiles||[]){
     const base={...draft,place:config.place,quiet_hours:config.quiet_hours,profile_schedule:[]};
