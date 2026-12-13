@@ -2,7 +2,7 @@
 // Official Discord OAuth2 only. No user tokens, no selfbot, ever.
 //
 // Flow: Login with Discord (OAuth2) -> edit activity in dashboard -> Start.
-// A cron trigger (every minute) re-posts the headless session so the status
+// A cron trigger (every two minutes) re-posts the headless session so the status
 // stays alive 24/7 while your PC is off. Stop deletes the headless session.
 //
 // Secrets (wrangler secret put): DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET,
@@ -48,15 +48,28 @@ async function loadUser(env, id) {
   const raw = await env.RPC_KV.get("user:" + id);
   return raw ? decryptJSON(env.SESSION_SECRET, raw) : null;
 }
-// prevActive: pass the record's active flag from before this save; when it
-// did not flip, the "active" index needs no read or write at all.
+// Separate membership keys prevent simultaneous starts from replacing
+// each other's IDs. An inactive record is always skipped by the heartbeat.
 async function saveUser(env, id, record, prevActive) {
-  await env.RPC_KV.put("user:" + id, await encryptJSON(env.SESSION_SECRET, record));
-  if (prevActive !== undefined && prevActive === !!record.active) return;
-  const active = JSON.parse((await env.RPC_KV.get("active")) || "[]");
-  const has = active.includes(id);
-  if (record.active && !has) { active.push(id); await env.RPC_KV.put("active", JSON.stringify(active)); }
-  if (!record.active && has) await env.RPC_KV.put("active", JSON.stringify(active.filter((x) => x !== id)));
+  const kv = env.RPC_KV;
+  const changed = prevActive !== !!record.active;
+  const encrypted = await encryptJSON(env.SESSION_SECRET, record);
+  if (changed && record.active) await kv.put("active:" + id, "1");
+  await kv.put("user:" + id, encrypted);
+  if (changed && !record.active) await kv.delete("active:" + id);
+}
+
+async function activeUserIds(kv) {
+  // Existing deployments may still have active users in the old index.
+  // Keep it read-only so a rollout doesn't interrupt their sessions.
+  const ids = new Set(JSON.parse(await kv.get("active") || "[]"));
+  let cursor;
+  do {
+    const page = await kv.list({ prefix: "active:", cursor });
+    for (const key of page.keys) ids.add(key.name.slice("active:".length));
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  return ids;
 }
 
 // ---------- discord api ----------
@@ -178,8 +191,8 @@ const LOGIN_EXPIRED = "Discord login expired or was revoked — log in again, th
 // cron heartbeat keeps the cheap token-update path.
 async function applyStatus(env, id, record, forceReplace = false) {
   record = await ensureFreshToken(env, id, record);
-  if (forceReplace) await deleteHeadlessSession(record);
   try {
+    if (forceReplace) await deleteHeadlessSession(record);
     await postHeadlessSession(env, record);
   } catch (e) {
     if (e.status !== 401) throw e;
@@ -193,12 +206,20 @@ async function applyStatus(env, id, record, forceReplace = false) {
 
 async function deleteHeadlessSession(record) {
   if (!record.session_token) return;
-  await fetch(DISCORD_API + "/users/@me/headless-sessions/delete", {
+  const res = await fetch(DISCORD_API + "/users/@me/headless-sessions/delete", {
     method: "POST",
     headers: { Authorization: "Bearer " + record.tokens.access_token, "Content-Type": "application/json" },
     body: JSON.stringify({ token: record.session_token }),
-  }).catch(() => {});
+  });
+  if (!res.ok && res.status !== 404) {
+    const error = new Error("Discord could not clear the activity (" + res.status + "). Please retry.");
+    error.status = res.status;
+    if (res.status === 429)
+      error.retryAfter = parseRetryAfter(await res.text(), res.headers.get("Retry-After")) || 6;
+    throw error;
+  }
   record.session_token = null;
+  record.last_echo = null;
 }
 
 // Profile schedule: when a boundary has passed since the last fired
@@ -230,17 +251,20 @@ function applyDueSchedule(record) {
 async function applyIfActive(env, id, record) {
   let applied = false;
   let retryAfter = null;
-  if (record.active && isQuietTime(record.config, Date.now())) {
-    record = await ensureFreshToken(env, id, record).catch(() => record);
-    await deleteHeadlessSession(record);
-    record.quiet = true;
-    record.last_error = null;
-  } else if (record.active) {
+  if (record.active) {
     try {
-      record = await applyStatus(env, id, record, true);
-      record.quiet = false;
+      if (isQuietTime(record.config, Date.now())) {
+        if (record.session_token) {
+          await ensureFreshToken(env, id, record);
+          await deleteHeadlessSession(record);
+        }
+        record.quiet = true;
+      } else {
+        record = await applyStatus(env, id, record, true);
+        record.quiet = false;
+        applied = true;
+      }
       record.last_error = null;
-      applied = true;
     } catch (e) {
       if (isPermanentAuthError(e)) { record.active = false; record.last_error = LOGIN_EXPIRED; }
       else record.last_error = e.message;
@@ -250,15 +274,42 @@ async function applyIfActive(env, id, record) {
   return { record, applied, retryAfter };
 }
 
+async function startPresence(env, id, record) {
+  const prevActive = !!record.active;
+  record.active = true;
+  record.started_at = Date.now();
+  record.config_updated_at = record.started_at;
+  record.last_error = null;
+  applyDueSchedule(record);
+  const scheduleError = record.last_error;
+  const { applied, retryAfter } = await applyIfActive(env, id, record);
+  if (!applied && record.last_error) {
+    // Keep a session we already had (or Discord just created) controllable.
+    record.active = record.active && !!record.session_token;
+    await saveUser(env, id, record, prevActive);
+    return json({ error: record.last_error, retry_after: retryAfter },
+                retryAfter ? 429 : record.last_error === LOGIN_EXPIRED ? 401 : 502);
+  }
+  record.last_error = scheduleError;
+  await saveUser(env, id, record, prevActive);
+  return json({ ok: true, active: true, quiet: !!record.quiet,
+    config: record.config, config_version: record.config_updated_at,
+    started_at: record.started_at, last_error: record.last_error,
+    echoed: record.last_echo || null,
+    autostop_next: autostopDeadline(record.config, record.started_at, Date.now()) });
+}
+
 // ---------- http helpers ----------
 const json = (obj, status = 200) =>
-  new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
+  new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 async function sessionUserId(env, request) {
   const cookie = request.headers.get("Cookie") || "";
   const m = cookie.match(/rpc_session=([^;]+)/);
   if (!m) return null;
-  const [id, sig] = decodeURIComponent(m[1]).split(".");
+  let cookieValue;
+  try { cookieValue = decodeURIComponent(m[1]); } catch { return null; }
+  const [id, sig] = cookieValue.split(".");
   if (!id || !sig) return null;
   return (await sign(env.SESSION_SECRET, id)) === sig ? id : null;
 }
@@ -446,8 +497,9 @@ export default {
 
       if (path === "/api/me" && request.method === "GET")
         return json({ profile: record.profile, config: record.config, active: record.active,
+                      config_version: record.config_updated_at || 0,
                       started_at: record.started_at, last_error: record.last_error || null,
-                      quiet: !!record.active && isQuietTime(record.config, Date.now()),
+                      quiet: !!record.active && !!record.quiet,
                       quiet_next: nextQuietTransition(record.config, Date.now()),
                       autostop_next: record.active
                         ? autostopDeadline(record.config, record.started_at, Date.now())
@@ -456,8 +508,14 @@ export default {
                       profiles: Object.keys(normalizeProfiles(record.profiles)),
                       echoed: record.last_echo || null });
 
-      if (path === "/api/config" && request.method === "PUT") {
-        const cfg = normalizeConfig(await request.json().catch(() => ({})));
+      const starting = path === "/api/start" && request.method === "POST";
+      // Start may carry the draft so that validation and activation use
+      // one snapshot and a single user write. Bodyless clients still work.
+      if ((path === "/api/config" && request.method === "PUT") || (starting && request.body)) {
+        const input = await request.json().catch(() => null);
+        if (!input || typeof input !== "object" || Array.isArray(input))
+          return json({ error: "Expected a configuration object." }, 400);
+        const cfg = normalizeConfig(input);
         const errors = validateConfig(cfg);
         if (errors.length) return json({ errors }, 400);
         if (JSON.stringify(cfg.profile_schedule)
@@ -466,33 +524,14 @@ export default {
         record.config = cfg;
         record.config_updated_at = Date.now();
         const prevActive = !!record.active;
-        let applied = false;
-        let retryAfter = null;
-        if (record.active && isQuietTime(cfg, Date.now())) {
-          // Saved into (or still inside) quiet hours: hide, don't post.
-          // The heartbeat brings it back when the window ends.
-          record = await ensureFreshToken(env, id, record).catch(() => record);
-          await deleteHeadlessSession(record);
-          record.quiet = true;
-          record.last_error = null;
-        } else if (record.active) { // force a fresh session so name/details stick
-          try {
-            record = await applyStatus(env, id, record, true);
-            record.quiet = false;
-            record.last_error = null;
-            applied = true;
-          } catch (e) {
-            if (isPermanentAuthError(e)) { record.active = false; record.last_error = LOGIN_EXPIRED; }
-            else record.last_error = e.message;
-            if (e.status === 429 && e.retryAfter) retryAfter = e.retryAfter;
-          }
-        }
+        if (starting) return startPresence(env, id, record);
+        const { applied, retryAfter } = await applyIfActive(env, id, record);
         // Last-write-wins: if a newer save landed while we applied, keep it.
         const latestPut = await loadUser(env, id).catch(() => null);
         if (latestPut && isNewerConfig(latestPut, record)) {
           const merged = mergeHeartbeatRecord(record, latestPut).record;
           await saveUser(env, id, merged, prevActive);
-          return json({ ok: true, config: merged.config, applied, active: !!merged.active,
+          return json({ ok: true, config: merged.config, config_version: merged.config_updated_at, applied, active: !!merged.active, quiet: !!merged.quiet,
                         autostop_next: merged.active
                           ? autostopDeadline(merged.config, merged.started_at, Date.now())
                           : null,
@@ -500,7 +539,7 @@ export default {
                         echoed: merged.last_echo || null });
         }
         await saveUser(env, id, record, prevActive);
-        return json({ ok: true, config: cfg, applied, active: !!record.active,
+        return json({ ok: true, config: cfg, config_version: record.config_updated_at, applied, active: !!record.active, quiet: !!record.quiet,
                       autostop_next: record.active
                         ? autostopDeadline(cfg, record.started_at, Date.now())
                         : null,
@@ -608,8 +647,8 @@ export default {
           await applyIfActive(env, id, record);
         record = appliedRecord;
         await saveUser(env, id, record, prevActive);
-        return json({ ok: true, config: record.config, applied,
-                      active: !!record.active, retry_after: retryAfter,
+        return json({ ok: true, config: record.config, config_version: record.config_updated_at, applied,
+                      active: !!record.active, quiet: !!record.quiet, retry_after: retryAfter,
                       profiles: Object.keys(profiles),
                       last_error: record.last_error || null,
                       echoed: record.last_echo || null });
@@ -648,55 +687,34 @@ export default {
           await applyIfActive(env, id, record);
         record = appliedRecord;
         await saveUser(env, id, record, prevActive);
-        return json({ ok: true, config: record.config, applied,
-                      active: !!record.active, retry_after: retryAfter,
+        return json({ ok: true, config: record.config, config_version: record.config_updated_at, applied,
+                      active: !!record.active, quiet: !!record.quiet, retry_after: retryAfter,
                       profiles: Object.keys(result.profiles),
                       last_error: record.last_error || null,
                       echoed: record.last_echo || null });
       }
 
-      if (path === "/api/start" && request.method === "POST") {
-        const prevActive = !!record.active;
-        record.active = true;
-        record.started_at = Date.now();
-        record.config_updated_at = Date.now();
-        record.last_error = null;
-        applyDueSchedule(record); // start wearing the scheduled profile
-        if (isQuietTime(record.config, Date.now())) {
-          // Start inside quiet hours: arm it, stay hidden, heartbeat
-          // posts it when the window ends. Not an error.
-          record.quiet = true;
-          await saveUser(env, id, record, prevActive);
-          return json({ ok: true, active: true, quiet: true,
-                        started_at: record.started_at, echoed: null,
-                        autostop_next: autostopDeadline(
-                          record.config, record.started_at, Date.now()) });
-        }
-        record.quiet = false;
-        try {
-          record = await applyStatus(env, id, record, true); // fresh session
-        } catch (e) {
-          record.active = false;
-          record.last_error = isPermanentAuthError(e) ? LOGIN_EXPIRED : e.message;
-          await saveUser(env, id, record, prevActive);
-          return json({ error: record.last_error, retry_after: e.retryAfter || null },
-                      isPermanentAuthError(e) ? 401 : e.status === 429 ? 429 : 502);
-        }
-        await saveUser(env, id, record, prevActive);
-        return json({ ok: true, active: true, started_at: record.started_at,
-                      echoed: record.last_echo || null,
-                      autostop_next: autostopDeadline(
-                        record.config, record.started_at, Date.now()) });
-      }
+      if (starting) return startPresence(env, id, record);
 
       if (path === "/api/stop" && request.method === "POST") {
         const prevActive = !!record.active;
-        record = await ensureFreshToken(env, id, record).catch(() => record);
-        await deleteHeadlessSession(record);
+        try {
+          if (record.session_token) {
+            await ensureFreshToken(env, id, record);
+            await deleteHeadlessSession(record);
+          }
+        } catch (e) {
+          // Keep the session handle and any refreshed credentials for retry.
+          record.last_error = isPermanentAuthError(e) ? LOGIN_EXPIRED : e.message;
+          await saveUser(env, id, record, prevActive);
+          return json({ error: record.last_error }, e.status === 429 ? 429 : 502);
+        }
+        record.config_updated_at = Date.now();
         record.active = false;
         record.quiet = false;
+        record.last_error = null;
         await saveUser(env, id, record, prevActive);
-        return json({ ok: true, active: false });
+        return json({ ok: true, active: false, config_version: record.config_updated_at });
       }
 
       return json({ error: "not found" }, 404);
@@ -708,13 +726,14 @@ export default {
   // Cron heartbeat: keep every active user's headless session alive,
   // advance rotators, refresh tokens before they expire.
   async scheduled(event, env, ctx) {
-    const active = JSON.parse((await env.RPC_KV.get("active")) || "[]");
+    const active = await activeUserIds(env.RPC_KV);
     for (const id of active) {
       let record = null;
       let before = null;
       try {
         record = await loadUser(env, id);
         if (!record?.active) continue;
+        before = recordSnapshot(record);
         // AutoStop: presence older than the configured limit stops itself.
         const autostop = Number(record.config?.autostop_minutes) || 0;
         if (autostop > 0 && record.started_at
@@ -754,9 +773,11 @@ export default {
           if (!record.active) continue;
           if (isQuietTime(record.config, Date.now())) continue;
         }
-        record = await applyStatus(env, id, record);
+        const scheduleError = scheduleChanged && record.last_error?.startsWith("Profile schedule:")
+          ? record.last_error : null;
+        record = await applyStatus(env, id, record, scheduleChanged && !scheduleError);
         record.quiet = false;
-        record.last_error = null;
+        record.last_error = scheduleError;
         // Race guard: a dashboard save may have landed while cron ran
         // (or KV gave cron the pre-edit record). Never write the stale
         // config back — merge tokens/session into the newest record and
@@ -769,8 +790,9 @@ export default {
             record = await applyStatus(env, id, record, true);
             record.quiet = false;
             record.last_error = null;
-          } else if (record.active) {
-            record.quiet = true; // newer config is inside quiet hours
+          } else {
+            await deleteHeadlessSession(record);
+            record.quiet = !!record.active;
           }
           await saveUser(env, id, record, true);
         } else if (recordChanged(before, record)) {

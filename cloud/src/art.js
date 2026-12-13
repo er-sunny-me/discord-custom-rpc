@@ -1,0 +1,66 @@
+// Original vector artwork, generated once when the Worker loads.
+const paths = {
+ activity:"M2 12h5l3-9 4 18 3-9h5",
+ games:"M8 6h8q4 0 5 7l1 4q0 5-6-1H8q-6 6-6 1l1-4q1-7 5-7ZM6 11h4m-2-2v4m7-1h.2m2-2h.2",
+ media:"M3 3h18v18H3zM3 17l5-5 4 4 4-6 5 6M8 8h.1",
+ links:"M9 15l6-6m-4-2 2-2a4.3 4.3 0 0 1 6 6l-2 2m-4 4-2 2a4.3 4.3 0 0 1-6-6l2-2",
+ rotator:"M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5",
+ schedule:"M3 5h18v16H3zM7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2",
+ profiles:"M3 4h7v7H3zm11 0h7v7h-7zM3 15h7v6H3zm14-1v8m-4-4h8",
+ place:"M19 10q0 5-7 12-7-7-7-12a7 7 0 1 1 14 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+ backup:"M5 18a5 5 0 0 1 0-10 7 7 0 0 1 14 1 4.5 4.5 0 0 1 0 9M12 12v10m-4-4 4 4 4-4",
+ listening:"M3 16v-4a9 9 0 1 1 18 0v4M3 13h4v7H3zm14 0h4v7h-4z",
+ watching:"M2 5h20v13H2zM9 21h6",
+ streaming:"M8 8a6 6 0 0 0 0 8m8 0a6 6 0 0 0 0-8M5 5a10 10 0 0 0 0 14m14 0a10 10 0 0 0 0-14M12 11a1 1 0 1 0 .01 0",
+ competing:"M7 3h10v6a5 5 0 1 1-10 0zM7 5H3q0 7 5 6m9-6h4q0 7-5 6m-4 3v6m-4 1h8",
+ eye:"M2 12q10-16 20 0-10 16-20 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+ code:"M8 6l-6 6 6 6m8-12 6 6-6 6M14 3l-4 18",
+ play:"M6 4l13 8-13 8z",
+ timer:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
+ menu:"M3 6h18M3 12h18M3 18h18",
+};
+export const icons = Object.fromEntries(Object.entries(paths).map(([id,d])=>[id,
+  `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`]));
+
+export const mascot = `<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#c4b6ff" d="M3 6Q3 1 9 5l7 5q4-1 8 0l7-5q6-4 6 1v14Q42 36 20 36T3 20Z"/><path stroke="#22183c" fill="none" stroke-width="3" stroke-linecap="round" d="M12 20v4m16-4v4m-11 2q3 4 6 0"/><path stroke="#f888ad" stroke-width="2.6" stroke-linecap="round" d="M7 26h3m20 0h3"/></svg>`;
+
+function landscape(){
+  let seed=83;
+  const rand=()=> (seed=seed*16807%2147483647)/2147483647;
+  const stars=Array.from({length:240},(_,i)=>{
+    const x=Math.round(rand()*1440),y=Math.round(rand()*480);
+    return i%14 ? `<circle cx="${x}" cy="${y}" r="${i%3?0.9:1.6}" opacity="${(rand()*.75+.2).toFixed(2)}"/>`
+      : `<path d="M${x} ${y}l2 7 6 1-6 1-2 7-2-7-6-1 6-1Z"/>`;
+  }).join("");
+  const ridge=(level,depth,color,trees)=>{
+    let path="",pines="";
+    for(let x=0;x<=1440;x+=8){
+      const y=Math.round(level+depth*(Math.sin(x*.009+level)+.34*Math.cos(x*.026)+.15*Math.sin(x*.056))+rand()*10);
+      path+=x+","+y+" ";
+      if(trees){
+        const h=Math.round((rand()*.8+.25)*trees*(.4+Math.abs(x-720)/720));
+        pines+=`<use href="#fir" transform="translate(${x} ${y+6}) scale(${h/100})"/>`;
+      }
+    }
+    return `<g fill="${color}"><polygon points="0,700 ${path}1440,700"/>${pines}</g>`;
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 700" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="sky" cx=".69" cy=".83" r=".79"><stop stop-color="#ffb996"/><stop offset=".18" stop-color="#cf7bc5"/><stop offset=".38" stop-color="#7550c1"/><stop offset=".68" stop-color="#302567"/><stop offset="1" stop-color="#100f21"/></radialGradient>
+    <linearGradient id="orb" x2=".5" y2="1"><stop stop-color="#fff4da"/><stop offset="1" stop-color="#fc8db6"/></linearGradient>
+    <path id="fir" d="M0-100l8 31-4-2 10 22-6-2 11 23-7-3L23 0h-46l11-31-7 3 11-23-6 2 10-22-4 2Z"/>
+  </defs>
+  <rect width="1440" height="700" fill="url(#sky)"/>
+  <g fill="#fff1fe">${stars}</g>
+  <g transform="translate(1290 118) rotate(-25)">
+    <circle r="88" fill="#ffc6da" opacity=".08"/><circle r="73" fill="#ffc6da" opacity=".12"/>
+    <circle r="62" fill="url(#orb)"/>
+    <path fill="#fff0e2" d="M-61-11C-225 13 225 13 61-11C264 24-264 24-61-11"/>
+    <path d="M-76-12C-218 20 218 20 76-12" fill="none" stroke="#ffd4fd" stroke-width="2"/>
+  </g>
+  <path d="M720 135l128-62-124 64Zm-155 300 83-35-81 37ZM990 86l88-35-86 37Z" fill="#ffe6ff" opacity=".85"/>
+  ${ridge(503,55,"#7245a3",0)}${ridge(551,42,"#493186",0)}
+  ${ridge(598,36,"#2b2156",48)}${ridge(659,37,"#100f20",134)}
+  </svg>`;
+}
+export const sky="data:image/svg+xml,"+encodeURIComponent(landscape());

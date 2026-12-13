@@ -1,5 +1,6 @@
-// Cloud dashboard + Home page, embedded — no build step, no CDN.
-// Clean dark slate design, Discord blurple accent, live green only when active.
+import {theme} from "./theme.js";
+import {header, landing, demoData} from "./home.js";
+import {icons} from "./art.js";
 export const DASHBOARD_HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Custom RPC — 24/7 Discord Rich Presence</title>
@@ -27,16 +28,6 @@ a{color:#93a1ff;text-decoration:none} a:hover{text-decoration:underline}
 .topbar-in{max-width:1160px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:10px;color:var(--text);font-weight:700;font-size:15.5px;letter-spacing:-.02em;cursor:pointer}
 .logo:hover{text-decoration:none}
-.logo-mark{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#5865f2,#404eed);
-  display:grid;place-items:center;flex:none;box-shadow:0 4px 14px rgba(88,101,242,.35)}
-.badge{font-size:11.5px;font-weight:600;color:var(--muted);background:var(--panel-2);
-  border:1px solid var(--line);border-radius:999px;padding:2px 9px}
-.nav-links{display:flex;align-items:center;gap:4px;margin-left:6px}
-.nav-link{background:transparent;border:0;color:var(--muted);font:inherit;font-size:13.5px;font-weight:600;
-  padding:6px 11px;border-radius:8px;cursor:pointer;transition:all .15s}
-.nav-link:hover{color:var(--text);background:var(--panel-2);text-decoration:none}
-.nav-link.active{color:var(--text);background:var(--panel-3)}
-.topbar .spacer{flex:1}
 .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .user-pill{display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 5px;border-radius:999px;
   background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--text)}
@@ -50,88 +41,6 @@ a{color:#93a1ff;text-decoration:none} a:hover{text-decoration:underline}
 .pill .dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
 .pill.on{color:var(--live-text);border-color:rgba(35,165,90,.42);background:var(--live-soft)}
 .pill.on .dot{background:var(--live);box-shadow:0 0 0 3px rgba(35,165,90,.25)}
-
-/* ---------- layout ---------- */
-.wrap{max-width:1160px;margin:0 auto;padding:24px 20px 80px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 365px;gap:22px;align-items:start}
-@media(max-width:940px){.grid{grid-template-columns:1fr}}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;
-  box-shadow:0 16px 40px rgba(0,0,0,.32)}
-@media(max-width:560px){.panel{padding:15px}}
-
-/* ---------- HOME / LANDING PAGE ---------- */
-.home-hero{position:relative;display:grid;grid-template-columns:minmax(0,1.08fr) 388px;gap:40px;align-items:center;padding:34px 0 42px}
-@media(max-width:940px){.home-hero{grid-template-columns:1fr;gap:28px;padding:18px 0 32px}}
-.home-hero::before{content:"";position:absolute;inset:-24px -40px 0;pointer-events:none;z-index:-1;
-  background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:22px 22px;
-  mask-image:radial-gradient(ellipse 75% 70% at 50% 35%,#000 30%,transparent 78%);-webkit-mask-image:radial-gradient(ellipse 75% 70% at 50% 35%,#000 30%,transparent 78%)}
-.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;
-  background:rgba(255,255,255,.04);border:1px solid var(--line-strong);color:var(--text);font-size:12.5px;font-weight:600}
-.eyebrow .pulse{width:7px;height:7px;border-radius:50%;background:var(--live);box-shadow:0 0 0 3px rgba(35,165,90,.28)}
-.home-hero h1{font-size:clamp(32px,4.6vw,50px);line-height:1.06;letter-spacing:-.035em;margin:18px 0 14px;font-weight:800}
-.home-hero h1 .hl{background:linear-gradient(120deg,#fff 25%,#9aa7ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
-.home-hero p.lead{color:var(--muted);font-size:16px;line-height:1.65;margin:0 0 24px;max-width:520px}
-.hero-cta{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.stats-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
-@media(max-width:560px){.stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.stat-item strong{display:block;font-size:17px;font-weight:750;color:var(--text);letter-spacing:-.02em}
-.stat-item span{font-size:12px;color:var(--muted)}
-
-.showcase{position:relative;background:linear-gradient(180deg,rgba(25,29,40,.92),rgba(19,22,31,.96));
-  border:1px solid var(--line-strong);border-radius:18px;padding:14px;
-  box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 80px rgba(88,101,242,.12)}
-.demo-tabs{display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;margin-bottom:12px}
-.demo-tab{background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--muted);border-radius:8px;
-  padding:5px 9px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;flex:1;text-align:center;transition:all .15s}
-.demo-tab:hover{color:var(--text);border-color:var(--line-strong)}
-.demo-tab.active{background:var(--accent);border-color:var(--accent);color:#fff}
-.demo-bar{margin-top:11px;display:grid;grid-template-columns:1fr 122px;gap:8px}
-.demo-bar input,.demo-bar select{padding:7px 10px;font-size:12.5px;border-radius:8px;background:rgba(11,13,18,.8)}
-
-.plat-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  padding:14px 18px;margin:6px 0 34px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
-.plat-strip-lbl{font-size:12.5px;font-weight:600;color:var(--muted)}
-.plat-strip-list{display:flex;gap:8px;flex-wrap:wrap}
-.plat-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:8px;
-  background:var(--panel-2);border:1px solid var(--line);color:var(--text);font-size:12.5px;font-weight:550}
-
-.section-hd{margin:42px 0 18px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.section-hd h2{margin:0;font-size:22px;letter-spacing:-.025em;font-weight:750}
-.section-hd span{color:var(--muted);font-size:13.5px}
-
-.bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
-.bento-card{grid-column:span 6;background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px;
-  transition:border-color .15s,transform .15s}
-.bento-card.wide{grid-column:span 7}
-.bento-card.narrow{grid-column:span 5}
-@media(max-width:820px){.bento-card,.bento-card.wide,.bento-card.narrow{grid-column:span 12}}
-.bento-card:hover{border-color:var(--line-strong);transform:translateY(-2px)}
-.bento-ico{width:36px;height:36px;border-radius:10px;background:var(--accent-soft);border:1px solid rgba(88,101,242,.25);
-  color:#a8b2ff;display:grid;place-items:center;margin-bottom:12px}
-.bento-card h3{margin:0 0 6px;font-size:15.5px;font-weight:700;letter-spacing:-.01em}
-.bento-card p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55}
-.bento-preview{margin-top:12px;display:flex;gap:6px;flex-wrap:wrap}
-.bento-pill{font-size:12px;padding:3px 9px;border-radius:7px;background:var(--panel-2);border:1px solid var(--line);color:#d1d5db;font-family:ui-monospace,Consolas,monospace}
-
-.steps-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-@media(max-width:760px){.steps-grid{grid-template-columns:1fr}}
-.step-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
-.step-num{font-size:12px;font-weight:750;color:#93a1ff;letter-spacing:.08em;margin-bottom:8px;display:block}
-.step-card h3{margin:0 0 6px;font-size:15px;font-weight:700}
-.step-card p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
-
-.faq-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-@media(max-width:760px){.faq-list{grid-template-columns:1fr}}
-.faq-item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.faq-item summary{cursor:pointer;font-weight:650;font-size:14px;list-style:none;display:flex;justify-content:space-between;align-items:center}
-.faq-item p{margin:9px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55}
-
-.cta-band{margin-top:38px;background:linear-gradient(135deg,rgba(88,101,242,.18),rgba(25,29,40,.95));
-  border:1px solid rgba(88,101,242,.35);border-radius:16px;padding:26px 24px;
-  display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
-.cta-band h2{margin:0 0 4px;font-size:20px;letter-spacing:-.02em}
-.cta-band p{margin:0;color:var(--muted);font-size:14px}
-
 /* ---------- mode & tabs ---------- */
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
   padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:14px}
@@ -140,14 +49,6 @@ a{color:#93a1ff;text-decoration:none} a:hover{text-decoration:underline}
   font-size:13px;font-weight:600;cursor:pointer;transition:all .15s}
 .seg button:hover{color:var(--text)}
 .seg button.active{background:var(--panel-3);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.35)}
-
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
-.tab{background:transparent;border:1px solid transparent;color:var(--muted);padding:6px 12px;border-radius:9px;
-  font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:all .15s}
-.tab:hover{background:var(--panel-2);color:var(--text)}
-.tab.active{background:var(--accent-soft);color:#b8c0ff;border-color:rgba(88,101,242,.35)}
-.tab .t-badge{font-size:11px;padding:1px 6px;border-radius:999px;background:var(--panel-3);color:var(--muted)}
-.tab.active .t-badge{background:rgba(88,101,242,.3);color:#dce0ff}
 
 /* ---------- cards & chips ---------- */
 .subcard{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:15px;margin-bottom:14px}
@@ -328,46 +229,29 @@ footer{border-top:1px solid var(--line);margin-top:20px}
 #toast.ok{border-color:rgba(35,165,90,.6)}
 #toast.bad{border-color:rgba(237,66,69,.6)}
 .hidden{display:none!important}
+${theme}
 </style></head><body>
+${header}
+<div class="wrap"><main id="app"><p class="loading">Loading Custom RPC…</p></main></div>
+<footer><div class="footer-in">Custom RPC · Open source under MIT<span class="spacer"></span>
+<a href="https://github.com/er-sunny-me/discord-custom-rpc">GitHub ↗</a></div></footer>
 
-<header class="topbar"><div class="topbar-in">
-  <a class="logo" href="#home" onclick="openHome();return false">
-    <span class="logo-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="9" width="4" height="9" rx="2" fill="#fff"/><rect x="10" y="4" width="4" height="14" rx="2" fill="#fff" opacity=".8"/><rect x="17" y="12" width="4" height="6" rx="2" fill="#fff" opacity=".55"/></svg></span>
-    Custom RPC
-  </a>
-  <span class="badge">Cloud 24/7</span>
-  <nav class="nav-links" id="nav_links">
-    <button type="button" class="nav-link" id="nav_home" onclick="openHome()">Home</button>
-    <button type="button" class="nav-link hidden" id="nav_dash" onclick="openDashboard()">Dashboard</button>
-  </nav>
-  <span id="top_status" class="pill hidden"><span class="dot"></span><span id="top_status_txt">Stopped</span></span>
-  <span class="spacer"></span>
-  <div id="top_guest" class="top-actions hidden">
-    <a href="/auth/login"><button type="button" class="btn primary sm">Log in with Discord</button></a>
-  </div>
-  <div id="top_actions" class="top-actions hidden">
-    <button type="button" id="btn_save" class="btn ghost sm" onclick="save()">Save changes</button>
-    <button type="button" id="btn_power" class="btn live-btn sm" onclick="togglePower()">Start 24/7</button>
-    <span id="top_user" class="user-pill"></span>
-  </div>
-</div></header>
-
-<div class="wrap">
-  <div id="app"><p class="loading">Loading Custom RPC…</p></div>
-</div>
-
-<footer><div class="footer-in">
-  <span>Custom RPC — Open source, official Discord OAuth2. No token, no selfbot.</span>
-  <span class="spacer"></span>
-  <a href="https://github.com/er-sunny-me/discord-custom-rpc">GitHub</a>
-</div></footer>
-
+<dialog id="question" aria-labelledby="dialogTitle">
+  <form method="dialog">
+    <h2 id="dialogTitle"></h2>
+    <input aria-label="Profile name" id="answer" maxlength="40">
+    <div class="dialog-actions">
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <button id="accept" class="btn primary" value="ok"></button>
+    </div>
+  </form>
+</dialog>
 <div id="toast" role="status"></div>
 
 <script>
 const $=s=>document.querySelector(s);
 let me=null, cfg=null, toastTimer=null, place=null;
-let view="home", activeTab="all", dirty=false, lastFocusId="f_details";
+let view="home", activeTab="activity", dirty=false, lastFocusId="f_details";
 let rotRows=[], schedRows=[], gameSuggest=null, lastAuto={details:"",state:"",small_image:"",small_text:""}, lastAutoBtns="[]", lastAutoParty="0/0";
 let autoApply=false, autoTimer=null, demoStart=Date.now()-1454000;
 let saving=false, saveQueued=false, retryTimer=null;
@@ -488,15 +372,8 @@ function matchGamePresence(name,source,id,icon){
   };
 }
 
-const DEMO_GAMES=[
-  {label:"GTA VI",name:"Grand Theft Auto VI",type:"playing",platform:"ps5",details:"Exploring Vice City",state:"Leonida",icon:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",small:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",buttons:[{label:"Grand Theft Auto VI",url:"https://www.rockstargames.com/VI"},{label:"Rockstar Games",url:"https://www.rockstargames.com"}]},
-  {label:"GTA V",name:"Grand Theft Auto V",type:"playing",platform:"ps5",details:"GTA Online · Free Mode",state:"Los Santos · {time}",icon:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",small:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",buttons:[{label:"GTA Online",url:"https://www.rockstargames.com/gta-online"}]},
-  {label:"ELDEN RING",name:"ELDEN RING",type:"playing",platform:"ps5",details:"Exploring the Lands Between",state:"Shadow of the Erdtree",icon:"https://www.google.com/s2/favicons?domain=bandainamcoent.com&sz=128",small:"https://www.google.com/s2/favicons?domain=bandainamcoent.com&sz=128",buttons:[{label:"ELDEN RING",url:"https://en.bandainamcoent.eu/elden-ring/elden-ring"}]},
-  {label:"VALORANT",name:"VALORANT",type:"playing",platform:"desktop",details:"Competitive · Ascent",state:"In a Match (1 of 5)",icon:"https://www.google.com/s2/favicons?domain=playvalorant.com&sz=128",small:"https://www.google.com/s2/favicons?domain=playvalorant.com&sz=128",buttons:[{label:"Play VALORANT",url:"https://playvalorant.com"}]},
-  {label:"Spotify",name:"Spotify",type:"listening",platform:"desktop",details:"Midnight City",state:"M83 · {greeting}",icon:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128",small:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128",buttons:[{label:"Listen on Spotify",url:"https://open.spotify.com"}]}
-];
-let demoIdx=0, demoState={...DEMO_GAMES[0]};
-
+const icons=${JSON.stringify(icons)}, examples=${JSON.stringify(demoData)};
+let demoIdx=0, powering=false;
 const PLACEHOLDERS=[
   ["{time}","Time"],["{date}","Date"],["{day}","Day"],["{greeting}","Greeting"],
   ["{weather}","Weather"],["{temp}","Temp"],["{city}","City"],
@@ -534,220 +411,120 @@ function markDirty(v){
 }
 
 function updateTopBar(){
-  $("#nav_home").classList.toggle("active",view==="home");
-  if(me){
-    const p=me.profile;
-    $("#nav_dash").classList.remove("hidden");
-    $("#nav_dash").classList.toggle("active",view==="dashboard");
-    $("#top_guest").classList.add("hidden");
-    $("#top_status").classList.remove("hidden");
-    $("#top_status").className="pill"+(me.active?" on":"");
-    $("#top_status_txt").textContent=me.active?(me.quiet?"Quiet hours":"Live 24/7"):"Stopped";
-    $("#top_actions").classList.remove("hidden");
-    const pwr=$("#btn_power");
+  const studio=view==="dashboard";
+  document.body.classList.toggle("studio",studio);
+  $("#top_guest").classList.toggle("hidden",!!me);
+  $("#nav_dash").classList.toggle("hidden",studio||!me);
+  $("#top_actions").classList.toggle("hidden",!studio);
+  $("#mobileNav").classList.toggle("hidden",!studio);
+  $("#top_status").classList.toggle("hidden",!studio);
+  if(!studio)return;
+  const live=me.active&&!me.quiet&&!me.last_error;
+  const label=me.active?(me.last_error?"Sync issue":me.quiet?"Quiet hours":"Live"):"Stopped";
+  $("#top_status").className="pill"+(live?" on":"");
+  $("#top_status_txt").textContent=label;
+  if($("#pv_dot")){
+    $("#pv_dot").classList.toggle("on",live);
+    $("#pv_live_lbl").textContent=me.active?label:"Draft";
+    $("#pv_live_lbl").parentNode.classList.toggle("on",live);
+    $("#quietNotice").classList.toggle("hidden",!me.quiet);
+  }
+  const p=me.profile;
+  const pwr=$("#btn_power");
     pwr.textContent=me.active?"Stop":"Start 24/7";
     pwr.className="btn sm "+(me.active?"stop":"live-btn");
     const av=p.avatar?'<img src="https://cdn.discordapp.com/avatars/'+p.id+'/'+p.avatar+'.png?size=64" alt="">'
       :'<span class="u-init">'+esc(p.username[0].toUpperCase())+'</span>';
     $("#top_user").innerHTML=av+'<span>'+esc(p.global_name||p.username)+'</span><a href="/auth/logout">Log out</a>';
     markDirty(dirty);
-  }else{
-    $("#nav_dash").classList.add("hidden");
-    $("#top_status").classList.add("hidden");
-    $("#top_actions").classList.add("hidden");
-    $("#top_guest").classList.remove("hidden");
-  }
+
 }
-
-function openHome(){ view="home"; try{history.replaceState(null,"","#home");}catch(e){} renderHome(); }
-function openDashboard(){ if(!me)return; view="dashboard"; try{history.replaceState(null,"","#dashboard");}catch(e){} renderDashboard(); }
-
+function ask(title,action,initial){
+  const dialog=$("#question"),input=$("#answer");
+  $("#dialogTitle").textContent=title;
+  $("#accept").textContent=action;
+  input.hidden=initial===undefined;
+  input.required=!input.hidden;
+  input.value=initial||"";
+  dialog.returnValue="";
+  dialog.showModal();
+  if(!input.hidden){input.select();input.focus()}
+  return new Promise(resolve=>{
+    dialog.onclose=()=>resolve(dialog.returnValue==="ok"?(input.hidden?true:input.value):null);
+  });
+}
+async function openHome(){
+  if(view==="dashboard"&&(powering||saving))return;
+  if(dirty&&!await ask("Discard unsaved changes and return home?","Discard"))return;
+  clearTimeout(autoTimer);clearTimeout(retryTimer);clearTimeout(cityTimer);clearTimeout(gameTimer);
+  if(cfg)loadDraft(cfg);
+  view="home";history.replaceState(null,"","#home");renderHome();window.scrollTo(0,0);
+}
+function openDashboard(){if(!me)return;view="dashboard";renderDashboard();window.scrollTo(0,0)}
+function loadDraft(config){
+  cfg=config;
+  place=cfg.place||null;
+  if(!place?.timezone)place={...place,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"};
+  rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
+  schedRows=schedFromCfg(cfg);
+  dirty=false;
+}
 async function boot(){
-  const err=new URLSearchParams(location.search).get("login_error");
-  try{
-    me=await api("/api/me");
-    cfg=me.config;
-    place=cfg.place||null;
-    if(!place?.timezone){
-      const tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
-      if(tz) place={city:place?.city||"",country:place?.country||"",timezone:tz,latitude:place?.latitude??null,longitude:place?.longitude??null};
-    }
-    rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
-    schedRows=schedFromCfg(cfg);
-    if(location.hash==="#home"){ view="home"; renderHome(); }
-    else{ view="dashboard"; renderDashboard(); }
-  }catch(e){
-    me=null;
-    view="home";
+  let err=new URLSearchParams(location.search).get("login_error");
+  try{me=await api("/api/me")}catch(e){if(e.message!=="login required")err=e.message}
+  if(me)loadDraft(me.config);
+  if(me&&!["#home","#faq","#features","#demo"].includes(location.hash)){
+    activeTab=location.hash.split("/")[1]||"activity";openDashboard();
+  }else{
     renderHome(err);
+    if(["#features","#faq","#demo"].includes(location.hash))$(location.hash).scrollIntoView();
   }
 }
-
-/* ---------- HOME / LANDING PAGE ---------- */
-function renderHome(loginErr){
+function renderHome(err){
+  document.title="Custom RPC · Discord Rich Presence";
   updateTopBar();
-  const discordSvg='<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.2.4a18 18 0 0 1 4.5 2.3 15.6 15.6 0 0 0-13.4 0A18 18 0 0 1 10.8 3.4L10.6 3a19.8 19.8 0 0 0-4.9 1.5C2.6 9.1 2 13.6 2.4 18a19.9 19.9 0 0 0 6 3l.5-.7a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4a12.9 12.9 0 0 1-2 1l.5.7a19.9 19.9 0 0 0 6-3c.5-5.1-.8-9.5-3.8-13.6ZM8.7 15.3c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Zm6.6 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Z"/></svg>';
-  const ctaBtn=me
-    ?'<button type="button" class="btn primary lg" onclick="openDashboard()">Open Dashboard →</button>'
-    :'<a href="/auth/login"><button type="button" class="btn primary lg">'+discordSvg+'Log in with Discord</button></a>';
-  const icoCloud='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>';
-  const icoGames='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5Z"/></svg>';
-  const icoClock='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
-  const icoRot='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>';
-
-  const nowSample=fillPreview("{time}",{place:{timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"}});
-
-  $("#app").innerHTML=''
-  +(loginErr?'<div class="err" style="margin-bottom:18px">Discord login did not finish ('+esc(loginErr)+'). Please try again.</div>':"")
-  +'<section class="home-hero">'
-    +'<div>'
-      +'<span class="eyebrow"><span class="pulse"></span> Official Discord OAuth2 · Free &amp; Open Source</span>'
-      +'<h1>Custom Discord status, <span class="hl">always online.</span></h1>'
-      +'<p class="lead">Set any game, console badge, live clock, weather, or custom buttons on your Discord profile right from your browser — even with your PC turned off.</p>'
-      +'<div class="hero-cta">'+ctaBtn
-        +'<a href="#features"><button type="button" class="btn ghost lg">See how it works</button></a>'
-      +'</div>'
-      +'<div class="stats-row">'
-        +'<div class="stat-item"><strong>100k+</strong><span>Games &amp; apps</span></div>'
-        +'<div class="stat-item"><strong>24 / 7</strong><span>Cloud uptime</span></div>'
-        +'<div class="stat-item"><strong>9</strong><span>Platform badges</span></div>'
-        +'<div class="stat-item"><strong>Zero</strong><span>Tokens or installs</span></div>'
-      +'</div>'
-    +'</div>'
-
-    +'<div class="showcase">'
-      +'<div class="demo-tabs" id="demo_tabs">'
-        +DEMO_GAMES.map((g,i)=>'<button type="button" class="demo-tab'+(i===demoIdx?" active":"")+'" onclick="pickDemo('+i+')">'+esc(g.label)+'</button>').join("")
-      +'</div>'
-      +'<div class="popout">'
-        +'<div class="banner"></div>'
-        +'<div class="body">'
-          +'<div class="avatar-wrap"><div class="avatar">U</div><span class="presence on"></span></div>'
-          +'<div class="displayname">Your Profile</div>'
-          +'<div class="username">@discord_user</div>'
-          +'<div class="sec-lbl">Current activity</div>'
-          +'<div class="act">'
-            +'<div class="act-top"><div class="kind2" id="dm_type"></div><span class="dots">•••</span></div>'
-            +'<div class="act-main">'
-              +'<div class="act-imgwrap"><img class="act-img" id="dm_img" alt="" onerror="onDmImgErr()"><div class="act-key hidden" id="dm_imgfb"></div><img class="act-small" id="dm_small" alt="" onerror="this.style.display=\\'none\\'"></div>'
-              +'<div class="act-text">'
-                +'<div class="name" id="dm_name"></div>'
-                +'<div class="line" id="dm_details"></div>'
-                +'<div class="line" id="dm_state"></div>'
-                +'<div class="time" id="dm_time"></div>'
-              +'</div>'
-            +'</div>'
-            +'<div id="dm_btns" class="pv-btns"></div>'
-          +'</div>'
-        +'</div>'
-      +'</div>'
-      +'<div class="demo-bar">'
-        +'<input id="dm_in_det" value="'+esc(demoState.details)+'" placeholder="Try typing Details ({time})" oninput="demoState.details=this.value;renderDemo()">'
-        +'<select id="dm_in_plat" onchange="demoState.platform=this.value;renderDemo()">'
-          +["ps5","xbox","desktop","android"].map(k=>'<option value="'+k+'" '+(demoState.platform===k?"selected":"")+'>'+PLATFORMS[k]+'</option>').join("")
-        +'</select>'
-      +'</div>'
-    +'</div>'
-  +'</section>'
-
-  +'<div class="plat-strip">'
-    +'<span class="plat-strip-lbl">Works on every Discord platform badge</span>'
-    +'<div class="plat-strip-list">'
-      +[["ps5","PlayStation 5"],["ps4","PlayStation 4"],["xbox","Xbox"],["desktop","Desktop"],["meta_quest","Meta Quest"],["android","Android / iOS"]].map(x=>'<span class="plat-badge">'+(PLATFORM_ICON[x[0]]||"")+'<span>'+x[1]+'</span></span>').join("")
-    +'</div>'
-  +'</div>'
-
-  +'<section id="features">'
-    +'<div class="section-hd"><h2>Built like a real desktop client, hosted in the cloud</h2><span>Everything stays live without keeping your PC on</span></div>'
-    +'<div class="bento">'
-      +'<div class="bento-card wide">'
-        +'<div class="bento-ico">'+icoCloud+'</div>'
-        +'<h3>24/7 Cloud Heartbeat</h3>'
-        +'<p>Powered by official Discord OAuth2 and a Cloudflare Worker cron heartbeat. Close your browser or shut down your PC — your status stays online around the clock.</p>'
-        +'<div class="bento-preview"><span class="bento-pill">Official OAuth2</span><span class="bento-pill">AES-GCM encrypted tokens</span><span class="bento-pill">Zero selfbots</span></div>'
-      +'</div>'
-      +'<div class="bento-card narrow">'
-        +'<div class="bento-ico">'+icoGames+'</div>'
-        +'<h3>100,000+ Games &amp; Real Details</h3>'
-        +'<p>Pick from Discord + Steam libraries with automatic game logos, studio badges, party counters, and links.</p>'
-        +'<div class="bento-preview"><span class="bento-pill">GTA VI</span><span class="bento-pill">ELDEN RING</span><span class="bento-pill">VALORANT</span></div>'
-      +'</div>'
-      +'<div class="bento-card narrow">'
-        +'<div class="bento-ico">'+icoClock+'</div>'
-        +'<h3>Real-Time Placeholders</h3>'
-        +'<p>Display live local time, city weather, temperature, session uptime, and event countdowns inside your status.</p>'
-        +'<div class="bento-preview"><span class="bento-pill">{time} → '+esc(nowSample)+'</span><span class="bento-pill">{weather}</span><span class="bento-pill">{elapsed}</span></div>'
-      +'</div>'
-      +'<div class="bento-card wide">'
-        +'<div class="bento-ico">'+icoRot+'</div>'
-        +'<h3>Visual Status Rotator &amp; Auto-Apply</h3>'
-        +'<p>Cycle through multiple statuses on custom durations, switch between Rich Presence and Custom Status in one click, and inspect exact Discord echoes in real time.</p>'
-        +'<div class="bento-preview"><span class="bento-pill">Row-by-row editor</span><span class="bento-pill">Per-line timers</span><span class="bento-pill">Auto-retry cooldowns</span></div>'
-      +'</div>'
-    +'</div>'
-  +'</section>'
-
-  +'<section id="how">'
-    +'<div class="section-hd"><h2>Go live in 30 seconds</h2><span>No downloads or developer portal setup needed</span></div>'
-    +'<div class="steps-grid">'
-      +'<div class="step-card"><span class="step-num">STEP 01</span><h3>Connect with Discord</h3><p>Authorize cleanly with Discord\\'s official OAuth2 screen. Revoke anytime in Settings → Authorized Apps.</p></div>'
-      +'<div class="step-card"><span class="step-num">STEP 02</span><h3>Pick a game or customize</h3><p>Search any game, pick your PlayStation/Xbox/Desktop badge, add buttons, or insert live placeholders.</p></div>'
-      +'<div class="step-card"><span class="step-num">STEP 03</span><h3>Start 24/7</h3><p>Press Start once and your presence goes live instantly — edit anytime while running.</p></div>'
-    +'</div>'
-  +'</section>'
-
-  +'<section id="faq">'
-    +'<div class="section-hd"><h2>Frequently asked</h2><span>Honest answers</span></div>'
-    +'<div class="faq-list">'
-      +'<details class="faq-item"><summary>Is my Discord account safe?</summary><p>Yes. It uses Discord\\'s official OAuth2 Headless Sessions API — never asks for your password, token, or selfbot script.</p></details>'
-      +'<details class="faq-item"><summary>Does my PC or phone need to stay on?</summary><p>No. Once you press Start 24/7, the cloud heartbeat keeps your presence active around the clock.</p></details>'
-      +'<details class="faq-item"><summary>Can I update my game or text while live?</summary><p>Yes. Any change you save applies immediately via a fresh session, or toggle Auto-apply live.</p></details>'
-      +'<details class="faq-item"><summary>Is it free and open source?</summary><p>Yes — 100% free, MIT-licensed, and inspectable on GitHub with zero paid paywalls.</p></details>'
-    +'</div>'
-  +'</section>'
-
-  +'<div class="cta-band">'
-    +'<div><h2>Ready to set your Discord status?</h2><p>Log in with Discord and go live in under 30 seconds.</p></div>'
-    +'<div>'+ctaBtn+'</div>'
-  +'</div>';
-
-  renderDemo();
-}
-
-function onDmImgErr(){
-  const img=$("#dm_img"), fb=$("#dm_imgfb");
-  if(!img||!fb)return;
-  img.style.display="none";
-  fb.textContent=demoState.label||"RPC";
-  fb.classList.remove("hidden");
+  $("#app").innerHTML=(err?'<div class="err">Could not connect to Discord. '+esc(err)+'</div>':"")+${JSON.stringify(landing)};
+  if(me){$("#login").textContent="Open dashboard →";$("#login").href="#dashboard";$("#login").onclick=e=>{e.preventDefault();openDashboard()}}
+  pickDemo(demoIdx);
 }
 function pickDemo(i){
   demoIdx=i;
-  demoState={...DEMO_GAMES[i]};
-  document.querySelectorAll("#demo_tabs .demo-tab").forEach((b,idx)=>b.classList.toggle("active",idx===i));
-  const d=$("#dm_in_det"), p=$("#dm_in_plat");
-  if(d)d.value=demoState.details;
-  if(p)p.value=demoState.platform;
+  const [icon,,type,name,line,state]=examples[i];
+  $("#demoType").textContent=type;
+  $("#demoName").textContent=name;
+  $("#demoText").value=line;
+  $("#demoState").textContent=state;
+  $("#demoArt").innerHTML=icons[icon];
+  $("#demoArt").style.background=["linear-gradient(145deg,#46abbe,#5961ab)","linear-gradient(145deg,#387fe7,#243ca1)","linear-gradient(145deg,#1cad74,#0d5c4b)"][i];
+  document.querySelectorAll(".examples button").forEach((b,n)=>b.setAttribute("aria-pressed",n===i));
   renderDemo();
 }
-function renderDemo(){
-  if(view!=="home"||!$("#dm_name"))return;
-  const verb=TYPES[demoState.type]||"Playing";
-  const onLine=PLATFORM_LINE[demoState.platform]?" on "+PLATFORM_LINE[demoState.platform]:"";
-  $("#dm_type").innerHTML=(PLATFORM_ICON[demoState.platform]||"")+"<span>"+esc(verb+onLine)+"</span>";
-  $("#dm_name").textContent=demoState.name;
-  $("#dm_details").textContent=fillPreview(demoState.details,{place:{timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"}});
-  $("#dm_state").textContent=fillPreview(demoState.state,{place:{timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"}});
-  const img=$("#dm_img"), fb=$("#dm_imgfb"), sm=$("#dm_small");
-  if(fb)fb.classList.add("hidden");
-  if(demoState.icon){ img.style.display="block"; img.style.visibility="visible"; img.src=demoState.icon; }
-  if(sm){ if(demoState.small){ sm.src=demoState.small; sm.style.display=""; } else sm.style.display="none"; }
-  const padIcon='<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5ZM9 11H7.5v1.5H6V11H4.5V9.5H6V8h1.5v1.5H9V11Zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>';
-  $("#dm_time").innerHTML=padIcon+"<span>"+fmtClock((Date.now()-demoStart)/1000)+"</span>";
-  $("#dm_btns").innerHTML=(demoState.buttons||[]).map(b=>'<a class="pv-btn" href="'+esc(b.url)+'" target="_blank" rel="noopener">'+esc(b.label)+'</a>').join("");
+function renderDemo(){if($("#demoTime"))$("#demoTime").textContent=fmtClock((Date.now()-demoStart)/1000)}
+const sections={
+  activity:["Activity","Choose how your activity appears on Discord.","Presence"],
+  games:["Game library","Select a game, app or preset to fill in your activity."],
+  media:["Images","Add artwork and a corner badge to your Rich Presence."],
+  links:["Buttons & party","Add up to two links and show how many people are playing."],
+  rotator:["Timer & rotator","Set a timer or cycle through different activity lines.","Automation"],
+  schedule:["Schedule","Switch profiles and hide your presence at set times."],
+  profiles:["Profiles","Save different setups and switch between them.","Workspace"],
+  place:["Location","Set the timezone for schedules and local weather."],
+  backup:["Backups","Move your saved setup between devices or restore a copy."]
+};
+function navigation(){
+  return Object.entries(sections).map(([key,[title,,group]])=>
+    (group?'<div class="group">'+group+'</div>':'')+
+    '<button class="tab" data-tab="'+key+'" onclick="switchTab(this.dataset.tab)">'+icons[key]+title+'</button>').join("");
 }
-
-/* ---------- DASHBOARD ---------- */
+function toggleMenu(force){
+  const nav=$("#sections");
+  if(!nav)return;
+  const open=nav.classList.toggle("open",force??!nav.classList.contains("open"));
+  $("#mobileNav").setAttribute("aria-expanded",open);
+}
+document.addEventListener("click",e=>{if(!e.target.closest("#mobileNav,#sections"))toggleMenu(false)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")toggleMenu(false)});
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
 function field(id,label,val,ph,max,opts={}){
   const count=max?'<span class="count" id="c_'+id+'"></span>':"";
   const clr=opts.clearable?'<button type="button" class="clear-btn" title="Clear" onclick="clearInput(\\''+id+'\\')">×</button>':"";
@@ -759,89 +536,45 @@ function field(id,label,val,ph,max,opts={}){
 }
 
 function renderDashboard(){
+  clearTimeout(cityTimer);clearTimeout(gameTimer);
   updateTopBar();
   const p=me.profile;
   const av=p.avatar?'<img src="https://cdn.discordapp.com/avatars/'+p.id+'/'+p.avatar+'.png?size=128" alt="">':esc(p.username[0].toUpperCase());
   const isCustom=cfg.mode==="custom";
 
   $("#app").innerHTML='<div class="grid">'
-  +'<div class="panel">'
+  +'<nav id="sections" aria-label="Dashboard">'+navigation()+'</nav>'
+  +'<section class="panel"><button id="mobilePreview" class="icon-btn" onclick="document.querySelector(&quot;.preview-col&quot;).scrollIntoView({block:&quot;center&quot;})">'+icons.eye+' Preview</button>'
+  +'<h1 id="sectionTitle"></h1><p id="subtitle"></p>'
+  +'<div class="banner-note banner-info hidden" id="quietNotice">Quiet hours are active. Your presence will return automatically.</div>'
+  +'<div id="msg" role="alert" class="err">'+esc(me.last_error||"")+'</div>'
+    +'<div id="sec_activity" class="sec-pane">'
   +'<div class="toolbar">'
-    +'<div class="seg" role="tablist" aria-label="Presence mode">'
+    +'<div class="seg" role="group" aria-label="Presence mode">'
       +'<button type="button" id="m_rpc" class="'+(!isCustom?"active":"")+'" onclick="setMode(\\'rpc\\')">Rich Presence</button>'
       +'<button type="button" id="m_custom" class="'+(isCustom?"active":"")+'" onclick="setMode(\\'custom\\')">Custom Status</button>'
     +'</div>'
     +'<div class="chips">'
-      +'<label class="switch-lbl" title="Automatically push edits to Discord while live"><input type="checkbox" id="chk_auto" '+(autoApply?"checked":"")+' onchange="autoApply=this.checked"> Auto-apply live</label>'
-      +'<button type="button" class="chip" onclick="resetClean()" title="Clear details, state, images, buttons and party">Reset fields</button>'
+      +'<label class="switch-lbl" title="Automatically push edits to Discord while live"><input type="checkbox" id="chk_auto" '+(autoApply?"checked":"")+' onchange="autoApply=this.checked;if(!autoApply)clearTimeout(autoTimer)"> Auto-apply live</label>'
+      +'<button type="button" id="resetFields" class="chip '+(isCustom?"hidden":"")+'" onclick="resetClean()" title="Clear details, state, images, buttons and party">Reset fields</button>'
     +'</div>'
   +'</div>'
-
-  +'<div class="rt-bar" id="rt_bar">'
-    +'<div class="rt-vals" id="rt_vals">Loading real-time values…</div>'
-    +'<span class="subcard-hint" id="rt_sync">'+(me.active?"Live on Discord":"Ready to start")+'</span>'
-  +'</div>'
-
-  +'<div class="subcard" style="margin-bottom:14px">'
-    +'<div class="subcard-head"><span class="subcard-title">Profiles</span>'
-    +'<span class="subcard-hint">Save this setup as Work / Gaming / Chill — switch in one click</span></div>'
-    +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
-    +'<div class="chips" style="margin-top:10px">'
-      +'<input id="f_profile_name" placeholder="Profile name (e.g. Work)" maxlength="40" style="max-width:220px">'
-      +'<button type="button" class="btn ghost sm" onclick="saveProfile()">Save current as profile</button>'
-    +'</div>'
-    +'<div style="margin-top:14px"><span class="subcard-title">Profile schedule</span> '
-    +'<span class="subcard-hint">Switch profiles by the clock — Work at 09:00 on weekdays, Chill at 18:00. Starting after a switch time catches up; a manual switch sticks until the next scheduled time. Uses your city timezone; switches land on the 2-minute heartbeat.</span></div>'
-    +'<div id="sched_list" style="margin-top:8px"></div>'
-    +'<div id="sched_next" class="subcard-hint" style="margin-top:6px"></div>'
-    +'<datalist id="profile_names"></datalist>'
-    +'<div class="chips" style="margin-top:8px">'
-      +'<button type="button" class="btn ghost sm" onclick="addSchedRow()">+ Add scheduled switch</button>'
-    +'</div>'
-    +'<div class="chips" style="margin-top:10px">'
-      +'<button type="button" class="btn ghost sm" onclick="exportBackup()" title="Download config + all profiles as one JSON file">Export backup</button>'
-      +'<button type="button" class="btn ghost sm" onclick="document.getElementById(\\'f_backup_file\\').click()" title="Restore a backup file (replaces config + profiles)">Import backup</button>'
-      +'<input type="file" id="f_backup_file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">'
-      +'<span class="subcard-hint">Backup = current setup + every profile, one JSON file. No tokens inside.</span>'
-    +'</div>'
-  +'</div>'
-
   +'<div id="rpc_workspace" class="'+(isCustom?"hidden":"")+'">'
-    +'<div class="tabs">'
-      +'<button type="button" class="tab active" data-tab="all" onclick="switchTab(\\'all\\')">All Options</button>'
-      +'<button type="button" class="tab" data-tab="activity" onclick="switchTab(\\'activity\\')">Activity &amp; Games</button>'
-      +'<button type="button" class="tab" data-tab="media" onclick="switchTab(\\'media\\')">Images &amp; Buttons</button>'
-      +'<button type="button" class="tab" data-tab="rotator" onclick="switchTab(\\'rotator\\')">Timer &amp; Rotator <span class="t-badge" id="rot_badge">'+(cfg.rotator?.enabled?"ON":"OFF")+'</span></button>'
-      +'<button type="button" class="tab" data-tab="place" onclick="switchTab(\\'place\\')">City &amp; Weather</button>'
-    +'</div>'
-
-    // SECTION 1: ACTIVITY & GAMES
-    +'<div id="sec_activity" class="sec-pane">'
-      +'<div class="subcard">'
-        +'<div class="subcard-head"><span class="subcard-title">Quick pick — Games &amp; Apps</span>'
-        +'<span class="subcard-hint">Clean name + logo without forced tags</span></div>'
-        +'<div class="search-wrap"><svg class="search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>'
-        +'<input id="f_game_q" placeholder="Search 100,000+ games (ELDEN RING, Valorant, GTA V…)" autocomplete="off" oninput="gameSearch()"></div>'
-        +'<div id="lib_status" class="lib-status">Loading popular games…</div>'
-        +'<div id="lib_grid" class="lib-grid"></div>'
-        +'<div class="chips" style="margin-top:10px">'
-          +APPS.map(a=>'<button type="button" class="chip" onclick="pickApp(\\''+a[0]+'\\',\\''+a[1]+'\\',\\''+a[2]+'\\',\\''+a[3]+'\\',\\''+a[4]+'\\',\\''+a[5]+'\\')">'
-            +'<img src="https://www.google.com/s2/favicons?domain='+a[1]+'&sz=64" alt="" loading="lazy">'+a[0]+'</button>').join("")
-        +'</div>'
-        +'<div class="chips" style="margin-top:8px"><span class="subcard-hint" style="align-self:center;margin-right:2px">Presets:</span>'
-          +Object.keys(PRESETS).map(n=>'<button type="button" class="chip" onclick="preset(\\''+n+'\\')">'+n+'</button>').join("")
-        +'</div>'
-      +'</div>'
-
-      +(me.quiet?'<div class="banner-note banner-info"><span><strong>Quiet hours</strong> — your status is hidden right now and returns by itself at '+esc(cfg.quiet_hours?.end||"")+'. Press Stop to cancel.</span></div>':"")
       +'<div id="rot_active_banner" class="banner-note banner-warn '+(cfg.rotator?.enabled?"":"hidden")+'">'
-        +'<span><strong>Rotator is active</strong> — Details &amp; State are cycling automatically below.</span>'
+        +'<span><strong>Rotator is active</strong> — Details &amp; State are cycling automatically.</span>'
         +'<span class="chips"><button type="button" class="btn ghost sm" onclick="switchTab(\\'rotator\\')">Edit</button>'
         +'<button type="button" class="btn ghost sm" onclick="turnOffRotator()">Turn off</button></span>'
       +'</div>'
 
       +'<div class="subcard">'
-        +'<div class="subcard-head"><span class="subcard-title">Activity &amp; Real-Time Text</span><span class="subcard-hint">Updates live preview as you type</span></div>'
+
+        +'<div class="subcard-head"><span class="subcard-title">Activity details</span><button class="chip" data-tab="games" onclick="switchTab(this.dataset.tab)">'+icons.games+' Browse library</button></div>'
+        +'<div class="field"><label><span>Activity type</span></label>'
+          +'<div class="type-pills" id="type_pills">'
+            +Object.keys(TYPES).map(t=>'<button type="button" class="type-pill '+((cfg.type||"playing")===t?"active":"")+'" data-type="'+t+'" onclick="setType(\\''+t+'\\')">'+icons[t==='playing'?'games':t]+TYPES[t].replace(" to","").replace(" in","")+'</button>').join("")
+          +'</div>'
+          +'<input type="hidden" id="f_type" value="'+esc(cfg.type||"playing")+'">'
+        +'</div>'
         +'<div class="field-row">'
           +field("f_name","Activity name",cfg.name,"ELDEN RING, Visual Studio Code…",128,{clearable:true})
           +'<div class="field"><label for="f_platform"><span>Platform badge</span></label>'
@@ -849,14 +582,6 @@ function renderDashboard(){
               +Object.keys(PLATFORMS).map(k=>'<option value="'+k+'" '+(cfg.platform===k?"selected":"")+'>'+PLATFORMS[k]+'</option>').join("")
             +'</select></div>'
         +'</div>'
-
-        +'<div class="field"><label><span>Activity type</span></label>'
-          +'<div class="type-pills" id="type_pills">'
-            +Object.keys(TYPES).map(t=>'<button type="button" class="type-pill '+((cfg.type||"playing")===t?"active":"")+'" data-type="'+t+'" onclick="setType(\\''+t+'\\')">'+TYPES[t].replace(" to","").replace(" in","")+'</button>').join("")
-          +'</div>'
-          +'<input type="hidden" id="f_type" value="'+esc(cfg.type||"playing")+'">'
-        +'</div>'
-
         +'<div id="stream_wrap" class="field '+(cfg.type==="streaming"?"":"hidden")+'">'
           +field("f_stream_url","Stream URL (Twitch / YouTube)",cfg.stream_url,"https://twitch.tv/username",0,{clearable:true})
         +'</div>'
@@ -868,18 +593,53 @@ function renderDashboard(){
 
         +'<div id="game_suggest" class="suggest-bar hidden"></div>'
 
-        +'<div class="field"><label><span>Real-time options (click to insert into focused box)</span></label>'
+
+        +'<details class="tools"><summary>Insert dynamic text</summary>'
           +'<div class="chips" id="ph_live_chips">'
             +PLACEHOLDERS.map((x,idx)=>'<button type="button" class="chip" data-tok="'+esc(x[0])+'" onclick="insertToken(\\''+esc(x[0])+'\\')">+ '+esc(x[0])+'<span class="live-val" id="phv_'+idx+'"></span></button>').join("")
           +'</div>'
-        +'</div>'
+
+        +'</details>'
       +'</div>'
     +'</div>'
+  // CUSTOM STATUS MODE
+  +'<div id="custom_workspace" class="'+(isCustom?"":"hidden")+'">'
+    +'<div class="banner-note banner-info"><span><strong>Custom Status mode</strong> shows an emoji + text bubble under your username instead of a game activity.</span></div>'
+    +field("f_cs_msg","Custom status message",cfg.custom_status?.message||"","Chilling · {time} · {weather}",128,{clearable:true})
+    +'<div class="field-row">'
+      +field("f_cs_emoji","Emoji (paste any emoji)",cfg.custom_status?.emoji_name||"","🔥",0,{clearable:true})
+      +field("f_cs_emoji_id","Discord custom emoji ID (optional)",cfg.custom_status?.emoji_id||"","1234567890",0,{clearable:true})
+    +'</div>'
+    +'<div class="field"><label><span>Insert real-time placeholder</span></label><div class="chips">'
+      +PLACEHOLDERS.map(x=>'<button type="button" class="chip" onclick="insertToken(\\''+esc(x[0])+'\\',\\'f_cs_msg\\')">+ '+esc(x[0])+'</button>').join("")
+    +'</div></div>'
+  +'</div>'
 
-    // SECTION 2: MEDIA & BUTTONS
+    +'</div>'
+    +'<div id="sec_games" class="sec-pane"><div class="subcard">'
+    +'<div class="subcard-head"><span class="subcard-title">Games</span></div>'
+        +'<div class="search-wrap"><svg class="search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>'
+        +'<input aria-label="Search games" id="f_game_q" placeholder="Search 100,000+ games (ELDEN RING, Valorant, GTA V…)" autocomplete="off" oninput="gameSearch()"></div>'
+        +'<div id="lib_status" class="lib-status">Loading popular games…</div>'
+        +'<div id="lib_grid" class="lib-grid"></div>'
+
+    +'</div><div class="subcard"><span class="subcard-title">Apps</span>'
+        +'<div class="chips" style="margin-top:10px">'
+          +APPS.map(a=>'<button type="button" class="chip" onclick="pickApp(\\''+a[0]+'\\',\\''+a[1]+'\\',\\''+a[2]+'\\',\\''+a[3]+'\\',\\''+a[4]+'\\',\\''+a[5]+'\\')">'
+            +'<img src="https://www.google.com/s2/favicons?domain='+a[1]+'&sz=64" alt="" loading="lazy">'+a[0]+'</button>').join("")
+        +'</div>'
+
+    +'</div><div class="subcard"><span class="subcard-title">Presets</span>'
+        +'<div class="chips" style="margin-top:8px"><span class="subcard-hint" style="align-self:center;margin-right:2px">Presets:</span>'
+          +Object.keys(PRESETS).map(n=>'<button type="button" class="chip" onclick="preset(\\''+n+'\\')">'+n+'</button>').join("")
+        +'</div>'
+      +'</div>'
+
+    +'</div>'
     +'<div id="sec_media" class="sec-pane">'
       +'<div class="subcard">'
-        +'<div class="subcard-head"><span class="subcard-title">Images, Buttons &amp; Party</span><span class="subcard-hint">Optional artwork, clickable links, and party size</span></div>'
+
+    +'<span class="subcard-title">Activity artwork</span>'
         +'<div class="field-row">'
           +field("f_large_image","Large image URL or key",cfg.large_image,"https://… or asset_key",0,{clearable:true,thumb:true})
           +field("f_large_text","Large image hover text",cfg.large_text,"Hover tooltip",128,{clearable:true})
@@ -888,6 +648,9 @@ function renderDashboard(){
           +field("f_small_image","Small corner badge URL or key",cfg.small_image,"Optional badge icon",0,{clearable:true,thumb:true})
           +field("f_small_text","Small badge hover text",cfg.small_text,"Optional tooltip",128,{clearable:true})
         +'</div>'
+
+    +'</div></div>'
+    +'<div id="sec_links" class="sec-pane"><div class="subcard"><span class="subcard-title">Profile buttons</span>'
         +'<div class="field-row">'
           +field("f_btn1","Button 1 label",cfg.buttons[0]?.label||"","Watch / Profile",32,{clearable:true})
           +field("f_btn1u","Button 1 URL",cfg.buttons[0]?.url||"","https://…",0,{clearable:true})
@@ -904,17 +667,18 @@ function renderDashboard(){
           +'<button type="button" class="chip" onclick="clearButtons()">Clear buttons</button>'
         +'</div>'
         +'<div id="btn_status_note" class="hint-box" style="margin-top:8px"></div>'
+
+    +'</div><div class="subcard"><span class="subcard-title">Party size</span>'
         +'<div class="field-row">'
           +field("f_party_cur","Party — current players (0 = off)",cfg.party_current||0,"0")
           +field("f_party_max","Party — max players",cfg.party_max||0,"0")
         +'</div>'
       +'</div>'
     +'</div>'
-
-    // SECTION 3: TIMER & ROTATOR
     +'<div id="sec_rotator" class="sec-pane">'
       +'<div class="subcard">'
-        +'<div class="subcard-head"><span class="subcard-title">Timer, AutoStop &amp; Status Rotator</span><span class="subcard-hint">Real-time clock &amp; automatic cycling</span></div>'
+
+    +'<span class="subcard-title">Session timer</span>'
         +'<div class="field-row">'
           +'<div class="field"><label for="f_timer"><span>Timer display</span></label>'
             +'<select id="f_timer" onchange="onTimerModeChange()">'
@@ -926,17 +690,43 @@ function renderDashboard(){
             +field("f_countdown","Countdown minutes",cfg.countdown_minutes||30,"30")
           +'</div>'
         +'</div>'
-        +'<div class="field-row">'
           +field("f_autostop","AutoStop after minutes (0 = never)",cfg.autostop_minutes||0,"0")
+        +'<div id="autostop_next" class="subcard-hint" style="margin:12px 0"></div>'
+
+    +'</div><div class="subcard"><span class="subcard-title">Status rotation</span>'
           +'<div class="field"><label for="f_rot_on"><span>Status Rotator</span></label>'
             +'<select id="f_rot_on" onchange="onRotatorToggle()">'
               +'<option value="0" '+(!cfg.rotator.enabled?"selected":"")+'>Off</option>'
               +'<option value="1" '+(cfg.rotator.enabled?"selected":"")+'>On (cycles lines below)</option>'
             +'</select></div>'
+        +'<div id="rot_panel" class="'+(cfg.rotator.enabled?"":"hidden")+'">'
+          +field("f_interval","Default duration in seconds (minimum 15)",cfg.rotator.interval_seconds||60,"60")
+          +'<div class="field"><label for="f_rot_shuffle"><span>Shuffle order</span></label>'
+            +'<select id="f_rot_shuffle" onchange="onEdit()">'
+              +'<option value="0" '+(!cfg.rotator.shuffle?"selected":"")+'>Off (in order)</option>'
+              +'<option value="1" '+(cfg.rotator.shuffle?"selected":"")+'>On (fresh random order every cycle)</option>'
+            +'</select></div>'
+          +'<div class="subcard-hint" style="margin:12px 0">Each status can carry its own seconds (right box); blank = the default above. Shuffle plays every status once per cycle in a new random order — never the same status twice in a row across cycles. Cloud switches land on the 2-minute heartbeat, so under 120s rounds up to the next heartbeat.</div>'
+          +'<div class="field"><label><span>Statuses to cycle</span></label>'
+            +'<div id="rot_list" class="rot-list"></div>'
+            +'<div style="margin-top:10px"><button type="button" class="btn ghost sm" onclick="addRotRow()">+ Add status line</button></div>'
+          +'</div>'
         +'</div>'
-        +'<div id="autostop_next" class="subcard-hint" style="margin:-4px 0 8px"></div>'
+      +'</div>'
+    +'</div>'
+
+    +'<div id="sec_schedule" class="sec-pane"><div class="subcard">'
+    +'<span class="subcard-title">Profile switches</span><span class="subcard-hint">Create a profile first, then pick when to load it. Changes run on the two-minute cloud refresh.</span>'
+    +'<div id="sched_list" style="margin-top:8px"></div>'
+    +'<div id="sched_next" class="subcard-hint" style="margin-top:6px"></div>'
+    +'<datalist id="profile_names"></datalist>'
+    +'<div class="chips" style="margin-top:8px">'
+      +'<button type="button" class="btn ghost sm" onclick="addSchedRow()">+ Add scheduled switch</button>'
+    +'</div>'
+
+    +'</div><div class="subcard"><span class="subcard-title">Quiet hours</span>'
         +'<div class="field-row">'
-          +'<div class="field"><label for="f_quiet_on"><span>Quiet hours (status hides itself)</span></label>'
+          +'<div class="field"><label for="f_quiet_on"><span>Quiet hours</span></label>'
             +'<select id="f_quiet_on" onchange="onEdit()">'
               +'<option value="0" '+(!cfg.quiet_hours?.enabled?"selected":"")+'>Off</option>'
               +'<option value="1" '+(cfg.quiet_hours?.enabled?"selected":"")+'>On</option>'
@@ -946,7 +736,7 @@ function renderDashboard(){
           +'<div class="field"><label for="f_quiet_end"><span>Back at</span></label>'
             +'<div class="input-wrap"><input id="f_quiet_end" type="time" value="'+esc(cfg.quiet_hours?.end||"07:00")+'" oninput="onEdit()"></div></div>'
         +'</div>'
-        +'<div class="field"><label><span>Quiet on (day the window starts)</span></label>'
+        +'<div class="field"><label><span>Start on</span></label>'
           +'<div style="display:flex;gap:12px;flex-wrap:wrap;padding:4px 0">'
           +["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d,i)=>
             '<label style="display:flex;gap:5px;align-items:center;cursor:pointer">'
@@ -954,30 +744,34 @@ function renderDashboard(){
             +((!Array.isArray(cfg.quiet_hours?.days)||cfg.quiet_hours.days.includes(i))?"checked":"")
             +' onchange="onEdit()"> '+d+'</label>').join("")
           +'</div></div>'
-        +'<div class="subcard-hint" style="margin:-4px 0 8px">Inside the window your status disappears and returns on its own — e.g. 23:00 to 07:00 while you sleep, weekdays only. The day is the day the window starts, so Friday 23:00 covers Saturday morning. Uses your city timezone below (UTC until a city is set); changes land on the 2-minute heartbeat.</div>'
-        +'<div id="quiet_next" class="subcard-hint" style="margin:-4px 0 8px"></div>'
-        +'<div id="rot_panel" class="'+(cfg.rotator.enabled?"":"hidden")+'">'
-          +field("f_interval","Rotate every (seconds, min 15) — default per status",cfg.rotator.interval_seconds||60,"60")
-          +'<div class="field"><label for="f_rot_shuffle"><span>Shuffle order</span></label>'
-            +'<select id="f_rot_shuffle" onchange="onEdit()">'
-              +'<option value="0" '+(!cfg.rotator.shuffle?"selected":"")+'>Off (in order)</option>'
-              +'<option value="1" '+(cfg.rotator.shuffle?"selected":"")+'>On (fresh random order every cycle)</option>'
-            +'</select></div>'
-          +'<div class="subcard-hint" style="margin:-4px 0 8px">Each status can carry its own seconds (right box); blank = the default above. Shuffle plays every status once per cycle in a new random order — never the same status twice in a row across cycles. Cloud switches land on the 2-minute heartbeat, so under 120s rounds up to the next heartbeat.</div>'
-          +'<div class="field"><label><span>Statuses to cycle</span></label>'
-            +'<div id="rot_list" class="rot-list"></div>'
-            +'<div style="margin-top:10px"><button type="button" class="btn ghost sm" onclick="addRotRow()">+ Add status line</button></div>'
-          +'</div>'
-        +'</div>'
-      +'</div>'
+
+    +'<div class="subcard-hint">Select the days the quiet period starts. Times use your location setting.</div>'
+        +'<div id="quiet_next" class="subcard-hint" style="margin:12px 0"></div>'
+
+    +'</div></div>'
+    +'<div id="sec_profiles" class="sec-pane"><div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
+    +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
+    +'<div class="chips" style="margin-top:10px">'
+      +'<input aria-label="Profile name" id="f_profile_name" placeholder="Profile name (e.g. Work)" maxlength="40" style="max-width:220px">'
+      +'<button type="button" class="btn ghost sm" onclick="saveProfile()">Save current as profile</button>'
     +'</div>'
 
-    // SECTION 4: CITY & WEATHER
+    +'</div></div>'
+    +'<div id="sec_backup" class="sec-pane"><div class="subcard"><span class="subcard-title">Configuration file</span>'
+    +'<div class="chips" style="margin-top:10px">'
+      +'<button type="button" class="btn ghost sm" onclick="exportBackup()" title="Download config + all profiles as one JSON file">Export backup</button>'
+      +'<button type="button" class="btn ghost sm" onclick="document.getElementById(\\'f_backup_file\\').click()" title="Restore a backup file (replaces config + profiles)">Import backup</button>'
+      +'<input type="file" id="f_backup_file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">'
+      +'<span class="subcard-hint">Export includes your saved settings and all profiles. Unsaved edits and sign-in tokens are excluded.</span>'
+    +'</div>'
+  +'</div>'
+
+    +'</div>'
     +'<div id="sec_place" class="sec-pane">'
       +'<div class="subcard" style="margin-bottom:0">'
         +'<div class="subcard-head"><span class="subcard-title">Your City (Live Time &amp; Weather)</span><span class="subcard-hint">Powers {time}, {greeting}, {weather}, {temp} &amp; {city}</span></div>'
         +'<div class="search-wrap"><svg class="search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>'
-        +'<input id="f_city_q" placeholder="Search city (Delhi, Mumbai, London, Tokyo…)" autocomplete="off" oninput="citySearch()"></div>'
+        +'<input aria-label="Search cities" id="f_city_q" placeholder="Search city (Delhi, Mumbai, London, Tokyo…)" autocomplete="off" oninput="citySearch()"></div>'
         +'<div id="city_status" class="lib-status">'+(place?.city?esc(place.city)+", "+esc(place.country)+" · "+esc(place.timezone):place?.timezone?"Using your browser timezone ("+esc(place.timezone)+") — search a city for {weather}/{temp}/{city}.":"No city set — {time} uses UTC and weather stays blank.")+'</div>'
         +'<div id="city_grid" class="chips" style="margin-top:8px"></div>'
         +'<div class="chips" style="margin-top:8px"><span class="subcard-hint" style="align-self:center">Quick cities:</span>'
@@ -985,28 +779,12 @@ function renderDashboard(){
         +'</div>'
       +'</div>'
     +'</div>'
-  +'</div>'
-
-  // CUSTOM STATUS MODE
-  +'<div id="custom_workspace" class="'+(isCustom?"":"hidden")+'">'
-    +'<div class="banner-note banner-info"><span><strong>Custom Status mode</strong> shows an emoji + text bubble under your username instead of a game activity.</span></div>'
-    +field("f_cs_msg","Custom status message",cfg.custom_status?.message||"","Chilling · {time} · {weather}",128,{clearable:true})
-    +'<div class="field-row">'
-      +field("f_cs_emoji","Emoji (paste any emoji)",cfg.custom_status?.emoji_name||"","🔥",0,{clearable:true})
-      +field("f_cs_emoji_id","Discord custom emoji ID (optional)",cfg.custom_status?.emoji_id||"","1234567890",0,{clearable:true})
-    +'</div>'
-    +'<div class="field"><label><span>Insert real-time placeholder</span></label><div class="chips">'
-      +PLACEHOLDERS.map(x=>'<button type="button" class="chip" onclick="insertToken(\\''+esc(x[0])+'\\',\\'f_cs_msg\\')">+ '+esc(x[0])+'</button>').join("")
-    +'</div></div>'
-  +'</div>'
-
   +'<input type="hidden" id="f_mode" value="'+(isCustom?"custom":"rpc")+'">'
-  +'<div id="msg" class="err">'+esc(me.last_error||"")+'</div>'
-  +'</div>'
+  +'</section>'
 
   // RIGHT COLUMN: LIVE DISCORD PREVIEW
   +'<div class="preview-col">'
-    +'<div class="preview-head"><span class="preview-label">Live Discord Preview</span>'
+    +'<div class="preview-head"><span class="preview-label">'+icons.eye+'Discord preview</span>'
       +'<span class="pill '+(me.active?"on":"")+'" style="padding:2px 9px;font-size:11.5px"><span class="dot"></span><span id="pv_live_lbl">'+(me.active?"Live on Discord":"Preview")+'</span></span></div>'
     +'<div class="popout"><div class="banner" id="pv_banner"></div><div class="body">'
       +'<div class="avatar-wrap"><div class="avatar">'+av+'</div><span id="pv_dot" class="presence '+(me.active?"on":"")+'"></span></div>'
@@ -1036,13 +814,16 @@ function renderDashboard(){
         +'</div>'
       +'</div>'
     +'</div></div>'
-    +'<details class="pv-summary"><summary>Inspect exact Discord payload</summary><pre id="pv_json"></pre></details>'
+  +'<div class="rt-bar" id="rt_bar">'
+    +'<div class="rt-vals" id="rt_vals">Loading real-time values…</div>'
+    +'<span class="subcard-hint" id="rt_sync">'+(me.active?"Live on Discord":"Ready to start")+'</span>'
+  +'</div>'
+    +'<details class="pv-summary"><summary>View activity data</summary><pre id="pv_json"></pre></details>'
   +'</div>'
   +'</div>';
 
   const bn=$("#pv_banner");
   if(p.banner)bn.style.backgroundImage="url(https://cdn.discordapp.com/banners/"+p.id+"/"+p.banner+".png?size=480)";
-  else if(p.accent_color!=null)bn.style.background="#"+Number(p.accent_color).toString(16).padStart(6,"0");
 
   renderRotatorList();
   renderSchedList();
@@ -1050,11 +831,12 @@ function renderDashboard(){
   updateAutostopNext();
   switchTab(activeTab);
   preview();
-  loadGames("");
-}
 
+  updateTopBar();
+}
 function setMode(m){
   $("#f_mode").value=m;
+  $("#resetFields").classList.toggle("hidden",m==="custom");
   $("#m_rpc").className=m==="rpc"?"active":"";
   $("#m_custom").className=m==="custom"?"active":"";
   $("#rpc_workspace").classList.toggle("hidden",m==="custom");
@@ -1063,14 +845,23 @@ function setMode(m){
   onEdit();
 }
 
-function switchTab(t){
-  activeTab=t;
-  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));
-  const map={all:["sec_activity","sec_media","sec_rotator","sec_place"],activity:["sec_activity"],media:["sec_media"],rotator:["sec_rotator"],place:["sec_place"]};
-  const show=map[t]||map.all;
-  document.querySelectorAll(".sec-pane").forEach(p=>p.classList.toggle("hidden",!show.includes(p.id)));
-}
 
+function switchTab(t){
+  activeTab=Object.hasOwn(sections,t)?t:"activity";
+  history.replaceState(null,"","#dashboard/"+activeTab);
+  $("#sectionTitle").textContent=sections[activeTab][0];
+  document.title=sections[activeTab][0]+" · Custom RPC";
+  $("#subtitle").textContent=sections[activeTab][1];
+  document.querySelectorAll(".tab").forEach(b=>{
+    const selected=b.dataset.tab===activeTab;
+    b.classList.toggle("active",selected);
+    if(selected)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".sec-pane").forEach(el=>el.classList.toggle("hidden",el.id!=="sec_"+activeTab));
+  toggleMenu(false);
+  if(activeTab==="games"&&!$("#lib_grid").childElementCount)loadGames($("#f_game_q").value);
+  window.scrollTo({top:0,behavior:"instant"});
+}
 function setType(t){
   $("#f_type").value=t;
   document.querySelectorAll("#type_pills .type-pill").forEach(b=>b.classList.toggle("active",b.dataset.type===t));
@@ -1105,9 +896,9 @@ function onTimerModeChange(){
 
 function onRotatorToggle(){
   const on=$("#f_rot_on").value==="1";
-  $("#rot_badge").textContent=on?"ON":"OFF";
   $("#rot_active_banner").classList.toggle("hidden",!on);
   $("#rot_panel").classList.toggle("hidden",!on);
+  if(on&&!rotRows.length)addRotRow();
   onEdit();
 }
 function turnOffRotator(){ $("#f_rot_on").value="0"; onRotatorToggle(); }
@@ -1115,7 +906,7 @@ function turnOffRotator(){ $("#f_rot_on").value="0"; onRotatorToggle(); }
 function renderRotatorList(){
   const box=$("#rot_list");
   if(!box)return;
-  if(!rotRows.length) rotRows=[{details:"In a match",state:"Solo"},{details:"Chilling",state:"{time}"}];
+  if(!rotRows.length){box.textContent="Add a status line to start a rotation.";return}
   box.innerHTML=rotRows.map((r,i)=>'<div class="rot-item">'
     +'<input placeholder="Details (Line 1)" value="'+esc(r.details)+'" oninput="rotRows['+i+'].details=this.value;onEdit()">'
     +'<input placeholder="State (Line 2)" value="'+esc(r.state)+'" oninput="rotRows['+i+'].state=this.value;onEdit()">'
@@ -1123,7 +914,7 @@ function renderRotatorList(){
     +'<button type="button" class="icon-btn" onclick="delRotRow('+i+')" title="Remove">✕</button>'
     +'</div>').join("");
 }
-function addRotRow(){ rotRows.push({details:"",state:"",duration:""}); renderRotatorList(); onEdit(); }
+function addRotRow(){ if(rotRows.length>=20){toast("Up to 20 statuses per rotation",false);return} rotRows.push({details:"",state:"",duration:""}); renderRotatorList(); onEdit(); }
 
 const DAY_PRESETS={every:null,weekdays:[1,2,3,4,5],weekends:[0,6]};
 function schedFromCfg(c){return (c?.profile_schedule||[]).map(e=>({time:e.time||"09:00",
@@ -1260,15 +1051,13 @@ function pickCity(i){
   $("#city_grid").innerHTML="";
   $("#city_status").textContent=c.city+", "+c.country+" · "+c.timezone;
   toast(c.city+" selected",true);
-  markDirty(true); preview();
-  if(me?.active) scheduleLiveSave(400);
+  onEdit();
 }
 function setQuickCity(city,country,timezone,latitude,longitude){
   place={city,country,timezone,latitude,longitude};
   $("#city_status").textContent=city+", "+country+" · "+timezone;
   toast(city+" selected",true);
-  markDirty(true); preview();
-  if(me?.active) scheduleLiveSave(400);
+  onEdit();
 }
 function addQuickBtn(label,url){
   if(!$("#f_btn1").value.trim()){ setField("f_btn1",label); setField("f_btn1u",url); }
@@ -1284,6 +1073,7 @@ function clearButtons(){
 async function pickGame(el){
   const name=el.dataset.name, icon=el.dataset.icon, src=el.dataset.source, gid=el.dataset.id;
   document.querySelectorAll(".lib-card").forEach(c=>c.classList.toggle("picked",c===el));
+  switchTab("activity");
   setMode("rpc");
   setType("playing");
   setField("f_name",name);
@@ -1342,16 +1132,17 @@ async function pickGame(el){
       }
     }).catch(()=>{});
 
-  if(me.active){
+  if(autoApply&&me.active){
     // Wait briefly (up to 1.5s) for real metadata before pushing once to Discord so unlisted games get full details in one call.
     await Promise.race([infoPromise, new Promise(r=>setTimeout(r,1500))]);
-    if($("#f_name")?.value===name) scheduleLiveSave(250);
+    if(autoApply&&me.active&&$("#f_name")?.value===name)scheduleLiveSave(1100);
   }else{
-    toast(name+" selected — press Start 24/7 when ready",true);
+    toast(name+" selected",true);
   }
 }
 
 async function pickApp(name,domain,type,hint,btnLbl,btnUrl){
+  switchTab("activity");
   setMode("rpc");
   setType(type||"playing");
   setField("f_name",name);
@@ -1370,12 +1161,13 @@ async function pickApp(name,domain,type,hint,btnLbl,btnUrl){
   renderGameSuggest();
   markDirty(true);
   preview();
-  if(me.active) scheduleLiveSave(750);
+  if(autoApply&&me.active)scheduleLiveSave(1100);
   else toast(name+" selected",true);
 }
 
 async function preset(name){
   const p=PRESETS[name]; if(!p)return;
+  switchTab("activity");
   setMode("rpc");
   setType(p.type);
   setField("f_name",p.name);
@@ -1392,17 +1184,19 @@ async function preset(name){
   gameSuggest=null; renderGameSuggest();
   markDirty(true);
   preview();
-  if(me.active) scheduleLiveSave(750);
+  if(autoApply&&me.active)scheduleLiveSave(1100);
   else toast(name+" preset loaded",true);
 }
 
 function scheduleLiveSave(ms){
   clearTimeout(autoTimer);
   const s=$("#rt_sync"); if(s)s.textContent="Applying to Discord…";
-  autoTimer=setTimeout(()=>save(),ms);
+  autoTimer=setTimeout(()=>{if(autoApply&&me.active&&dirty)save()},ms);
 }
 
-function resetClean(){
+async function resetClean(){
+  if(!await ask("Clear text, artwork, links and party settings?","Clear fields"))return;
+  switchTab("activity");
   setMode("rpc");
   setType("playing");
   ["f_details","f_state","f_large_image","f_large_text","f_small_image","f_small_text","f_stream_url","f_btn1","f_btn1u","f_btn2","f_btn2u"].forEach(id=>setField(id,""));
@@ -1522,7 +1316,7 @@ function weatherLabelClient(code){
 }
 async function fetchPreviewWeather(c){
   const p=c.place||{};
-  if(p.latitude==null||p.longitude==null)return;
+  if(p.latitude==null||p.longitude==null){pvWeather={key:"",weather:"",temp:""};return}
   const key=p.latitude+","+p.longitude;
   if(pvWeather.key===key)return;
   pvWeather={key,weather:"",temp:""};
@@ -1530,6 +1324,7 @@ async function fetchPreviewWeather(c){
     const r=await fetch("https://api.open-meteo.com/v1/forecast?latitude="+p.latitude
       +"&longitude="+p.longitude+"&current=temperature_2m,weather_code");
     const j=await r.json();
+    if(pvWeather.key!==key)return;
     pvWeather={key,weather:weatherLabelClient(j.current?.weather_code),
       temp:Number.isFinite(j.current?.temperature_2m)?Math.round(j.current.temperature_2m)+"°C":""};
     preview();
@@ -1578,7 +1373,7 @@ function updateLiveBar(c){
   if(!rt)return;
   const now=Date.now(), started=me?.active&&me?.started_at?me.started_at:now;
   const t=fillPreview("{time}",c), g=fillPreview("{greeting}",c);
-  const w=pvWeather.weather?(pvWeather.weather+(pvWeather.temp?" · "+pvWeather.temp:"")):"No city set";
+  const w=pvWeather.weather?(pvWeather.weather+(pvWeather.temp?" · "+pvWeather.temp:"")):pvWeather.key?"Unavailable":"No city set";
   const up=fmtClock((now-started)/1000);
   rt.innerHTML='<span>Time: <b>'+esc(t)+'</b></span>'
     +'<span>Greeting: <b>'+esc(g)+'</b></span>'
@@ -1603,11 +1398,11 @@ function onPvImgErr(){
 function updateThumbs(c){
   const t1=$("#th_f_large_image"), t2=$("#th_f_small_image");
   if(t1){
-    if(/^https?:\\/\\//.test(c.large_image)){ t1.src=c.large_image; t1.style.visibility="visible"; }
+    if(/^https?:\\/\\//.test(c.large_image)){ if(t1.getAttribute("src")!==c.large_image)t1.src=c.large_image; t1.style.visibility="visible"; }
     else t1.style.visibility="hidden";
   }
   if(t2){
-    if(/^https?:\\/\\//.test(c.small_image)){ t2.src=c.small_image; t2.style.visibility="visible"; }
+    if(/^https?:\\/\\//.test(c.small_image)){ if(t2.getAttribute("src")!==c.small_image)t2.src=c.small_image; t2.style.visibility="visible"; }
     else t2.style.visibility="hidden";
   }
 }
@@ -1666,12 +1461,15 @@ function preview(){
   $("#pv_rot").textContent=rotNote;
   tickPreviewTime(c);
 
-  $("#pv_btns").innerHTML=c.buttons.filter(b=>b.label).map(b=>'<a class="pv-btn" href="'+esc(b.url||"#")+'" target="_blank" rel="noopener" title="'+esc(b.url)+'">'+esc(b.label)+"</a>").join("");
+  const buttonsHtml=c.buttons.filter(b=>b.label&&/^https?:\\/\\//i.test(b.url)).map(b=>'<a class="pv-btn" href="'+esc(b.url||"#")+'" target="_blank" rel="noopener" title="'+esc(b.url)+'">'+esc(b.label)+"</a>").join("");
 
+  if($("#pv_btns").dataset.html!==buttonsHtml){$("#pv_btns").innerHTML=buttonsHtml;$("#pv_btns").dataset.html=buttonsHtml}
   const wrap=$("#pv_imgwrap"), img=$("#pv_img"), keyEl=$("#pv_imgkey"), small=$("#pv_small");
   if(/^https?:\\/\\//.test(c.large_image)){
-    img.src=c.large_image; img.title=c.large_text||""; img.style.display="block";
-    keyEl.classList.add("hidden"); wrap.style.display="";
+    if(img.getAttribute("src")!==c.large_image){
+      img.src=c.large_image; img.style.display="block"; keyEl.classList.add("hidden");
+    }
+    img.title=c.large_text||""; wrap.style.display="";
   }else if(c.large_image){
     img.removeAttribute("src"); img.style.display="none";
     keyEl.textContent=c.large_image; keyEl.classList.remove("hidden"); wrap.style.display="";
@@ -1679,7 +1477,7 @@ function preview(){
     img.removeAttribute("src"); wrap.style.display="none";
   }
   if(/^https?:\\/\\//.test(c.small_image)&&wrap.style.display!=="none"){
-    small.src=c.small_image; small.title=c.small_text||""; small.style.display="";
+    if(small.getAttribute("src")!==c.small_image)small.src=c.small_image; small.title=c.small_text||""; small.style.display="";
   }else{ small.removeAttribute("src"); small.style.display="none"; }
 
   $("#pv_json").textContent=JSON.stringify({
@@ -1728,26 +1526,32 @@ function tickPreviewTime(c){
 setInterval(()=>{
   if(view==="home") renderDemo();
   else if(view==="dashboard"&&document.getElementById("f_name")){
-    const c=collect();
-    tickPreviewTime(c);
-    updateLiveBar(c);
+    preview();
   }
 },1000);
 
 // Poll live server state every 15s while active so errors/autostop reflect in real time.
 setInterval(async()=>{
-  if(!me||view!=="dashboard")return;
+  if(!me||view!=="dashboard"||saving||powering||document.hidden||$("#question").open)return;
   try{
     const fresh=await api("/api/me");
+    if(view!=="dashboard"||saving||powering)return;
+    if(fresh.config_version<me.config_version)return;
+    me.config_version=fresh.config_version;
+    me.quiet=fresh.quiet;
     me.active=fresh.active; me.started_at=fresh.started_at; me.last_error=fresh.last_error;
     me.next_scheduled_switch=fresh.next_scheduled_switch; updateSchedNext();
     me.quiet_next=fresh.quiet_next; updateQuietNext();
     me.autostop_next=fresh.autostop_next; updateAutostopNext();
     if(fresh.echoed!==undefined)me.echoed=fresh.echoed;
     updateTopBar();
-    const dot=$("#pv_dot"), lbl=$("#pv_live_lbl");
-    if(dot)dot.className="presence "+(me.active?"on":"");
-    if(lbl)lbl.textContent=me.active?"Live on Discord":"Preview";
+    if(!dirty){
+      if(fresh.active&&JSON.stringify(fresh.config)!==JSON.stringify(cfg)){
+        loadDraft(fresh.config);
+        renderDashboard();
+      }
+      $("#rt_sync").textContent=me.quiet?"Quiet hours":me.active?"Live on Discord":"Ready to start";
+    }
     if($("#msg")){
       if(me.last_error)$("#msg").textContent=me.last_error;
       else if(!dirty)$("#msg").textContent="";
@@ -1770,25 +1574,28 @@ function renderProfileChips(){ const el=$("#profile_chips"); if(el)el.innerHTML=
 async function saveProfile(){
   const name=($("#f_profile_name")?.value||"").trim();
   if(!name){ toast("Name the profile first",false); return; }
+  if(me.profiles.includes(name)&&!await ask("Replace the saved profile "+name+"?","Replace"))return;
   try{
     const d=await api("/api/profiles",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({name,config:collect()})});
-    me.profiles=d.profiles; renderProfileChips();
+    me.profiles=d.profiles; renderProfileChips();renderSchedList();
     const inp=$("#f_profile_name"); if(inp)inp.value="";
     toast('Profile "'+name+'" saved ✓',true);
   }catch(e){ toast(e.message,false); }
 }
 async function applyProfile(name){
+  if(dirty&&!await ask("Replace unsaved changes with this profile?","Load profile"))return;
+  clearTimeout(autoTimer);clearTimeout(retryTimer);
   try{
     const d=await api("/api/profiles/apply",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({name})});
-    cfg=d.config; me.profiles=d.profiles; me.active=d.active;
+    cfg=d.config; me.config_version=d.config_version; me.profiles=d.profiles; me.active=d.active; me.quiet=!!d.quiet; me.last_error=d.last_error||null;
     if(d.echoed!==undefined)me.echoed=d.echoed;
     me.autostop_next=null; // config replaced; poll brings the new deadline
     place=cfg.place||null;
     rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
     schedRows=schedFromCfg(cfg);
-    renderDashboard(); markDirty(false);
+    activeTab="activity";renderDashboard(); markDirty(false);
     toast(d.applied?'Profile "'+name+'" is live ✓':'Profile "'+name+'" loaded ✓',true);
     if(d.last_error)$("#msg").textContent=d.last_error;
   }catch(e){ toast(e.message,false); }
@@ -1808,23 +1615,24 @@ async function importBackup(input){
   const file=input.files&&input.files[0];
   input.value="";
   if(!file)return;
-  if(!confirm("Import this backup? It replaces your current setup and all profiles."))return;
+  if(!await ask("Replace your current setup and all profiles with this backup?","Import backup"))return;
   try{
+    clearTimeout(autoTimer);clearTimeout(retryTimer);
     const d=await api("/api/backup/import",{method:"POST",
       headers:{"Content-Type":"application/json"},body:await file.text()});
-    cfg=d.config; me.profiles=d.profiles; me.active=d.active;
+    cfg=d.config; me.config_version=d.config_version; me.profiles=d.profiles; me.active=d.active; me.quiet=!!d.quiet; me.last_error=d.last_error||null;
     if(d.echoed!==undefined)me.echoed=d.echoed;
     me.autostop_next=null; // config replaced; poll brings the new deadline
     place=cfg.place||null;
     rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
     schedRows=schedFromCfg(cfg);
-    renderDashboard(); markDirty(false);
+    activeTab="activity";renderDashboard(); markDirty(false);
     toast(d.applied?"Backup imported and live ✓":"Backup imported ✓",true);
     if(d.last_error)$("#msg").textContent=d.last_error;
   }catch(e){ toast(e.message,false); }
 }
 async function renameProfile(name){
-  const next=prompt('Rename profile "'+name+'" to:',name);
+  const next=await ask('Rename “'+name+'”',"Rename",name);
   if(next==null||!next.trim()||next.trim()===name)return;
   try{
     const d=await api("/api/profiles/rename",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -1840,7 +1648,7 @@ async function renameProfile(name){
   }catch(e){ toast(e.message,false); }
 }
 async function duplicateProfile(name){
-  const next=prompt('Duplicate profile "'+name+'" as:',name+" copy");
+  const next=await ask('Duplicate “'+name+'”',"Duplicate",name.slice(0,35)+" copy");
   if(next==null||!next.trim()||next.trim()===name)return;
   try{
     const d=await api("/api/profiles/duplicate",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -1853,8 +1661,8 @@ async function duplicateProfile(name){
 }
 async function deleteProfile(name){
   const refs=schedRows.filter(r=>r.profile===name).length;
-  if(!confirm('Delete profile "'+name+'"'+(refs
-    ?" and its "+refs+" scheduled switch(es)?":"?")))return;
+  if(!await ask('Delete profile "'+name+'"'+(refs
+    ?" and its "+refs+" scheduled switch(es)?":"?"),"Delete"))return;
   try{
     const d=await api("/api/profiles/delete",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({name})});
@@ -1870,65 +1678,74 @@ async function deleteProfile(name){
   }catch(e){ toast(e.message,false); }
 }
 
-async function save(isRetry){
-  clearTimeout(autoTimer);
-  clearTimeout(retryTimer);
-  if(saving){ saveQueued=true; return; }
-  saving=true;
-  const s=$("#rt_sync");
-  if(s&&me?.active)s.textContent="Syncing to Discord…";
+
+function setBusy(){
+  $("#btn_save").disabled=$("#btn_power").disabled=saving||powering;
+  if(saving)$("#btn_save").textContent="Saving…";
+  if(powering)$("#btn_power").textContent=me.active?"Stopping…":"Starting…";
+}
+function syncResult(d){
+  me.config_version=d.config_version??me.config_version;
+  me.active=d.active;
+  me.quiet=!!d.quiet;
+  me.last_error=d.last_error||null;
+  me.echoed=d.echoed||null;
+  me.autostop_next=d.autostop_next||null;
+  $("#msg").textContent=me.last_error||"";
+  updateAutostopNext();
+  updateTopBar();
+  preview();
+}
+async function save(isRetry=false){
+  clearTimeout(autoTimer);clearTimeout(retryTimer);
+  if(saving||powering){saveQueued=true;return}
+  saving=true;setBusy();
+  const sent=JSON.stringify(collect());
   try{
-    const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())});
+    const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:sent});
     cfg=d.config;
-    if(d.echoed!==undefined)me.echoed=d.echoed;
-    if(d.autostop_next!==undefined){me.autostop_next=d.autostop_next;updateAutostopNext();}
-    markDirty(false);
-    preview();
-    if(d.applied){ $("#msg").textContent=""; if(s)s.textContent="Synced to Discord ✓"; toast("Applied to Discord ✓",true); }
-    else if(me.active){
-      $("#msg").textContent=d.last_error||"Saved, but Discord did not confirm the update.";
-      if(d.retry_after&&!isRetry){
-        const ms=Math.min(Math.ceil(d.retry_after*1000)+350,15000);
-        if(s)s.textContent="Discord cooldown — retrying in "+Math.ceil(ms/1000)+"s…";
-        toast("Discord cooldown — auto-retrying in "+Math.ceil(ms/1000)+"s",false);
-        retryTimer=setTimeout(()=>save(true),ms);
-      }else{
-        if(s)s.textContent="Sync issue";
-        toast("Saved, see message below",false);
-      }
+    markDirty(sent!==JSON.stringify(collect()));
+    syncResult(d);
+    const message=d.last_error|| (d.quiet?"Saved for after quiet hours":d.applied?"Applied to Discord":"Changes saved");
+    $("#rt_sync").textContent=dirty?"Unsaved changes":message;
+    toast(message,!d.last_error);
+    if(d.retry_after&&!isRetry&&!dirty&&me.active){
+      retryTimer=setTimeout(()=>{if(!dirty&&me.active)save(true)},Math.ceil(d.retry_after*1000)+350);
     }
-    else{ $("#msg").textContent=""; if(s)s.textContent="Saved (stopped)"; toast("Saved ✓",true); }
   }catch(e){
     $("#msg").textContent=e.message;
-    toast("Could not save — check errors",false);
+    $("#rt_sync").textContent="Could not save changes";
+    toast(e.message,false);
   }finally{
-    saving=false;
-    if(saveQueued){ saveQueued=false; scheduleLiveSave(400); }
+    saving=false;updateTopBar();setBusy();
+    if(saveQueued){saveQueued=false;if(dirty&&autoApply&&me.active)scheduleLiveSave(1100)}
   }
 }
-
 async function togglePower(){
-  const stopping=!!me.active;
-  const path=stopping?"/api/stop":"/api/start";
+  if(powering||saving)return;
+  clearTimeout(autoTimer);clearTimeout(retryTimer);
+  const stopping=me.active;
+  const sent=JSON.stringify(collect());
+  powering=true;setBusy();
   try{
-    if(!stopping) await save();
-    const d=await api(path,{method:"POST"});
-    me.active=d.active;
-    if(d.started_at)me.started_at=d.started_at;
-    if(d.echoed!==undefined)me.echoed=d.echoed;
-    me.autostop_next=d.autostop_next||null; updateAutostopNext();
-    updateTopBar();
-    const dot=$("#pv_dot"), lbl=$("#pv_live_lbl"), s=$("#rt_sync");
-    if(dot)dot.className="presence "+(me.active?"on":"");
-    if(lbl)lbl.textContent=me.active?"Live on Discord":"Preview";
-    if(s)s.textContent=me.active?"Live on Discord":"Stopped";
-    preview();
-    toast(me.active?"Status is live 24/7 ✓":"Presence stopped",true);
+    const d=await api(stopping?"/api/stop":"/api/start",stopping?{method:"POST"}:
+      {method:"POST",headers:{"Content-Type":"application/json"},body:sent});
+    if(!stopping){
+      me.started_at=d.started_at;
+      cfg=d.config;
+      if(sent===JSON.stringify(collect())){
+        loadDraft(cfg);renderDashboard();
+      }else markDirty(true);
+    }
+    syncResult(d);
+    const msg=d.last_error||(stopping?"Presence stopped":me.quiet?"Started in quiet hours":"Live on Discord");
+    $("#rt_sync").textContent=msg;
+    toast(msg,!d.last_error);
   }catch(e){
-    $("#msg").textContent=e.message;
-    toast("Action failed — see message below",false);
+    $("#msg").textContent=e.message;toast(e.message,false);
+  }finally{
+    powering=false;saveQueued=false;updateTopBar();setBusy();
   }
 }
-
 boot();
 </script></body></html>`;

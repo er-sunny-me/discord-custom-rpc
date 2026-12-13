@@ -79,20 +79,20 @@ Local dev: copy `.dev.vars.example` to `.dev.vars`, fill it in,
   ~720/day for one user.) Rotator entries may carry their own
   `duration_seconds` (15–86400; blank = the rotate-every default) —
   switches land on the 2-minute heartbeat, so under 120s rounds up.
-- **Quiet hours** (Timer section): a window (e.g. 23:00–07:00, your
+- **Quiet hours** (Schedule tab): a window (e.g. 23:00–07:00, your
   city timezone) where the status hides itself and returns on its own.
   Pick the weekdays it starts on (e.g. Mon–Fri) — Friday's window covers
   Saturday morning, Saturday night stays visible.
   Inside the window the heartbeat deletes the session once, then costs
   no Discord call and no KV write until the window ends.
-- **Profiles** (Profiles card): save the current setup as Work / Gaming /
+- **Profiles** (Profiles tab): save the current setup as Work / Gaming /
   Chill (up to 20), switch in one click, rename with the ✎ button,
   duplicate with ⧉ or delete with ×. Renaming never overwrites another
   profile, and profile-schedule entries follow the new name; duplicating
   copies a profile under a new name to tweak as a variant — live status
   untouched, scheduled switches stay on the original; deleting a profile
   removes its scheduled switches too (you're warned first).
-- **Profile schedule** (Profiles card): switch to a saved profile by
+- **Profile schedule** (Schedule tab): switch to a saved profile by
   the clock — e.g. Work at 09:00 on weekdays, Chill at 18:00 (your city
   timezone). Starting after a switch time catches up; a manual switch
   sticks until the next scheduled time. The schedule lives in the main
@@ -105,9 +105,15 @@ Local dev: copy `.dev.vars.example` to `.dev.vars`, fill it in,
 |---|---|
 | `src/worker.js` | OAuth2 login/callback, signed session cookie, JSON API, cron heartbeat |
 | `src/lib.js` | Pure logic: validation, rotator, activity payload (unit-tested) |
-| `src/dashboard.js` | Embedded premium dashboard + live preview |
+| `src/dashboard.js` | Cloud editor, draft controls and Discord preview |
+| `src/home.js`, `src/theme.js`, `src/art.js` | Landing page, responsive styles and original SVG artwork |
+| KV `active:<id>` | Independent membership keys for active sessions |
 | KV `user:<id>` | AES-GCM-encrypted tokens + config + session token |
 | Cron `*/2 * * * *` | Re-post headless session, advance rotator, refresh tokens |
+
+The heartbeat lists `active:` keys every two minutes (720 list operations per day for a single page). It also reads the old `active` array for deployments upgraded in place. Inactive records are skipped. KV remains eventually consistent, so simultaneous edits to one account can still race.
+
+Start submits the current draft in a single request. Save changes persists the draft without starting a stopped presence. Auto-apply is opt-in while running. If Discord fails to clear the session, Stop reports the failure and retains the handle for another attempt.
 
 Stop = `POST /users/@me/headless-sessions/delete`. Logout only clears the
 browser cookie; revoke access anytime in Discord **Settings → Authorized Apps**.
