@@ -1,5 +1,25 @@
 # Changelog
 
+## v2.22.0 — 2026-12-13
+
+- **Duplicate profiles, local + cloud.** Making a variant (Work →
+  Work2 to tweak) used to mean switching to the profile — changing
+  your live status — editing, then saving under a new name. Both
+  dashboards now copy a profile in one click (local Duplicate button,
+  cloud ⧉ on the profile chip, name prefilled "Work copy"; CLI too:
+  `python main.py duplicate-profile work work2`). A copy is a new
+  setup, not a moved one: the live status is untouched and scheduled
+  switches keep pointing at the original. Duplicating refuses a
+  missing source and an existing target — it never overwrites another
+  profile (same-name save stays the update path); cloud also refuses
+  at the 20-profile cap. The local copy goes through load + save, so
+  it is validated and carries no profile schedule, like every saved
+  profile.
+- Tests: 179 → 184 Python (copy matches + original stays, copy
+  independence, schedule stripped from copy, refusals write nothing,
+  API leaves status/schedule alone, CLI) and 50 → 52 cloud (copy +
+  deep-copy independence, refusals incl. profile cap + case-only).
+
 ## v2.21.0 — 2026-12-13
 
 - **Next scheduled switch preview, local + cloud.** The profile

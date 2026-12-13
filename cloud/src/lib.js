@@ -352,6 +352,33 @@ export function renameProfile(profiles, config, scheduleFired, oldName, newName)
 }
 
 /**
+ * Duplicate a saved profile under a new name; both stay. Making a
+ * variant (Work -> Work2 to tweak) used to mean switching to it —
+ * changing the live status — editing, then saving under a new name.
+ * The copy is a new setup, not a moved one: the profile schedule and
+ * fired boundary are untouched and keep pointing at the original.
+ * Pure: returns { profiles } or { error }. Refuses a missing source,
+ * an existing target (duplicating never overwrites) and a full
+ * profile list. Same semantics as local mode.
+ */
+export function duplicateProfile(profiles, oldName, newName) {
+  const old = typeof oldName === "string" ? oldName.trim() : "";
+  const name = typeof newName === "string" ? newName.trim() : "";
+  const nameError = validateProfileName(name);
+  if (nameError) return { error: nameError };
+  const map = normalizeProfiles(profiles);
+  if (!(old in map)) return { error: "no such profile" };
+  if (old === name) return { error: `profile is already named "${name}"` };
+  if (name in map)
+    return { error: `profile "${name}" already exists — pick another name (duplicating never overwrites)` };
+  if (Object.keys(map).length >= MAX_PROFILES)
+    return { error: `profile limit reached (${MAX_PROFILES}) — delete one first` };
+  // Deep copy: editing the copy later must never edit the original.
+  return { profiles: { ...map,
+    [name]: JSON.parse(JSON.stringify(map[old])) } };
+}
+
+/**
  * Delete a saved profile and every profile_schedule switch to it, so
  * the clock never switches to a setup that no longer exists (an error
  * at every boundary, forever). Pure: returns { profiles, config,

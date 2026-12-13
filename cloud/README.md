@@ -86,9 +86,11 @@ Local dev: copy `.dev.vars.example` to `.dev.vars`, fill it in,
   Inside the window the heartbeat deletes the session once, then costs
   no Discord call and no KV write until the window ends.
 - **Profiles** (Profiles card): save the current setup as Work / Gaming /
-  Chill (up to 20), switch in one click, rename with the ✎ button or
-  delete with ×. Renaming never overwrites another profile, and
-  profile-schedule entries follow the new name; deleting a profile
+  Chill (up to 20), switch in one click, rename with the ✎ button,
+  duplicate with ⧉ or delete with ×. Renaming never overwrites another
+  profile, and profile-schedule entries follow the new name; duplicating
+  copies a profile under a new name to tweak as a variant — live status
+  untouched, scheduled switches stay on the original; deleting a profile
   removes its scheduled switches too (you're warned first).
 - **Profile schedule** (Profiles card): switch to a saved profile by
   the clock — e.g. Work at 09:00 on weekdays, Chill at 18:00 (your city

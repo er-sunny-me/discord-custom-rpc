@@ -1668,6 +1668,7 @@ function profileChipsHtml(){
   return names.map(n=>'<span class="chips" style="gap:2px">'
     +'<button type="button" class="chip" data-name="'+esc(n)+'" onclick="applyProfile(this.dataset.name)" title="Switch to this profile">'+esc(n)+'</button>'
     +'<button type="button" class="chip" data-name="'+esc(n)+'" onclick="renameProfile(this.dataset.name)" title="Rename profile" aria-label="Rename profile '+esc(n)+'">✎</button>'
+    +'<button type="button" class="chip" data-name="'+esc(n)+'" onclick="duplicateProfile(this.dataset.name)" title="Duplicate profile" aria-label="Duplicate profile '+esc(n)+'">⧉</button>'
     +'<button type="button" class="chip" data-name="'+esc(n)+'" onclick="deleteProfile(this.dataset.name)" title="Delete profile" aria-label="Delete profile '+esc(n)+'">×</button>'
     +'</span>').join("");
 }
@@ -1740,6 +1741,18 @@ async function renameProfile(name){
     renderProfileChips(); renderSchedList();
     toast('Profile renamed to "'+d.name+'" ✓'+(d.schedule_refs
       ?" ("+d.schedule_refs+" scheduled switch(es) updated)":""),true);
+  }catch(e){ toast(e.message,false); }
+}
+async function duplicateProfile(name){
+  const next=prompt('Duplicate profile "'+name+'" as:',name+" copy");
+  if(next==null||!next.trim()||next.trim()===name)return;
+  try{
+    const d=await api("/api/profiles/duplicate",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name,new_name:next.trim()})});
+    me.profiles=d.profiles;
+    // Scheduled switches stay on the original — form rows unchanged.
+    renderProfileChips();
+    toast('Profile duplicated as "'+d.name+'" ✓ (scheduled switches stay on "'+d.source_name+'")',true);
   }catch(e){ toast(e.message,false); }
 }
 async function deleteProfile(name){

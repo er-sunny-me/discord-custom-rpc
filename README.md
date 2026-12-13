@@ -92,9 +92,13 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   cycles. Toggle in both dashboards; restarting deals a new shuffle.
 - **Profiles** — save the current setup as Work / Gaming / Chill right in
   the dashboard (captures the form as-is, same name again = update), switch,
-  rename or delete in one click, or drop JSON files in `profiles/` yourself.
+  rename, duplicate or delete in one click, or drop JSON files in `profiles/`
+  yourself.
   Renaming never overwrites another profile, and profile-schedule entries
   follow the new name (CLI: `python main.py rename-profile work job`);
+  duplicating copies a profile under a new name to tweak as a variant —
+  live status untouched, scheduled switches stay on the original
+  (CLI: `python main.py duplicate-profile work work2`);
   deleting a profile removes its scheduled switches too (the dashboard
   warns first; CLI: `python main.py delete-profile work`) —
   `python main.py --profile work`, `python main.py profiles`. Cloud mode
@@ -175,6 +179,7 @@ python main.py [run] [--config FILE] [--preset NAME] [--profile NAME]
 python main.py dashboard [--port 8767]   # local web UI
 python main.py profiles                  # list profiles/ + next scheduled switch
 python main.py rename-profile work job   # rename; schedule references follow
+python main.py duplicate-profile work work2  # copy; schedule stays on original
 python main.py delete-profile work       # delete; its scheduled switches go too
 python main.py presets                   # list presets/
 python main.py validate                  # check config (typos caught too), don't run
@@ -230,8 +235,8 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 179 tests, no Discord needed
-cd cloud && node --test                   # 50 cloud tests
+python -m unittest discover -s tests -v   # 184 tests, no Discord needed
+cd cloud && node --test                   # 52 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

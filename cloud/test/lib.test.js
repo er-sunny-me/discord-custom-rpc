@@ -757,3 +757,48 @@ test("profile schedule: next entry tie + weekday lookahead", () => {
     { profile: "Work", time: "09:00", days_ahead: 3, weekday: 1,
       label: "Work at 09:00 Monday (in 2d 23h)" });
 });
+
+import { duplicateProfile } from "../src/lib.js";
+
+test("duplicateProfile: copy matches, original stays, deep copy", () => {
+  const profiles = {
+    Work: normalizeConfig({ name: "Work", details: "Working",
+      rotator: { enabled: true, interval_seconds: 30,
+        entries: [{ details: "A" }, { details: "B" }] } }),
+    Chill: normalizeConfig({ name: "Chill", details: "Chilling" }),
+  };
+  const r = duplicateProfile(profiles, "Work", "Work2");
+  assert.equal(r.error, undefined);
+  assert.deepEqual(Object.keys(r.profiles).sort(),
+    ["Chill", "Work", "Work2"]);
+  assert.deepEqual(r.profiles.Work2, r.profiles.Work);
+  // Editing the copy never edits the original (nested fields too).
+  r.profiles.Work2.details = "Tweaked";
+  r.profiles.Work2.rotator.entries[0].details = "Z";
+  assert.equal(r.profiles.Work.details, "Working");
+  assert.equal(r.profiles.Work.rotator.entries[0].details, "A");
+  // Inputs untouched.
+  assert.deepEqual(Object.keys(profiles).sort(), ["Chill", "Work"]);
+});
+
+test("duplicateProfile: refuses missing, existing, same, invalid, full", () => {
+  const profiles = { Work: normalizeConfig({}),
+                     Chill: normalizeConfig({}) };
+  assert.match(duplicateProfile(profiles, "Ghost", "Work2").error,
+    /no such profile/);
+  assert.match(duplicateProfile(profiles, "Work", "Chill").error,
+    /already exists/);
+  assert.match(duplicateProfile(profiles, "Work", "Work").error,
+    /already named/);
+  assert.ok(duplicateProfile(profiles, "Work", "").error);
+  assert.ok(duplicateProfile(profiles, "Work", "x".repeat(41)).error);
+  const full = {};
+  for (let i = 0; i < MAX_PROFILES; i++)
+    full["P" + i] = normalizeConfig({});
+  assert.match(duplicateProfile(full, "P0", "OneMore").error,
+    /profile limit reached/);
+  // Case-only duplicate is a distinct profile in cloud mode.
+  const r = duplicateProfile(profiles, "Work", "work");
+  assert.deepEqual(Object.keys(r.profiles).sort(),
+    ["Chill", "Work", "work"]);
+});

@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, deleteProfile, makeBackup, parseBackup } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -561,6 +561,24 @@ export default {
                       old_name: String(body.name).trim(),
                       schedule_refs: result.schedule_refs,
                       config: record.config,
+                      profiles: Object.keys(result.profiles) });
+      }
+
+      if (path === "/api/profiles/duplicate" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const result = duplicateProfile(record.profiles,
+                                        body.name, body.new_name);
+        if (result.error)
+          return json({ error: result.error },
+                      result.error === "no such profile" ? 404 : 400);
+        // A copy is a new setup, not a moved one: live status and
+        // profile schedule stay exactly as they are, and scheduled
+        // switches keep pointing at the original.
+        record.profiles = result.profiles;
+        record.config_updated_at = Date.now();
+        await saveUser(env, id, record, !!record.active);
+        return json({ ok: true, name: String(body.new_name).trim(),
+                      source_name: String(body.name).trim(),
                       profiles: Object.keys(result.profiles) });
       }
 

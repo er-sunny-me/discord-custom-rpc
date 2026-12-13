@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.21.0"
+VERSION = "2.22.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
@@ -493,6 +493,33 @@ def rename_profile(old_name: str, new_name: str,
             raise
     else:
         src.rename(dst)
+    return old, new
+
+
+def duplicate_profile(old_name: str, new_name: str,
+                      profiles_dir: Path = PROFILES_DIR) -> tuple[str, str]:
+    """Copy profiles/<old>.json to profiles/<new>.json; both stay.
+
+    Making a variant (Work -> Work2 to tweak) used to mean switching to
+    it — changing the live status — editing, then saving under a new
+    name. Duplicating touches neither the live status nor the profile
+    schedule: scheduled switches keep pointing at the original, since a
+    copy is a new setup, not a moved one. Refuses a missing source and
+    an existing target — duplicating never overwrites another profile.
+    The copy goes through load + save, so it is validated and carries no
+    profile_schedule, like every saved profile. Returns (old, new).
+    """
+    old = validate_profile_name(old_name)
+    new = validate_profile_name(new_name)
+    if old == new:
+        raise ConfigError(f'Profile is already named "{new}".')
+    if not (profiles_dir / f"{old}.json").exists():
+        raise ConfigError(f"Profile not found: {old}")
+    if (profiles_dir / f"{new}.json").exists():
+        raise ConfigError(
+            f'Profile "{new}" already exists — pick another name '
+            "(duplicating never overwrites).")
+    save_profile(new, load_profile(old, profiles_dir), profiles_dir)
     return old, new
 
 
@@ -1949,6 +1976,15 @@ def handle_api(method: str, path: str, body: dict | None,
             return 200, {"ok": True, "name": new, "old_name": old,
                          "schedule_refs": refs,
                          "profiles": list_profiles(ctx.profiles_dir)}
+        if method == "POST" and path == "/api/profile/duplicate":
+            # A copy is a new setup, not a moved one: the live status
+            # and the profile schedule stay exactly as they are, and
+            # scheduled switches keep pointing at the original.
+            old, new = duplicate_profile(str(body.get("name", "")),
+                                         str(body.get("new_name", "")),
+                                         ctx.profiles_dir)
+            return 200, {"ok": True, "name": new, "source_name": old,
+                         "profiles": list_profiles(ctx.profiles_dir)}
         if method == "GET" and path == "/api/backup":
             # Same backup file cloud mode exports/imports, so a setup can
             # move local -> cloud and back. Warnings name anything that
@@ -2197,6 +2233,12 @@ def main(argv: list[str] | None = None) -> int:
     p_ren.add_argument("--config", default="config.json",
                        help="config whose profile_schedule is updated "
                             "(default: config.json)")
+    p_dup = sub.add_parser(
+        "duplicate-profile",
+        help="copy a profile under a new name (schedule stays on the "
+             "original)")
+    p_dup.add_argument("old", help="profile to copy")
+    p_dup.add_argument("new", help="name for the copy")
     p_del = sub.add_parser(
         "delete-profile",
         help="delete a profile and its profile_schedule switches")
@@ -2262,6 +2304,14 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except (ConfigError, OSError) as exc:
             print(f"Rename error: {exc}", file=sys.stderr)
+            return 1
+    if args.command == "duplicate-profile":
+        try:
+            old, new = duplicate_profile(args.old, args.new, PROFILES_DIR)
+            print(f'Profile "{old}" duplicated as "{new}".')
+            return 0
+        except (ConfigError, OSError) as exc:
+            print(f"Duplicate error: {exc}", file=sys.stderr)
             return 1
     if args.command == "delete-profile":
         try:
