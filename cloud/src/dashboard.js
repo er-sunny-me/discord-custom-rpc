@@ -60,49 +60,77 @@ a{color:#93a1ff;text-decoration:none} a:hover{text-decoration:underline}
 @media(max-width:560px){.panel{padding:15px}}
 
 /* ---------- HOME / LANDING PAGE ---------- */
-.hero{display:grid;grid-template-columns:minmax(0,1.08fr) 370px;gap:34px;align-items:center;padding:26px 0 38px}
-@media(max-width:920px){.hero{grid-template-columns:1fr;padding:12px 0 28px}}
+.home-hero{position:relative;display:grid;grid-template-columns:minmax(0,1.08fr) 388px;gap:40px;align-items:center;padding:34px 0 42px}
+@media(max-width:940px){.home-hero{grid-template-columns:1fr;gap:28px;padding:18px 0 32px}}
+.home-hero::before{content:"";position:absolute;inset:-24px -40px 0;pointer-events:none;z-index:-1;
+  background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:22px 22px;
+  mask-image:radial-gradient(ellipse 75% 70% at 50% 35%,#000 30%,transparent 78%);-webkit-mask-image:radial-gradient(ellipse 75% 70% at 50% 35%,#000 30%,transparent 78%)}
 .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;
-  background:var(--accent-soft);border:1px solid rgba(88,101,242,.35);color:#c7ceff;font-size:12.5px;font-weight:600}
+  background:rgba(255,255,255,.04);border:1px solid var(--line-strong);color:var(--text);font-size:12.5px;font-weight:600}
 .eyebrow .pulse{width:7px;height:7px;border-radius:50%;background:var(--live);box-shadow:0 0 0 3px rgba(35,165,90,.28)}
-.hero h1{font-size:clamp(30px,4.4vw,46px);line-height:1.08;letter-spacing:-.03em;margin:16px 0 14px;font-weight:800}
-.hero p.lead{color:var(--muted);font-size:16px;line-height:1.6;margin:0 0 22px;max-width:540px}
+.home-hero h1{font-size:clamp(32px,4.6vw,50px);line-height:1.06;letter-spacing:-.035em;margin:18px 0 14px;font-weight:800}
+.home-hero h1 .hl{background:linear-gradient(120deg,#fff 25%,#9aa7ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.home-hero p.lead{color:var(--muted);font-size:16px;line-height:1.65;margin:0 0 24px;max-width:520px}
 .hero-cta{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.trust-row{display:flex;gap:14px;flex-wrap:wrap;margin-top:20px;color:var(--muted);font-size:13px}
-.trust-row span{display:inline-flex;align-items:center;gap:6px}
-.trust-row svg{color:var(--live-text)}
+.stats-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+@media(max-width:560px){.stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat-item strong{display:block;font-size:17px;font-weight:750;color:var(--text);letter-spacing:-.02em}
+.stat-item span{font-size:12px;color:var(--muted)}
 
-.demo-box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;
-  box-shadow:0 20px 50px rgba(0,0,0,.45)}
-.demo-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px}
-.demo-head span{font-size:12px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
-.demo-controls{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.showcase{position:relative;background:linear-gradient(180deg,rgba(25,29,40,.92),rgba(19,22,31,.96));
+  border:1px solid var(--line-strong);border-radius:18px;padding:14px;
+  box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 80px rgba(88,101,242,.12)}
+.demo-tabs{display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;margin-bottom:12px}
+.demo-tab{background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--muted);border-radius:8px;
+  padding:5px 9px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;flex:1;text-align:center;transition:all .15s}
+.demo-tab:hover{color:var(--text);border-color:var(--line-strong)}
+.demo-tab.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.demo-bar{margin-top:11px;display:grid;grid-template-columns:1fr 122px;gap:8px}
+.demo-bar input,.demo-bar select{padding:7px 10px;font-size:12.5px;border-radius:8px;background:rgba(11,13,18,.8)}
 
-.section-hd{margin:34px 0 16px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.section-hd h2{margin:0;font-size:21px;letter-spacing:-.02em}
+.plat-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:14px 18px;margin:6px 0 34px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.plat-strip-lbl{font-size:12.5px;font-weight:600;color:var(--muted)}
+.plat-strip-list{display:flex;gap:8px;flex-wrap:wrap}
+.plat-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:8px;
+  background:var(--panel-2);border:1px solid var(--line);color:var(--text);font-size:12.5px;font-weight:550}
+
+.section-hd{margin:42px 0 18px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.section-hd h2{margin:0;font-size:22px;letter-spacing:-.025em;font-weight:750}
 .section-hd span{color:var(--muted);font-size:13.5px}
-.feat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-@media(max-width:860px){.feat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:560px){.feat-grid{grid-template-columns:1fr}}
-.feat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;transition:border-color .15s,transform .15s}
-.feat:hover{border-color:var(--line-strong);transform:translateY(-2px)}
-.feat-ico{width:34px;height:34px;border-radius:9px;background:var(--accent-soft);color:#b8c0ff;
-  display:grid;place-items:center;margin-bottom:11px;font-size:16px}
-.feat h3{margin:0 0 6px;font-size:15px;font-weight:700}
-.feat p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
+
+.bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.bento-card{grid-column:span 6;background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px;
+  transition:border-color .15s,transform .15s}
+.bento-card.wide{grid-column:span 7}
+.bento-card.narrow{grid-column:span 5}
+@media(max-width:820px){.bento-card,.bento-card.wide,.bento-card.narrow{grid-column:span 12}}
+.bento-card:hover{border-color:var(--line-strong);transform:translateY(-2px)}
+.bento-ico{width:36px;height:36px;border-radius:10px;background:var(--accent-soft);border:1px solid rgba(88,101,242,.25);
+  color:#a8b2ff;display:grid;place-items:center;margin-bottom:12px}
+.bento-card h3{margin:0 0 6px;font-size:15.5px;font-weight:700;letter-spacing:-.01em}
+.bento-card p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55}
+.bento-preview{margin-top:12px;display:flex;gap:6px;flex-wrap:wrap}
+.bento-pill{font-size:12px;padding:3px 9px;border-radius:7px;background:var(--panel-2);border:1px solid var(--line);color:#d1d5db;font-family:ui-monospace,Consolas,monospace}
 
 .steps-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 @media(max-width:760px){.steps-grid{grid-template-columns:1fr}}
-.step-card{background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:18px}
-.step-num{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:999px;
-  background:var(--accent);color:#fff;font-size:12.5px;font-weight:700;margin-bottom:10px}
-.step-card h3{margin:0 0 5px;font-size:15px}
-.step-card p{margin:0;color:var(--muted);font-size:13.5px}
+.step-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.step-num{font-size:12px;font-weight:750;color:#93a1ff;letter-spacing:.08em;margin-bottom:8px;display:block}
+.step-card h3{margin:0 0 6px;font-size:15px;font-weight:700}
+.step-card p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
 
-.faq-list{display:flex;flex-direction:column;gap:8px}
-.faq-item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 16px}
-.faq-item summary{cursor:pointer;font-weight:600;font-size:14.5px;list-style:none;display:flex;justify-content:space-between;align-items:center}
-.faq-item p{margin:10px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55}
+.faq-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:760px){.faq-list{grid-template-columns:1fr}}
+.faq-item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.faq-item summary{cursor:pointer;font-weight:650;font-size:14px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.faq-item p{margin:9px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55}
+
+.cta-band{margin-top:38px;background:linear-gradient(135deg,rgba(88,101,242,.18),rgba(25,29,40,.95));
+  border:1px solid rgba(88,101,242,.35);border-radius:16px;padding:26px 24px;
+  display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.cta-band h2{margin:0 0 4px;font-size:20px;letter-spacing:-.02em}
+.cta-band p{margin:0;color:var(--muted);font-size:14px}
 
 /* ---------- mode & tabs ---------- */
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
@@ -461,12 +489,13 @@ function matchGamePresence(name,source,id,icon){
 }
 
 const DEMO_GAMES=[
-  {name:"Grand Theft Auto V",type:"playing",platform:"ps5",details:"GTA Online · Free Mode",state:"Los Santos · {time}",icon:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",buttons:[{label:"GTA Online",url:"https://www.rockstargames.com/gta-online"}]},
-  {name:"ELDEN RING",type:"playing",platform:"ps5",details:"Exploring the Lands Between",state:"Solo · {time}",icon:"https://www.google.com/s2/favicons?domain=bandainamcoent.com&sz=128",buttons:[{label:"ELDEN RING",url:"https://en.bandainamcoent.eu/elden-ring/elden-ring"}]},
-  {name:"VALORANT",type:"playing",platform:"desktop",details:"Competitive · Ascent",state:"In a Match (1 of 5)",icon:"https://www.google.com/s2/favicons?domain=playvalorant.com&sz=128",buttons:[{label:"Play VALORANT",url:"https://playvalorant.com"}]},
-  {name:"Spotify",type:"listening",platform:"desktop",details:"Midnight City",state:"M83 · {greeting}",icon:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128",buttons:[{label:"Listen on Spotify",url:"https://open.spotify.com"}]}
+  {label:"GTA VI",name:"Grand Theft Auto VI",type:"playing",platform:"ps5",details:"Exploring Vice City",state:"Leonida",icon:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",small:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",buttons:[{label:"Grand Theft Auto VI",url:"https://www.rockstargames.com/VI"},{label:"Rockstar Games",url:"https://www.rockstargames.com"}]},
+  {label:"GTA V",name:"Grand Theft Auto V",type:"playing",platform:"ps5",details:"GTA Online · Free Mode",state:"Los Santos · {time}",icon:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",small:"https://www.google.com/s2/favicons?domain=rockstargames.com&sz=128",buttons:[{label:"GTA Online",url:"https://www.rockstargames.com/gta-online"}]},
+  {label:"ELDEN RING",name:"ELDEN RING",type:"playing",platform:"ps5",details:"Exploring the Lands Between",state:"Shadow of the Erdtree",icon:"https://www.google.com/s2/favicons?domain=bandainamcoent.com&sz=128",small:"https://www.google.com/s2/favicons?domain=bandainamcoent.com&sz=128",buttons:[{label:"ELDEN RING",url:"https://en.bandainamcoent.eu/elden-ring/elden-ring"}]},
+  {label:"VALORANT",name:"VALORANT",type:"playing",platform:"desktop",details:"Competitive · Ascent",state:"In a Match (1 of 5)",icon:"https://www.google.com/s2/favicons?domain=playvalorant.com&sz=128",small:"https://www.google.com/s2/favicons?domain=playvalorant.com&sz=128",buttons:[{label:"Play VALORANT",url:"https://playvalorant.com"}]},
+  {label:"Spotify",name:"Spotify",type:"listening",platform:"desktop",details:"Midnight City",state:"M83 · {greeting}",icon:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128",small:"https://www.google.com/s2/favicons?domain=open.spotify.com&sz=128",buttons:[{label:"Listen on Spotify",url:"https://open.spotify.com"}]}
 ];
-let demoState={...DEMO_GAMES[0]};
+let demoIdx=0, demoState={...DEMO_GAMES[0]};
 
 const PLACEHOLDERS=[
   ["{time}","Time"],["{date}","Date"],["{day}","Day"],["{greeting}","Greeting"],
@@ -530,8 +559,8 @@ function updateTopBar(){
   }
 }
 
-function openHome(){ view="home"; renderHome(); }
-function openDashboard(){ if(!me)return; view="dashboard"; renderDashboard(); }
+function openHome(){ view="home"; try{history.replaceState(null,"","#home");}catch(e){} renderHome(); }
+function openDashboard(){ if(!me)return; view="dashboard"; try{history.replaceState(null,"","#dashboard");}catch(e){} renderDashboard(); }
 
 async function boot(){
   const err=new URLSearchParams(location.search).get("login_error");
@@ -557,41 +586,50 @@ async function boot(){
 /* ---------- HOME / LANDING PAGE ---------- */
 function renderHome(loginErr){
   updateTopBar();
+  const discordSvg='<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.2.4a18 18 0 0 1 4.5 2.3 15.6 15.6 0 0 0-13.4 0A18 18 0 0 1 10.8 3.4L10.6 3a19.8 19.8 0 0 0-4.9 1.5C2.6 9.1 2 13.6 2.4 18a19.9 19.9 0 0 0 6 3l.5-.7a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4a12.9 12.9 0 0 1-2 1l.5.7a19.9 19.9 0 0 0 6-3c.5-5.1-.8-9.5-3.8-13.6ZM8.7 15.3c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Zm6.6 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Z"/></svg>';
   const ctaBtn=me
     ?'<button type="button" class="btn primary lg" onclick="openDashboard()">Open Dashboard →</button>'
-    :'<a href="/auth/login"><button type="button" class="btn primary lg"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.2.4a18 18 0 0 1 4.5 2.3 15.6 15.6 0 0 0-13.4 0A18 18 0 0 1 10.8 3.4L10.6 3a19.8 19.8 0 0 0-4.9 1.5C2.6 9.1 2 13.6 2.4 18a19.9 19.9 0 0 0 6 3l.5-.7a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4a12.9 12.9 0 0 1-2 1l.5.7a19.9 19.9 0 0 0 6-3c.5-5.1-.8-9.5-3.8-13.6ZM8.7 15.3c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Zm6.6 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4Z"/></svg>Log in with Discord</button></a>';
-  const check='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>';
+    :'<a href="/auth/login"><button type="button" class="btn primary lg">'+discordSvg+'Log in with Discord</button></a>';
+  const icoCloud='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>';
+  const icoGames='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5Z"/></svg>';
+  const icoClock='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const icoRot='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>';
+
+  const nowSample=fillPreview("{time}",{place:{timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"}});
 
   $("#app").innerHTML=''
   +(loginErr?'<div class="err" style="margin-bottom:18px">Discord login did not finish ('+esc(loginErr)+'). Please try again.</div>':"")
-  +'<section class="hero">'
+  +'<section class="home-hero">'
     +'<div>'
       +'<span class="eyebrow"><span class="pulse"></span> Official Discord OAuth2 · Free &amp; Open Source</span>'
-      +'<h1>Your Discord Rich Presence, live 24/7.</h1>'
-      +'<p class="lead">Show any game, platform, live clock, weather, or custom status on your Discord profile — even while your PC is off. Zero downloads, zero tokens, instant live updates.</p>'
+      +'<h1>Custom Discord status, <span class="hl">always online.</span></h1>'
+      +'<p class="lead">Set any game, console badge, live clock, weather, or custom buttons on your Discord profile right from your browser — even with your PC turned off.</p>'
       +'<div class="hero-cta">'+ctaBtn
-        +'<a href="#features"><button type="button" class="btn ghost lg">Explore features</button></a>'
+        +'<a href="#features"><button type="button" class="btn ghost lg">See how it works</button></a>'
       +'</div>'
-      +'<div class="trust-row">'
-        +'<span>'+check+'No token or password</span>'
-        +'<span>'+check+'100,000+ games</span>'
-        +'<span>'+check+'PlayStation / Xbox / PC</span>'
-        +'<span>'+check+'Real-time preview</span>'
+      +'<div class="stats-row">'
+        +'<div class="stat-item"><strong>100k+</strong><span>Games &amp; apps</span></div>'
+        +'<div class="stat-item"><strong>24 / 7</strong><span>Cloud uptime</span></div>'
+        +'<div class="stat-item"><strong>9</strong><span>Platform badges</span></div>'
+        +'<div class="stat-item"><strong>Zero</strong><span>Tokens or installs</span></div>'
       +'</div>'
     +'</div>'
-    +'<div class="demo-box">'
-      +'<div class="demo-head"><span>Interactive Real-Time Preview</span><span class="pill on" style="padding:2px 8px;font-size:11px"><span class="dot"></span>Live</span></div>'
+
+    +'<div class="showcase">'
+      +'<div class="demo-tabs" id="demo_tabs">'
+        +DEMO_GAMES.map((g,i)=>'<button type="button" class="demo-tab'+(i===demoIdx?" active":"")+'" onclick="pickDemo('+i+')">'+esc(g.label)+'</button>').join("")
+      +'</div>'
       +'<div class="popout">'
         +'<div class="banner"></div>'
         +'<div class="body">'
-          +'<div class="avatar-wrap"><div class="avatar">R</div><span class="presence on"></span></div>'
+          +'<div class="avatar-wrap"><div class="avatar">U</div><span class="presence on"></span></div>'
           +'<div class="displayname">Your Profile</div>'
-          +'<div class="username">discord_user</div>'
+          +'<div class="username">@discord_user</div>'
           +'<div class="sec-lbl">Current activity</div>'
           +'<div class="act">'
             +'<div class="act-top"><div class="kind2" id="dm_type"></div><span class="dots">•••</span></div>'
             +'<div class="act-main">'
-              +'<div class="act-imgwrap"><img class="act-img" id="dm_img" alt="" onerror="this.style.visibility=\\'hidden\\'"></div>'
+              +'<div class="act-imgwrap"><img class="act-img" id="dm_img" alt="" onerror="onDmImgErr()"><div class="act-key hidden" id="dm_imgfb"></div><img class="act-small" id="dm_small" alt="" onerror="this.style.display=\\'none\\'"></div>'
               +'<div class="act-text">'
                 +'<div class="name" id="dm_name"></div>'
                 +'<div class="line" id="dm_details"></div>'
@@ -603,55 +641,90 @@ function renderHome(loginErr){
           +'</div>'
         +'</div>'
       +'</div>'
-      +'<div class="demo-controls">'
-        +'<div class="chips">'
-          +DEMO_GAMES.map((g,i)=>'<button type="button" class="chip" onclick="pickDemo('+i+')">'+esc(g.name)+'</button>').join("")
-        +'</div>'
-        +'<div class="field-row">'
-          +'<input id="dm_in_det" value="'+esc(demoState.details)+'" placeholder="Details ({time}, {greeting})" oninput="demoState.details=this.value;renderDemo()">'
-          +'<select id="dm_in_plat" onchange="demoState.platform=this.value;renderDemo()">'
-            +["ps5","xbox","desktop","android"].map(k=>'<option value="'+k+'" '+(demoState.platform===k?"selected":"")+'>'+PLATFORMS[k]+'</option>').join("")
-          +'</select>'
-        +'</div>'
+      +'<div class="demo-bar">'
+        +'<input id="dm_in_det" value="'+esc(demoState.details)+'" placeholder="Try typing Details ({time})" oninput="demoState.details=this.value;renderDemo()">'
+        +'<select id="dm_in_plat" onchange="demoState.platform=this.value;renderDemo()">'
+          +["ps5","xbox","desktop","android"].map(k=>'<option value="'+k+'" '+(demoState.platform===k?"selected":"")+'>'+PLATFORMS[k]+'</option>').join("")
+        +'</select>'
       +'</div>'
     +'</div>'
   +'</section>'
 
+  +'<div class="plat-strip">'
+    +'<span class="plat-strip-lbl">Works on every Discord platform badge</span>'
+    +'<div class="plat-strip-list">'
+      +[["ps5","PlayStation 5"],["ps4","PlayStation 4"],["xbox","Xbox"],["desktop","Desktop"],["meta_quest","Meta Quest"],["android","Android / iOS"]].map(x=>'<span class="plat-badge">'+(PLATFORM_ICON[x[0]]||"")+'<span>'+x[1]+'</span></span>').join("")
+    +'</div>'
+  +'</div>'
+
   +'<section id="features">'
-    +'<div class="section-hd"><h2>Everything you need for a clean Discord status</h2><span>Built to feel effortless — zero clutter</span></div>'
-    +'<div class="feat-grid">'
-      +'<div class="feat"><div class="feat-ico">🎮</div><h3>100,000+ Games &amp; Apps</h3><p>Search Discord\\'s detectable library and Steam catalog with automatic icons — without overwriting your own text.</p></div>'
-      +'<div class="feat"><div class="feat-ico">🕹️</div><h3>Real Platform Badges</h3><p>Show Playing on PlayStation 5, PS4, Xbox, Desktop, Meta Quest, or Mobile directly in your Discord activity header.</p></div>'
-      +'<div class="feat"><div class="feat-ico">⏱️</div><h3>Real-Time Placeholders</h3><p>Insert live <code>{time}</code>, <code>{weather}</code>, <code>{temp}</code>, <code>{greeting}</code>, <code>{elapsed}</code>, and countdowns.</p></div>'
-      +'<div class="feat"><div class="feat-ico">🔄</div><h3>Visual Status Rotator</h3><p>Cycle through multiple statuses automatically on your chosen schedule with a simple row-by-row editor.</p></div>'
-      +'<div class="feat"><div class="feat-ico">☁️</div><h3>24/7 Cloud Heartbeat</h3><p>Runs continuously on Cloudflare Workers cron so your presence stays live even when your computer is turned off.</p></div>'
-      +'<div class="feat"><div class="feat-ico">🔒</div><h3>Official OAuth2 Only</h3><p>Never asks for your password or Discord user token. Revoke permission anytime in Discord Authorized Apps.</p></div>'
+    +'<div class="section-hd"><h2>Built like a real desktop client, hosted in the cloud</h2><span>Everything stays live without keeping your PC on</span></div>'
+    +'<div class="bento">'
+      +'<div class="bento-card wide">'
+        +'<div class="bento-ico">'+icoCloud+'</div>'
+        +'<h3>24/7 Cloud Heartbeat</h3>'
+        +'<p>Powered by official Discord OAuth2 and a Cloudflare Worker cron heartbeat. Close your browser or shut down your PC — your status stays online around the clock.</p>'
+        +'<div class="bento-preview"><span class="bento-pill">Official OAuth2</span><span class="bento-pill">AES-GCM encrypted tokens</span><span class="bento-pill">Zero selfbots</span></div>'
+      +'</div>'
+      +'<div class="bento-card narrow">'
+        +'<div class="bento-ico">'+icoGames+'</div>'
+        +'<h3>100,000+ Games &amp; Real Details</h3>'
+        +'<p>Pick from Discord + Steam libraries with automatic game logos, studio badges, party counters, and links.</p>'
+        +'<div class="bento-preview"><span class="bento-pill">GTA VI</span><span class="bento-pill">ELDEN RING</span><span class="bento-pill">VALORANT</span></div>'
+      +'</div>'
+      +'<div class="bento-card narrow">'
+        +'<div class="bento-ico">'+icoClock+'</div>'
+        +'<h3>Real-Time Placeholders</h3>'
+        +'<p>Display live local time, city weather, temperature, session uptime, and event countdowns inside your status.</p>'
+        +'<div class="bento-preview"><span class="bento-pill">{time} → '+esc(nowSample)+'</span><span class="bento-pill">{weather}</span><span class="bento-pill">{elapsed}</span></div>'
+      +'</div>'
+      +'<div class="bento-card wide">'
+        +'<div class="bento-ico">'+icoRot+'</div>'
+        +'<h3>Visual Status Rotator &amp; Auto-Apply</h3>'
+        +'<p>Cycle through multiple statuses on custom durations, switch between Rich Presence and Custom Status in one click, and inspect exact Discord echoes in real time.</p>'
+        +'<div class="bento-preview"><span class="bento-pill">Row-by-row editor</span><span class="bento-pill">Per-line timers</span><span class="bento-pill">Auto-retry cooldowns</span></div>'
+      +'</div>'
     +'</div>'
   +'</section>'
 
-  +'<section>'
-    +'<div class="section-hd"><h2>Live in under 30 seconds</h2><span>Three simple steps</span></div>'
+  +'<section id="how">'
+    +'<div class="section-hd"><h2>Go live in 30 seconds</h2><span>No downloads or developer portal setup needed</span></div>'
     +'<div class="steps-grid">'
-      +'<div class="step-card"><span class="step-num">1</span><h3>Log in with Discord</h3><p>Authorize securely through Discord\\'s official OAuth2 screen.</p></div>'
-      +'<div class="step-card"><span class="step-num">2</span><h3>Pick game &amp; customize</h3><p>Choose a game, platform, timer, buttons, and real-time placeholders with instant preview.</p></div>'
-      +'<div class="step-card"><span class="step-num">3</span><h3>Press Start 24/7</h3><p>Your Rich Presence goes live immediately and stays active around the clock.</p></div>'
+      +'<div class="step-card"><span class="step-num">STEP 01</span><h3>Connect with Discord</h3><p>Authorize cleanly with Discord\\'s official OAuth2 screen. Revoke anytime in Settings → Authorized Apps.</p></div>'
+      +'<div class="step-card"><span class="step-num">STEP 02</span><h3>Pick a game or customize</h3><p>Search any game, pick your PlayStation/Xbox/Desktop badge, add buttons, or insert live placeholders.</p></div>'
+      +'<div class="step-card"><span class="step-num">STEP 03</span><h3>Start 24/7</h3><p>Press Start once and your presence goes live instantly — edit anytime while running.</p></div>'
     +'</div>'
   +'</section>'
 
-  +'<section>'
-    +'<div class="section-hd"><h2>Questions</h2><span>Straight answers</span></div>'
+  +'<section id="faq">'
+    +'<div class="section-hd"><h2>Frequently asked</h2><span>Honest answers</span></div>'
     +'<div class="faq-list">'
-      +'<details class="faq-item"><summary>Is this safe for my Discord account?</summary><p>Yes. It uses Discord\\'s official OAuth2 Headless Sessions API — never selfbots, never user tokens, and never asks for your password.</p></details>'
-      +'<details class="faq-item"><summary>Does my PC need to stay on?</summary><p>No. Once you press Start 24/7, a cloud heartbeat keeps your status alive even when your PC is asleep or shut down.</p></details>'
-      +'<details class="faq-item"><summary>Can I change my status while it is live?</summary><p>Yes. Edit any field and press Save &amp; Apply (or turn on Auto-apply live) to update Discord immediately.</p></details>'
+      +'<details class="faq-item"><summary>Is my Discord account safe?</summary><p>Yes. It uses Discord\\'s official OAuth2 Headless Sessions API — never asks for your password, token, or selfbot script.</p></details>'
+      +'<details class="faq-item"><summary>Does my PC or phone need to stay on?</summary><p>No. Once you press Start 24/7, the cloud heartbeat keeps your presence active around the clock.</p></details>'
+      +'<details class="faq-item"><summary>Can I update my game or text while live?</summary><p>Yes. Any change you save applies immediately via a fresh session, or toggle Auto-apply live.</p></details>'
+      +'<details class="faq-item"><summary>Is it free and open source?</summary><p>Yes — 100% free, MIT-licensed, and inspectable on GitHub with zero paid paywalls.</p></details>'
     +'</div>'
-  +'</section>';
+  +'</section>'
+
+  +'<div class="cta-band">'
+    +'<div><h2>Ready to set your Discord status?</h2><p>Log in with Discord and go live in under 30 seconds.</p></div>'
+    +'<div>'+ctaBtn+'</div>'
+  +'</div>';
 
   renderDemo();
 }
 
+function onDmImgErr(){
+  const img=$("#dm_img"), fb=$("#dm_imgfb");
+  if(!img||!fb)return;
+  img.style.display="none";
+  fb.textContent=demoState.label||"RPC";
+  fb.classList.remove("hidden");
+}
 function pickDemo(i){
+  demoIdx=i;
   demoState={...DEMO_GAMES[i]};
+  document.querySelectorAll("#demo_tabs .demo-tab").forEach((b,idx)=>b.classList.toggle("active",idx===i));
   const d=$("#dm_in_det"), p=$("#dm_in_plat");
   if(d)d.value=demoState.details;
   if(p)p.value=demoState.platform;
@@ -665,8 +738,10 @@ function renderDemo(){
   $("#dm_name").textContent=demoState.name;
   $("#dm_details").textContent=fillPreview(demoState.details,{place:{timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"}});
   $("#dm_state").textContent=fillPreview(demoState.state,{place:{timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"}});
-  const img=$("#dm_img");
-  if(demoState.icon){ img.src=demoState.icon; img.style.visibility="visible"; }
+  const img=$("#dm_img"), fb=$("#dm_imgfb"), sm=$("#dm_small");
+  if(fb)fb.classList.add("hidden");
+  if(demoState.icon){ img.style.display="block"; img.style.visibility="visible"; img.src=demoState.icon; }
+  if(sm){ if(demoState.small){ sm.src=demoState.small; sm.style.display=""; } else sm.style.display="none"; }
   const padIcon='<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M17.3 5H6.7a4.7 4.7 0 0 0-4.6 5.7l.9 4.6A3 3 0 0 0 6 17.7c.8 0 1.6-.4 2.1-1L9.5 15h5l1.4 1.7c.5.6 1.3 1 2.1 1a3 3 0 0 0 3-2.4l.9-4.6A4.7 4.7 0 0 0 17.3 5ZM9 11H7.5v1.5H6V11H4.5V9.5H6V8h1.5v1.5H9V11Zm6.5 1a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm2.5-2a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>';
   $("#dm_time").innerHTML=padIcon+"<span>"+fmtClock((Date.now()-demoStart)/1000)+"</span>";
   $("#dm_btns").innerHTML=(demoState.buttons||[]).map(b=>'<a class="pv-btn" href="'+esc(b.url)+'" target="_blank" rel="noopener">'+esc(b.label)+'</a>').join("");
