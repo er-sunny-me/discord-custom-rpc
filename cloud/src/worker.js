@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, dueScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, makeBackup, parseBackup } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, dueScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, deleteProfile, makeBackup, parseBackup } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -522,14 +522,21 @@ export default {
 
       if (path === "/api/profiles/delete" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
-        const name = typeof body.name === "string" ? body.name.trim() : "";
-        const profiles = normalizeProfiles(record.profiles);
-        if (!(name in profiles)) return json({ error: "no such profile" }, 404);
-        delete profiles[name];
-        record.profiles = profiles;
+        const result = deleteProfile(record.profiles, record.config,
+                                     record.schedule_fired,
+                                     body.name, Date.now());
+        if (result.error) return json({ error: result.error }, 404);
+        // Its scheduled switches go with it, so the clock never
+        // switches to a profile that no longer exists; the current
+        // status sticks until the next boundary. Live status untouched.
+        record.profiles = result.profiles;
+        record.config = result.config;
+        record.schedule_fired = result.schedule_fired;
         record.config_updated_at = Date.now();
         await saveUser(env, id, record, !!record.active);
-        return json({ ok: true, profiles: Object.keys(profiles) });
+        return json({ ok: true, config: record.config,
+                      schedule_removed: result.schedule_removed,
+                      profiles: Object.keys(result.profiles) });
       }
 
       if (path === "/api/profiles/rename" && request.method === "POST") {

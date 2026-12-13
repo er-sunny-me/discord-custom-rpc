@@ -1735,11 +1735,21 @@ async function renameProfile(name){
   }catch(e){ toast(e.message,false); }
 }
 async function deleteProfile(name){
+  const refs=schedRows.filter(r=>r.profile===name).length;
+  if(!confirm('Delete profile "'+name+'"'+(refs
+    ?" and its "+refs+" scheduled switch(es)?":"?")))return;
   try{
     const d=await api("/api/profiles/delete",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({name})});
-    me.profiles=d.profiles; renderProfileChips();
-    toast('Profile "'+name+'" deleted',true);
+    me.profiles=d.profiles;
+    // Its scheduled switches are gone server-side; drop them from the
+    // form too (incl. unsaved rows) so a later save can't revive them.
+    schedRows=schedRows.filter(r=>r.profile!==name);
+    if(cfg.profile_schedule)
+      cfg.profile_schedule=cfg.profile_schedule.filter(e=>e.profile!==name);
+    renderProfileChips(); renderSchedList();
+    toast('Profile "'+name+'" deleted ✓'+(d.schedule_removed
+      ?" ("+d.schedule_removed+" scheduled switch(es) removed)":""),true);
   }catch(e){ toast(e.message,false); }
 }
 

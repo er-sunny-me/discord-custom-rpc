@@ -1,5 +1,29 @@
 # Changelog
 
+## v2.20.0 — 2026-12-13
+
+- **Deleting a profile cleans its scheduled switches, local + cloud.**
+  Renaming followed the profile schedule (v2.19), but deleting left
+  the entries behind — the clock kept switching to a profile that no
+  longer exists, reported as an error at every boundary, forever, and
+  the dashboard editor showed switches that could never work. Delete
+  now removes that profile's schedule entries everywhere (live config
+  + persisted, CLI too: `python main.py delete-profile work`), and
+  both dashboards warn in the confirm dialog when scheduled switches
+  will go with it and drop the rows from the form, so a later save
+  can't revive them; cloud delete also gained the confirm dialog
+  local mode already had. The live status is untouched, and deleting
+  never makes the status jump: the current boundary of the remaining
+  schedule counts as fired, so the current setup sticks until the
+  next scheduled time — deleting is a manual action, like a manual
+  switch. Deleting a profile the schedule doesn't reference changes
+  nothing else.
+- Tests: 162 → 169 Python (schedule cleanup purity, delete-latest-
+  boundary no-jump + next-boundary-fires, unreferenced delete keeps
+  the fired boundary, only-profile delete, API + CLI persistence)
+  and 46 → 48 cloud (deleteProfile switches/fired-key, refusals,
+  unreferenced, only-profile).
+
 ## v2.19.0 — 2026-12-13
 
 - **Rename profiles, local + cloud — schedule references follow.**

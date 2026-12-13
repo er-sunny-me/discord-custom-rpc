@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.19.0"
+VERSION = "2.20.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
@@ -523,6 +523,23 @@ def renamed_boundary_key(key, old: str, new: str):
     if isinstance(key, str) and key.endswith(" " + old):
         return key[: -len(old)] + new
     return key
+
+
+def schedule_without_profile(schedule, name: str) -> tuple[list, int]:
+    """Profile schedule with every switch to `name` removed.
+
+    Pure: returns (new_schedule, switches_removed). Deleting a profile
+    must not leave the clock switching to a setup that no longer exists
+    (reported as an error at every boundary, forever). Same semantics
+    as cloud mode's deleteProfile.
+    """
+    kept, removed = [], 0
+    for entry in schedule or []:
+        if isinstance(entry, dict) and entry.get("profile") == name:
+            removed += 1
+        else:
+            kept.append(entry)
+    return kept, removed
 
 
 def list_presets(presets_dir: Path = PRESETS_DIR) -> list[str]:
@@ -1556,6 +1573,32 @@ class PresenceEngine:
                 self.scheduled_profile = new
             return refs
 
+    def note_profile_deleted(self, name: str,
+                             now: float | None = None) -> int:
+        """Drop a deleted profile's scheduled switches; returns count.
+
+        Deliberately NOT apply_config: the live status is untouched (no
+        resend), and the current boundary of the remaining schedule is
+        marked fired — otherwise removing the latest boundary would make
+        the previous one look unfired and the status would jump to that
+        profile the moment you delete this one. Deleting is a manual
+        action: the current status sticks until the next boundary.
+        """
+        with self._lock:
+            schedule, removed = schedule_without_profile(
+                self.config.get("profile_schedule"), name)
+            if removed:
+                if schedule:
+                    self.config["profile_schedule"] = schedule
+                else:
+                    self.config.pop("profile_schedule", None)
+                due = due_schedule_entry(
+                    self.config, self._clock() if now is None else now)
+                self._schedule_fired = due[0] if due else None
+            if self.scheduled_profile == name:
+                self.scheduled_profile = None
+            return removed
+
     def _apply_due_schedule(self, now: float) -> None:
         """Switch to the scheduled profile when a boundary passes.
 
@@ -1822,7 +1865,13 @@ def handle_api(method: str, path: str, body: dict | None,
                          "profiles": list_profiles(ctx.profiles_dir)}
         if method == "POST" and path == "/api/profile/delete":
             name = delete_profile(str(body.get("name", "")), ctx.profiles_dir)
+            # Its scheduled switches go with it (persisted), so the
+            # clock never switches to a profile that no longer exists.
+            removed = ctx.engine.note_profile_deleted(name)
+            if removed:
+                save_config(ctx.config_path, ctx.engine.config)
             return 200, {"ok": True, "name": name,
+                         "schedule_removed": removed,
                          "profiles": list_profiles(ctx.profiles_dir)}
         if method == "POST" and path == "/api/profile/rename":
             old, new = rename_profile(str(body.get("name", "")),
@@ -2080,6 +2129,13 @@ def main(argv: list[str] | None = None) -> int:
     p_ren.add_argument("--config", default="config.json",
                        help="config whose profile_schedule is updated "
                             "(default: config.json)")
+    p_del = sub.add_parser(
+        "delete-profile",
+        help="delete a profile and its profile_schedule switches")
+    p_del.add_argument("name", help="profile name to delete")
+    p_del.add_argument("--config", default="config.json",
+                       help="config whose profile_schedule is cleaned "
+                            "(default: config.json)")
     sub.add_parser("presets", help="list bundled game/activity presets")
 
     p_val = sub.add_parser("validate", help="check a config file without running")
@@ -2128,6 +2184,28 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except (ConfigError, OSError) as exc:
             print(f"Rename error: {exc}", file=sys.stderr)
+            return 1
+    if args.command == "delete-profile":
+        try:
+            name = delete_profile(args.name, PROFILES_DIR)
+            removed = 0
+            config_path = Path(args.config)
+            if config_path.exists():
+                config = load_config(config_path)
+                schedule, removed = schedule_without_profile(
+                    config.get("profile_schedule"), name)
+                if removed:
+                    if schedule:
+                        config["profile_schedule"] = schedule
+                    else:
+                        config.pop("profile_schedule", None)
+                    save_config(config_path, validate_config(config))
+            print(f'Profile "{name}" deleted'
+                  + (f"; {removed} scheduled switch(es) removed."
+                     if removed else "."))
+            return 0
+        except (ConfigError, OSError) as exc:
+            print(f"Delete error: {exc}", file=sys.stderr)
             return 1
     if args.command == "presets":
         print("\n".join(list_presets()))

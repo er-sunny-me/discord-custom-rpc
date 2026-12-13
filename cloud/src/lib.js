@@ -352,6 +352,35 @@ export function renameProfile(profiles, config, scheduleFired, oldName, newName)
 }
 
 /**
+ * Delete a saved profile and every profile_schedule switch to it, so
+ * the clock never switches to a setup that no longer exists (an error
+ * at every boundary, forever). Pure: returns { profiles, config,
+ * schedule_fired, schedule_removed } or { error }. When switches were
+ * removed, the current boundary of the remaining schedule is marked
+ * fired — otherwise removing the latest boundary would make the
+ * previous one look unfired and the status would jump to that profile
+ * the moment you delete this one. Deleting is a manual action: the
+ * current status sticks until the next boundary. Same semantics as
+ * local mode.
+ */
+export function deleteProfile(profiles, config, scheduleFired, name, nowMs) {
+  const cleaned = typeof name === "string" ? name.trim() : "";
+  const map = normalizeProfiles(profiles);
+  if (!(cleaned in map)) return { error: "no such profile" };
+  const out = { ...map };
+  delete out[cleaned];
+  const cfg = normalizeConfig(config || {});
+  const before = cfg.profile_schedule || [];
+  cfg.profile_schedule = before.filter((e) => e.profile !== cleaned);
+  const removed = before.length - cfg.profile_schedule.length;
+  const fired = removed
+    ? dueScheduleEntry(cfg, nowMs)?.key ?? null
+    : scheduleFired ?? null;
+  return { profiles: out, config: cfg, schedule_fired: fired,
+           schedule_removed: removed };
+}
+
+/**
  * Backup file: the whole cloud setup (current config + every profile)
  * as one JSON document the user can download, keep, share as a setup,
  * and import back — e.g. after moving to a new Cloudflare account.

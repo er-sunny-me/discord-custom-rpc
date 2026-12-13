@@ -94,7 +94,9 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   the dashboard (captures the form as-is, same name again = update), switch,
   rename or delete in one click, or drop JSON files in `profiles/` yourself.
   Renaming never overwrites another profile, and profile-schedule entries
-  follow the new name (CLI: `python main.py rename-profile work job`) —
+  follow the new name (CLI: `python main.py rename-profile work job`);
+  deleting a profile removes its scheduled switches too (the dashboard
+  warns first; CLI: `python main.py delete-profile work`) —
   `python main.py --profile work`, `python main.py profiles`. Cloud mode
   has them too (up to 20, applying live when your status is on), plus
   **Export/Import backup** — the whole cloud setup (config + every
@@ -170,6 +172,7 @@ python main.py [run] [--config FILE] [--preset NAME] [--profile NAME]
 python main.py dashboard [--port 8767]   # local web UI
 python main.py profiles                  # list profiles/
 python main.py rename-profile work job   # rename; schedule references follow
+python main.py delete-profile work       # delete; its scheduled switches go too
 python main.py presets                   # list presets/
 python main.py validate                  # check config (typos caught too), don't run
 python main.py doctor                    # Python / pypresence / Discord IPC / config
@@ -224,8 +227,8 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 153 tests, no Discord needed
-cd cloud && node --test                   # 44 cloud tests
+python -m unittest discover -s tests -v   # 169 tests, no Discord needed
+cd cloud && node --test                   # 48 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

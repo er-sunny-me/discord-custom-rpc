@@ -618,7 +618,7 @@ test("profile schedule: validation refuses junk, profiles never carry it", () =>
   assert.ok(junk.errors.some((e) => e.includes("profile schedule")));
 });
 
-import { renameProfile } from "../src/lib.js";
+import { renameProfile, deleteProfile } from "../src/lib.js";
 
 test("renameProfile: map, schedule refs and fired key follow", () => {
   const profiles = {
@@ -663,4 +663,55 @@ test("renameProfile: refuses missing, existing, same and invalid names", () => {
   const r2 = renameProfile(profiles, cfg, "2026-12-14 18:00 Chill", "Work", "Job");
   assert.equal(r2.schedule_fired, "2026-12-14 18:00 Chill");
   assert.equal(r2.schedule_refs, 0);
+});
+
+test("deleteProfile: switches removed, no jump to previous boundary", () => {
+  const profiles = {
+    Work: normalizeConfig({ name: "Work", details: "Working" }),
+    Chill: normalizeConfig({ name: "Chill", details: "Chilling" }),
+  };
+  const cfg = normalizeConfig({
+    place: { timezone: "UTC" },
+    profile_schedule: [
+      { time: "09:00", profile: "Work", days: [1, 2, 3, 4, 5] },
+      { time: "13:00", profile: "Work" },
+      { time: "18:00", profile: "Chill" },
+    ],
+  });
+  // Monday 2026-12-14 10:00 UTC: the 09:00 Work boundary already fired.
+  const now = Date.UTC(2026, 11, 14, 10, 0);
+  const r = deleteProfile(profiles, cfg, "2026-12-14 09:00 Work", "Work", now);
+  assert.equal(r.error, undefined);
+  assert.deepEqual(Object.keys(r.profiles), ["Chill"]);
+  assert.equal(r.schedule_removed, 2);
+  assert.deepEqual(r.config.profile_schedule.map((e) => e.profile), ["Chill"]);
+  // Current boundary of the remaining schedule counts as fired, so the
+  // status does not jump to yesterday's Chill boundary on delete...
+  assert.equal(r.schedule_fired, "2026-12-13 18:00 Chill");
+  assert.equal(dueScheduleEntry(r.config, now).key, r.schedule_fired);
+  // ...and the next boundary (today 18:00) is a fresh key that fires.
+  assert.equal(dueScheduleEntry(r.config, Date.UTC(2026, 11, 14, 18, 0)).key,
+    "2026-12-14 18:00 Chill");
+  // Inputs untouched.
+  assert.ok("Work" in profiles);
+  assert.equal(cfg.profile_schedule.length, 3);
+});
+
+test("deleteProfile: refuses missing, unreferenced keeps fired key", () => {
+  const profiles = { Work: normalizeConfig({}), Chill: normalizeConfig({}) };
+  const cfg = normalizeConfig({ profile_schedule: [
+    { time: "18:00", profile: "Chill" },
+  ] });
+  const now = Date.UTC(2026, 11, 14, 10, 0);
+  assert.match(deleteProfile(profiles, cfg, null, "Ghost", now).error,
+    /no such profile/);
+  const r = deleteProfile(profiles, cfg, "2026-12-13 18:00 Chill", "Work", now);
+  assert.equal(r.schedule_removed, 0);
+  assert.equal(r.schedule_fired, "2026-12-13 18:00 Chill");
+  assert.deepEqual(r.config.profile_schedule.map((e) => e.profile), ["Chill"]);
+  // Deleting the only scheduled profile empties the schedule.
+  const r2 = deleteProfile(profiles, cfg, "2026-12-13 18:00 Chill", "Chill", now);
+  assert.equal(r2.schedule_removed, 1);
+  assert.deepEqual(r2.config.profile_schedule, []);
+  assert.equal(r2.schedule_fired, null);
 });

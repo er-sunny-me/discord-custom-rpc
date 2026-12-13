@@ -299,9 +299,14 @@ async function renameProfile(){const name=$("profiles").value;
  catch(e){note(e.message,true);}}
 async function deleteProfile(){const name=$("profiles").value;
  if(!name||name==="(none)")return;
- if(!confirm('Delete profile "'+name+'"?'))return;
+ const refs=schedRows.filter(r=>r.profile===name).length;
+ if(!confirm('Delete profile "'+name+'"'+(refs?
+  " and its "+refs+" scheduled switch(es)?":"?")))return;
  try{const d=await api("/api/profile/delete",{name});
- fillSelect("profiles",d.profiles);note("Profile deleted ✓");}
+ fillSelect("profiles",d.profiles);
+ schedRows=schedRows.filter(r=>r.profile!==name);renderSched();
+ note("Profile deleted ✓"+(d.schedule_removed?
+  " ("+d.schedule_removed+" scheduled switch(es) removed)":""));}
  catch(e){note(e.message,true);}}
 async function applyPreset(){try{const d=await api("/api/preset",{name:$("presets").value});
  fill(d.config);note("Preset applied ✓");}catch(e){note(e.message,true);}}
