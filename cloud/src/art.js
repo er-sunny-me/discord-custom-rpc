@@ -23,6 +23,11 @@ const paths = {
 export const icons = Object.fromEntries(Object.entries(paths).map(([id,d])=>[id,
   `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`]));
 
+// Xyz RPC logo: bold X (white + mint) on a blurple tile, green presence
+// dot bottom-right. Same artwork as assets/logo.svg in the repo root.
+export const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Xyz RPC logo"><title>Xyz RPC</title><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5865f2"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="15" fill="url(#bg)"/><path d="M20 19 L44 45" stroke="#ffffff" stroke-width="7.5" stroke-linecap="round"/><path d="M44 19 L20 45" stroke="#34d399" stroke-width="7.5" stroke-linecap="round"/><circle cx="48" cy="48" r="8" fill="#23a55a" stroke="#171a26" stroke-width="3.5"/></svg>`;
+export const logo = LOGO_SVG;
+
 export const mascot = `<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#c4b6ff" d="M3 6Q3 1 9 5l7 5q4-1 8 0l7-5q6-4 6 1v14Q42 36 20 36T3 20Z"/><path stroke="#22183c" fill="none" stroke-width="3" stroke-linecap="round" d="M12 20v4m16-4v4m-11 2q3 4 6 0"/><path stroke="#f888ad" stroke-width="2.6" stroke-linecap="round" d="M7 26h3m20 0h3"/></svg>`;
 
 function landscape(){

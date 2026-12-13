@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.30.0 — 2026-12-13
+
+- **Xyz RPC logo (SVG).** Bold X with a green presence dot on a blurple
+  tile: header logo, `/logo.svg` + `/favicon.svg` routes, favicon and
+  social-preview image, `assets/logo.svg` in the repo and README.
+
 ## v2.29.2 — 2026-12-13
 
 - Party object now also carries the `id` Discord's headless sessions

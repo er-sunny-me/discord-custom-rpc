@@ -11,6 +11,7 @@
 
 import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
+import { LOGO_SVG } from "./art.js";
 import { base64, copilot, limitedBytes } from "./copilot.js";
 export { CopilotQuota } from "./quota.js";
 
@@ -477,6 +478,10 @@ export default {
     }
 
     if (path === "/") return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+
+    if ((path === "/logo.svg" || path === "/favicon.svg") && request.method === "GET")
+      return new Response(LOGO_SVG, { headers: { "Content-Type": "image/svg+xml",
+        "Cache-Control": "public, max-age=86400" } });
 
     if (path === "/auth/login") {
       const state = b64url(crypto.getRandomValues(new Uint8Array(16)));

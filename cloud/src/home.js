@@ -1,4 +1,4 @@
-import {icons, mascot} from "./art.js";
+import {icons, mascot, logo} from "./art.js";
 
 const source="https://github.com/er-sunny-me/xyz-rpc";
 const features=[
@@ -13,7 +13,7 @@ const faq=[
   ["Can I host my own copy?",`Yes. Xyz RPC is open source. Follow the <a href="${source}/tree/main/cloud">Cloudflare setup guide</a> to deploy your own instance.`],
 ];
 export const header=`<header class="topbar"><div class="topbar-in">
-<a class="logo" href="#home" onclick="openHome();return false">${mascot}Xyz RPC</a>
+<a class="logo" href="#home" onclick="openHome();return false">${logo}Xyz RPC</a>
 <nav class="siteNav"><a href="#features">Features</a><a href="#faq">FAQ</a><a href="${source}">GitHub ↗</a></nav>
 <a id="top_guest" class="cta small" href="/auth/login">Sign in</a>
 <button id="nav_dash" class="btn primary hidden" onclick="openDashboard()">Dashboard →</button>

@@ -311,3 +311,12 @@ test("Switching from both to rpc deletes the custom session, keeps RPC",async t=
   const me=await (await api("me")).json();
   assert.equal(me.echoed_custom,null);
 });
+
+test("Logo SVG is served at /logo.svg and /favicon.svg", async () => {
+  for (const path of ["/logo.svg", "/favicon.svg"]) {
+    const res = await worker.fetch(new Request("https://rpc.test" + path), {});
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("Content-Type"), /image\/svg\+xml/);
+    assert.match(await res.text(), /<svg[^>]*viewBox="0 0 64 64"/);
+  }
+});
