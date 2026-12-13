@@ -24,7 +24,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.23.0"
+VERSION = "2.24.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
@@ -1048,6 +1048,49 @@ def in_quiet_hours(config: dict, now: float) -> bool:
     return start_day in valid
 
 
+def next_quiet_transition(config: dict, now: float) -> tuple[float, bool] | None:
+    """Next quiet-hours boundary strictly after `now` (local time).
+
+    Returns (epoch, hides) — hides=True when the status is about to
+    disappear, False when it comes back — or None when quiet hours are
+    off/invalid. The exact mirror of in_quiet_hours: at the start
+    minute the status is already hidden, so the next boundary is the
+    return; `days` names the day the window *starts*, so a weekdays-only
+    window previews Friday night -> Saturday morning return, then
+    Monday night for the next hide. Same semantics as cloud mode's
+    nextQuietTransition.
+    """
+    quiet = config.get("quiet_hours") or {}
+    if not quiet.get("enabled"):
+        return None
+    start, end = parse_hhmm(quiet.get("start")), parse_hhmm(quiet.get("end"))
+    if start is None or end is None or start == end:
+        return None
+    days = quiet.get("days")
+    valid = None
+    if days is not None:
+        valid = {d for d in days if isinstance(d, int)
+                 and not isinstance(d, bool) and 0 <= d <= 6} \
+            if isinstance(days, list) else set()
+        if not valid:
+            return None  # no start day ever matches: never quiet
+    duration = (end - start) % 1440
+    moment = datetime.fromtimestamp(now)
+    best = None  # (epoch, hides)
+    for offset in range(-1, 9):  # yesterday's window may still be open
+        day = moment.date() + timedelta(days=offset)
+        if valid is not None and (day.weekday() + 1) % 7 not in valid:
+            continue
+        hide = datetime(day.year, day.month, day.day,
+                        start // 60, start % 60)
+        show = hide + timedelta(minutes=duration)
+        for boundary, hides in ((hide, True), (show, False)):
+            epoch = boundary.timestamp()
+            if epoch > now and (best is None or epoch < best[0]):
+                best = (epoch, hides)
+    return best
+
+
 def due_schedule_entry(config: dict, now: float) -> tuple[str, str] | None:
     """Latest profile-schedule boundary at or before `now` (local time).
 
@@ -1131,20 +1174,38 @@ def next_schedule_entry(config: dict, now: float) -> tuple[float, str] | None:
     return best[0].timestamp(), best[1]
 
 
-def format_next_switch(epoch: float, profile: str, now: float) -> str:
-    """One-line preview: 'chill at 18:00 today (in 3h 12m)'."""
+def _day_label(epoch: float, now: float) -> str:
+    """'today' / 'tomorrow' / weekday name for a boundary epoch."""
     moment = datetime.fromtimestamp(now)
     boundary = datetime.fromtimestamp(epoch)
     delta_days = (boundary.date() - moment.date()).days
-    when = ("today" if delta_days == 0 else
+    return ("today" if delta_days == 0 else
             "tomorrow" if delta_days == 1 else
             boundary.strftime("%A"))
-    seconds = max(0, int(epoch - now))
+
+
+def _wait_label(seconds: float) -> str:
+    """Compact wait: '3h 12m', '45m', '2d 3h', 'under a minute'."""
+    seconds = max(0, int(seconds))
     hours, minutes = seconds // 3600, (seconds % 3600) // 60
-    wait = (f"{hours // 24}d {hours % 24}h" if hours >= 24 else
+    return (f"{hours // 24}d {hours % 24}h" if hours >= 24 else
             f"{hours}h {minutes}m" if hours else
             f"{minutes}m" if minutes else "under a minute")
-    return f"{profile} at {boundary:%H:%M} {when} (in {wait})"
+
+
+def format_next_switch(epoch: float, profile: str, now: float) -> str:
+    """One-line preview: 'chill at 18:00 today (in 3h 12m)'."""
+    boundary = datetime.fromtimestamp(epoch)
+    return (f"{profile} at {boundary:%H:%M} {_day_label(epoch, now)} "
+            f"(in {_wait_label(epoch - now)})")
+
+
+def format_quiet_transition(epoch: float, hides: bool, now: float) -> str:
+    """One-line preview: 'status hides at 23:00 today (in 5h 10m)'."""
+    boundary = datetime.fromtimestamp(epoch)
+    verb = "hides" if hides else "returns"
+    return (f"status {verb} at {boundary:%H:%M} {_day_label(epoch, now)} "
+            f"(in {_wait_label(epoch - now)})")
 
 
 def _parse_date(value: str) -> date | None:
@@ -1594,6 +1655,12 @@ class PresenceEngine:
                 "quiet": self.running and in_quiet_hours(self.config, now),
                 "quiet_hours": self.config.get("quiet_hours") or
                     {"enabled": False, "start": "23:00", "end": "07:00"},
+                "quiet_next": (
+                    {"hides": qn[1], "at": qn[0],
+                     "in_seconds": round(qn[0] - now, 1),
+                     "label": format_quiet_transition(qn[0], qn[1], now)}
+                    if (qn := next_quiet_transition(self.config, now))
+                    else None),
                 "profile_schedule": self.config.get("profile_schedule") or [],
                 "scheduled_profile": self.scheduled_profile,
                 "next_scheduled_switch": (

@@ -4,7 +4,8 @@ import {
   validateActivity, validateConfig, normalizeConfig,
   pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
-  parseHHMM, isQuietTime, dueScheduleEntry, nextScheduleEntry,
+  parseHHMM, isQuietTime, nextQuietTransition,
+  dueScheduleEntry, nextScheduleEntry,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -801,4 +802,48 @@ test("duplicateProfile: refuses missing, existing, same, invalid, full", () => {
   const r = duplicateProfile(profiles, "Work", "work");
   assert.deepEqual(Object.keys(r.profiles).sort(),
     ["Chill", "Work", "work"]);
+});
+
+test("nextQuietTransition: hides/returns preview, timezone, weekdays", () => {
+  // IST wall time; Dec 2026: 11 Fri, 12 Sat, 13 Sun, 14 Mon, 15 Tue.
+  const ist = (day, h, m = 0) => Date.UTC(2026, 11, day, h, m) - 5.5 * 3600_000;
+  const cfg = normalizeConfig({
+    quiet_hours: { enabled: true, start: "23:00", end: "07:00" },
+    place: { timezone: "Asia/Kolkata" },
+  });
+  // Same wall clock, same label as local mode (tests/test_v224.py).
+  assert.equal(nextQuietTransition(cfg, ist(14, 17, 50)).label,
+    "status hides at 23:00 today (in 5h 10m)");
+  assert.equal(nextQuietTransition(cfg, ist(14, 23, 30)).label,
+    "status returns at 07:00 tomorrow (in 7h 30m)");
+  // After midnight, yesterday's window returns today.
+  const afterMidnight = nextQuietTransition(cfg, ist(15, 3));
+  assert.equal(afterMidnight.hides, false);
+  assert.equal(afterMidnight.time, "07:00");
+  assert.equal(afterMidnight.days_ahead, 0);
+  // Boundaries in the current minute have already landed, not "next".
+  assert.equal(nextQuietTransition(cfg, ist(14, 23)).hides, false);
+  assert.equal(nextQuietTransition(cfg, ist(15, 7)).hides, true);
+  // Weekdays-only: Friday's window returns Saturday, next hide Monday.
+  const weekdays = normalizeConfig({
+    quiet_hours: { enabled: true, start: "23:00", end: "07:00", days: [1, 2, 3, 4, 5] },
+    place: { timezone: "Asia/Kolkata" },
+  });
+  assert.equal(nextQuietTransition(weekdays, ist(12, 3)).label,
+    "status returns at 07:00 today (in 4h 0m)");
+  assert.equal(nextQuietTransition(weekdays, ist(12, 12)).label,
+    "status hides at 23:00 Monday (in 2d 11h)");
+  assert.equal(nextQuietTransition(weekdays, ist(13, 23, 30)).time, "23:00");
+  // Same-day window.
+  const lunch = normalizeConfig({
+    quiet_hours: { enabled: true, start: "13:00", end: "14:00" },
+    place: { timezone: "Asia/Kolkata" },
+  });
+  assert.equal(nextQuietTransition(lunch, ist(14, 13, 30)).label,
+    "status returns at 14:00 today (in 30m)");
+  // Off / invalid = no preview.
+  assert.equal(nextQuietTransition(normalizeConfig({}), ist(14, 12)), null);
+  assert.equal(nextQuietTransition(
+    { quiet_hours: { enabled: true, start: "23:00", end: "23:00" } },
+    ist(14, 12)), null);
 });

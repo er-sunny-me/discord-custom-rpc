@@ -157,7 +157,10 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   day) picks which days the window starts on, so weekdays-only quiet
   still covers Saturday morning but leaves Saturday night visible.
   Local uses your PC clock; cloud uses your city timezone and lands on
-  the 2-minute heartbeat. Day checkboxes in both dashboards.
+  the 2-minute heartbeat. Day checkboxes in both dashboards, plus a
+  live preview of the next boundary ("Quiet hours: status hides at
+  23:00 today (in 5h 10m)" / "status returns at 07:00 tomorrow") so
+  the weekday setup is checkable before it fires.
 - **Timers & countdowns** — `start_timestamp: true` for elapsed time,
   `end_timestamp: {"minutes_from_now": 50}` for a study-session countdown
   (or an epoch number). Both are editable in the local dashboard
@@ -240,8 +243,8 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 184 tests, no Discord needed
-cd cloud && node --test                   # 52 cloud tests
+python -m unittest discover -s tests -v   # 200 tests, no Discord needed
+cd cloud && node --test                   # 53 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

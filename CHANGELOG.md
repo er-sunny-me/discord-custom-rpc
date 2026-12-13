@@ -1,5 +1,27 @@
 # Changelog
 
+## v2.24.0 — 2026-12-13
+
+- **Quiet-hours next-transition preview, local + cloud.** The profile
+  schedule previewed its next switch (v2.21), but quiet hours were
+  invisible until the status vanished — and the weekdays-only
+  semantics (the day is the day the window *starts*, so Friday 23:00
+  covers Saturday morning but Saturday night stays visible) had no
+  way to check before they fired. Both dashboards now show one live
+  line under the quiet editor: "Quiet hours: status hides at 23:00
+  today (in 5h 10m)", or "status returns at 07:00 tomorrow" while
+  hidden, refreshing with the existing status poll (local 3s, cloud
+  15s; cloud uses your city timezone). The preview is the exact
+  mirror of the hiding logic: a boundary in the current minute has
+  already landed, not "next"; a weekdays-only window on Saturday
+  correctly previews the Monday-night hide, named by day. Quiet off
+  = no line.
+- Tests: 191 → 200 Python (hide/return, after-midnight, exact
+  boundaries, weekdays weekend lookahead, same-day window,
+  off/invalid, labels, status field, dashboard line) and 52 → 53
+  cloud (same scenarios in Asia/Kolkata). Cross-verified: same wall
+  clock, same label in both modes.
+
 ## v2.23.0 — 2026-12-13
 
 - **Local rotator row editor — cloud parity, no more raw JSON.** Cloud

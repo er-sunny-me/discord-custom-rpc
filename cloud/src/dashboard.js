@@ -879,6 +879,7 @@ function renderDashboard(){
             +' onchange="onEdit()"> '+d+'</label>').join("")
           +'</div></div>'
         +'<div class="subcard-hint" style="margin:-4px 0 8px">Inside the window your status disappears and returns on its own — e.g. 23:00 to 07:00 while you sleep, weekdays only. The day is the day the window starts, so Friday 23:00 covers Saturday morning. Uses your city timezone below (UTC until a city is set); changes land on the 2-minute heartbeat.</div>'
+        +'<div id="quiet_next" class="subcard-hint" style="margin:-4px 0 8px"></div>'
         +'<div id="rot_panel" class="'+(cfg.rotator.enabled?"":"hidden")+'">'
           +field("f_interval","Rotate every (seconds, min 15) — default per status",cfg.rotator.interval_seconds||60,"60")
           +'<div class="field"><label for="f_rot_shuffle"><span>Shuffle order</span></label>'
@@ -969,6 +970,7 @@ function renderDashboard(){
 
   renderRotatorList();
   renderSchedList();
+  updateQuietNext();
   switchTab(activeTab);
   preview();
   loadGames("");
@@ -1056,6 +1058,11 @@ function updateSchedNext(){
   const el=$("#sched_next");
   if(el)el.textContent=me?.next_scheduled_switch?
     "Next scheduled switch: "+me.next_scheduled_switch.label:"";
+}
+function updateQuietNext(){
+  const el=$("#quiet_next");
+  if(el)el.textContent=me?.quiet_next?
+    "Quiet hours: "+me.quiet_next.label:"";
 }
 function renderSchedList(){
   const box=$("#sched_list");
@@ -1649,6 +1656,7 @@ setInterval(async()=>{
     const fresh=await api("/api/me");
     me.active=fresh.active; me.started_at=fresh.started_at; me.last_error=fresh.last_error;
     me.next_scheduled_switch=fresh.next_scheduled_switch; updateSchedNext();
+    me.quiet_next=fresh.quiet_next; updateQuietNext();
     if(fresh.echoed!==undefined)me.echoed=fresh.echoed;
     updateTopBar();
     const dot=$("#pv_dot"), lbl=$("#pv_live_lbl");

@@ -77,6 +77,7 @@ small{color:var(--muted)}
 <label><input type="checkbox" class="quiet_day" value="4" style="width:auto" checked> Thu</label>
 <label><input type="checkbox" class="quiet_day" value="5" style="width:auto" checked> Fri</label>
 <label><input type="checkbox" class="quiet_day" value="6" style="width:auto" checked> Sat</label></div>
+<div><small id="quiet_next"></small></div>
 <label>City <small>(powers {weather} {temp} {city} {country} — free Open-Meteo, no key)</small></label>
 <div class="row"><input id="city_search" placeholder="Search your city…">
 <button class="ghost" onclick="searchCity()">Search</button></div>
@@ -422,6 +423,9 @@ async function status(){try{const s=await api("/api/status");
   s.running?"● waiting for Discord":
   s.auto_stopped?"● auto-stopped":"● stopped";
  el.className="pill "+(s.connected?"on":"off");
+ const qn=$("quiet_next");
+ if(qn)qn.textContent=s.quiet_next?
+  "Quiet hours: "+s.quiet_next.label:"";
  const nxt=$("sched_next");
  if(nxt)nxt.textContent=s.next_scheduled_switch?
   "Next scheduled switch: "+s.next_scheduled_switch.label:"";

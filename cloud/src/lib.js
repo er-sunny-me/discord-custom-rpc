@@ -607,6 +607,61 @@ export function isQuietTime(cfg, nowMs) {
   return normalizeQuietDays(q.days).includes(startDay);
 }
 
+/** Compact wait from whole minutes: '3h 12m', '45m', '2d 3h'. */
+function waitLabel(waitMinutes) {
+  const hours = Math.floor(waitMinutes / 60), mins = waitMinutes % 60;
+  return hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h`
+    : hours ? `${hours}h ${mins}m`
+    : mins ? `${mins}m` : "under a minute";
+}
+
+/**
+ * Next quiet-hours boundary strictly after `nowMs`, in the place
+ * timezone — the mirror of isQuietTime, for showing when the status
+ * will hide or come back. Returns { hides, time: "HH:MM", days_ahead,
+ * weekday, label } or null when quiet hours are off/invalid; label
+ * reads 'status hides at 23:00 today (in 5h 10m)' or 'status returns
+ * at 07:00 tomorrow (in 6h 0m)'. A boundary in the current minute has
+ * already landed (start inclusive, end exclusive), so it is not
+ * "next"; `days` names the day the window starts, so a weekdays-only
+ * window previews Friday night -> Saturday morning return, then
+ * Monday night for the next hide. Same semantics as local mode's
+ * next_quiet_transition + format_quiet_transition.
+ */
+export function nextQuietTransition(cfg, nowMs) {
+  const q = cfg?.quiet_hours;
+  if (!q?.enabled) return null;
+  const start = parseHHMM(q.start), end = parseHHMM(q.end);
+  if (start === null || end === null || start === end) return null;
+  const days = normalizeQuietDays(q.days);
+  const duration = (end - start + 1440) % 1440;
+  const parts = tzParts(nowMs, cfg.place?.timezone);
+  const nowMinutes = (Number(parts.time.slice(0, 2)) % 24) * 60
+    + Number(parts.time.slice(3, 5));
+  const today = DAYS.indexOf(parts.day);
+  let best = null; // { rel, hides } — rel = minutes from today's 00:00
+  for (let offset = -1; offset < 9; offset++) { // yesterday's may be open
+    const weekday = ((today + offset) % 7 + 7) % 7;
+    if (!days.includes(weekday)) continue;
+    const hide = offset * 1440 + start;
+    for (const [rel, hides] of [[hide, true], [hide + duration, false]])
+      if (rel > nowMinutes && (!best || rel < best.rel))
+        best = { rel, hides };
+  }
+  if (!best) return null;
+  const ahead = Math.floor(best.rel / 1440);
+  const minutes = best.rel - ahead * 1440;
+  const hh = String(Math.floor(minutes / 60)).padStart(2, "0");
+  const mm = String(minutes % 60).padStart(2, "0");
+  const weekday = ((today + ahead) % 7 + 7) % 7;
+  const when = ahead === 0 ? "today" : ahead === 1 ? "tomorrow" : DAYS[weekday];
+  const verb = best.hides ? "hides" : "returns";
+  return { hides: best.hides, time: `${hh}:${mm}`,
+           days_ahead: ahead, weekday,
+           label: `status ${verb} at ${hh}:${mm} ${when} `
+             + `(in ${waitLabel(best.rel - nowMinutes)})` };
+}
+
 /**
  * Latest profile-schedule boundary at or before `nowMs`, in the place
  * timezone (UTC when unset — same rule as quiet hours). Returns
@@ -693,11 +748,7 @@ export function nextScheduleEntry(cfg, nowMs) {
   const weekday = (today + best.ahead) % 7;
   const when = best.ahead === 0 ? "today"
     : best.ahead === 1 ? "tomorrow" : DAYS[weekday];
-  const waitMinutes = best.ahead * 1440 + best.minutes - nowMinutes;
-  const hours = Math.floor(waitMinutes / 60), mins = waitMinutes % 60;
-  const wait = hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h`
-    : hours ? `${hours}h ${mins}m`
-    : mins ? `${mins}m` : "under a minute";
+  const wait = waitLabel(best.ahead * 1440 + best.minutes - nowMinutes);
   return { profile: best.profile, time: `${hh}:${mm}`,
            days_ahead: best.ahead, weekday,
            label: `${best.profile} at ${hh}:${mm} ${when} (in ${wait})` };
