@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.20.0"
+VERSION = "2.21.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
@@ -1062,6 +1062,64 @@ def due_schedule_entry(config: dict, now: float) -> tuple[str, str] | None:
     return f"{best[0]:%Y-%m-%d %H:%M} {best[1]}", best[1]
 
 
+def next_schedule_entry(config: dict, now: float) -> tuple[float, str] | None:
+    """Earliest profile-schedule boundary strictly after `now` (local).
+
+    Returns (epoch, profile_name) or None — the mirror of
+    due_schedule_entry, for showing when the next switch will land.
+    A boundary exactly at `now` is already due, so it is not "next".
+    Ties resolve like due_schedule_entry: the last listed entry wins,
+    because that is the profile the engine will actually switch to.
+    Looks ahead 8 days, so a weekdays-only schedule still resolves
+    on Friday evening.
+    """
+    schedule = config.get("profile_schedule") or []
+    if not schedule:
+        return None
+    moment = datetime.fromtimestamp(now)
+    best = None  # (boundary datetime, profile)
+    for entry in schedule:
+        minutes = parse_hhmm(entry.get("time"))
+        profile = entry.get("profile")
+        if minutes is None or not profile:
+            continue
+        days = entry.get("days")
+        valid = ({d for d in days if isinstance(d, int)
+                  and not isinstance(d, bool) and 0 <= d <= 6}
+                 if isinstance(days, list) else None)
+        for ahead in range(8):
+            day = moment.date().fromordinal(moment.date().toordinal() + ahead)
+            weekday = (day.weekday() + 1) % 7  # 0=Sunday … 6=Saturday
+            if valid is not None and weekday not in valid:
+                continue
+            boundary = datetime(day.year, day.month, day.day,
+                                minutes // 60, minutes % 60)
+            if boundary <= moment:
+                continue  # already due/past; try the next matching day
+            if best is None or boundary <= best[0]:  # last listed wins ties
+                best = (boundary, str(profile))
+            break  # only this entry's soonest boundary can win
+    if best is None:
+        return None
+    return best[0].timestamp(), best[1]
+
+
+def format_next_switch(epoch: float, profile: str, now: float) -> str:
+    """One-line preview: 'chill at 18:00 today (in 3h 12m)'."""
+    moment = datetime.fromtimestamp(now)
+    boundary = datetime.fromtimestamp(epoch)
+    delta_days = (boundary.date() - moment.date()).days
+    when = ("today" if delta_days == 0 else
+            "tomorrow" if delta_days == 1 else
+            boundary.strftime("%A"))
+    seconds = max(0, int(epoch - now))
+    hours, minutes = seconds // 3600, (seconds % 3600) // 60
+    wait = (f"{hours // 24}d {hours % 24}h" if hours >= 24 else
+            f"{hours}h {minutes}m" if hours else
+            f"{minutes}m" if minutes else "under a minute")
+    return f"{profile} at {boundary:%H:%M} {when} (in {wait})"
+
+
 def _parse_date(value: str) -> date | None:
     try:
         return date.fromisoformat(value)
@@ -1511,6 +1569,12 @@ class PresenceEngine:
                     {"enabled": False, "start": "23:00", "end": "07:00"},
                 "profile_schedule": self.config.get("profile_schedule") or [],
                 "scheduled_profile": self.scheduled_profile,
+                "next_scheduled_switch": (
+                    {"profile": nxt[1], "at": nxt[0],
+                     "in_seconds": round(nxt[0] - now, 1),
+                     "label": format_next_switch(nxt[0], nxt[1], now)}
+                    if (nxt := next_schedule_entry(self.config, now))
+                    else None),
                 "schedule_error": self.schedule_error,
                 "last_error": self.schedule_error or self.last_error,
                 "activity": {k: (v.name.lower() if hasattr(v, "name") else v)
@@ -2120,7 +2184,11 @@ def main(argv: list[str] | None = None) -> int:
     add_source(p_dash)
     p_dash.add_argument("--port", type=int, default=8767, help="dashboard port")
 
-    sub.add_parser("profiles", help="list profiles in profiles/")
+    p_profiles = sub.add_parser(
+        "profiles", help="list profiles in profiles/ (+ next scheduled switch)")
+    p_profiles.add_argument("--config", default="config.json",
+                            help="config whose profile_schedule is previewed "
+                                 "(default: config.json)")
     p_ren = sub.add_parser(
         "rename-profile",
         help="rename a profile; profile_schedule references follow")
@@ -2165,6 +2233,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "profiles":
         names = list_profiles()
         print("\n".join(names) if names else "No profiles yet — add JSON files to profiles/.")
+        config_path = Path(args.config)
+        if config_path.exists():
+            try:
+                nxt = next_schedule_entry(load_config(config_path),
+                                          time.time())
+            except (ConfigError, OSError):
+                nxt = None  # listing profiles must not fail on a bad config
+            if nxt:
+                print("Next scheduled switch: "
+                      + format_next_switch(nxt[0], nxt[1], time.time()))
         return 0
     if args.command == "rename-profile":
         try:

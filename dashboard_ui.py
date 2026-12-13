@@ -117,6 +117,7 @@ never changes your live status. Same name again = update that profile.</small>
 Chill at 18:00. Starting after a switch time catches up at once; a
 manual switch sticks until the next scheduled time. Save &amp; apply
 to use it.</small>
+<div><small id="sched_next"></small></div>
 <h3 style="margin-top:20px">Backup — local ⇄ cloud</h3>
 <div class="btns"><button class="ghost" onclick="exportBackup()">Export backup</button>
 <button class="ghost" onclick="document.getElementById('backup_file').click()">Import backup</button>
@@ -337,6 +338,9 @@ async function status(){try{const s=await api("/api/status");
   s.running?"● waiting for Discord":
   s.auto_stopped?"● auto-stopped":"● stopped";
  el.className="pill "+(s.connected?"on":"off");
+ const nxt=$("sched_next");
+ if(nxt)nxt.textContent=s.next_scheduled_switch?
+  "Next scheduled switch: "+s.next_scheduled_switch.label:"";
  if(s.schedule_error)note(s.schedule_error,true);
  else if(s.last_error&&!s.connected)note(s.last_error,true);}catch(e){}}
 (async()=>{try{fill((await api("/api/config")).config);

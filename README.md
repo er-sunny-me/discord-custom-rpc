@@ -115,6 +115,9 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   doesn't exist is reported once and your current status stays. Editor
   in both dashboards; cloud uses your city timezone and switches land
   on the 2-minute heartbeat. The schedule also travels in backups.
+  Both dashboards preview the next switch live ("Next scheduled
+  switch: chill at 18:00 today (in 3h 12m)"), and
+  `python main.py profiles` prints it too.
 - **Backup — local ⇄ cloud** — both dashboards export/import the *same*
   backup file, so your setup moves between local and cloud mode without
   retyping: export here, import in the cloud dashboard (or the reverse).
@@ -170,7 +173,7 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
 python main.py [run] [--config FILE] [--preset NAME] [--profile NAME]
                      [--dashboard] [--port 8767]
 python main.py dashboard [--port 8767]   # local web UI
-python main.py profiles                  # list profiles/
+python main.py profiles                  # list profiles/ + next scheduled switch
 python main.py rename-profile work job   # rename; schedule references follow
 python main.py delete-profile work       # delete; its scheduled switches go too
 python main.py presets                   # list presets/
@@ -227,8 +230,8 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 169 tests, no Discord needed
-cd cloud && node --test                   # 48 cloud tests
+python -m unittest discover -s tests -v   # 179 tests, no Discord needed
+cd cloud && node --test                   # 50 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

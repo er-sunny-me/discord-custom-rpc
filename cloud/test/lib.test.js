@@ -4,7 +4,7 @@ import {
   validateActivity, validateConfig, normalizeConfig,
   pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
-  parseHHMM, isQuietTime, dueScheduleEntry,
+  parseHHMM, isQuietTime, dueScheduleEntry, nextScheduleEntry,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -714,4 +714,46 @@ test("deleteProfile: refuses missing, unreferenced keeps fired key", () => {
   assert.equal(r2.schedule_removed, 1);
   assert.deepEqual(r2.config.profile_schedule, []);
   assert.equal(r2.schedule_fired, null);
+});
+
+test("profile schedule: next entry preview, timezone, label", () => {
+  const cfg = normalizeConfig({
+    profile_schedule: [
+      { time: "09:00", profile: "Work", days: [1, 2, 3, 4, 5] },
+      { time: "18:00", profile: "Chill" },
+    ],
+    place: { timezone: "Asia/Kolkata" },
+  });
+  // Dec 2026 IST: 11=Fri, 12=Sat, 13=Sun, 14=Mon, 15=Tue.
+  const ist = (d, h, m = 0) => Date.UTC(2026, 11, d, h, m) - 5.5 * 3600_000;
+  assert.deepEqual(nextScheduleEntry(cfg, ist(14, 8, 59)),
+    { profile: "Work", time: "09:00", days_ahead: 0, weekday: 1,
+      label: "Work at 09:00 today (in 1m)" });
+  // Boundary in the current minute is already due, not next.
+  assert.equal(nextScheduleEntry(cfg, ist(14, 9, 0)).profile, "Chill");
+  assert.equal(nextScheduleEntry(cfg, ist(14, 14, 48)).label,
+    "Chill at 18:00 today (in 3h 12m)");
+  assert.equal(nextScheduleEntry(cfg, ist(14, 18, 1)).label,
+    "Work at 09:00 tomorrow (in 14h 59m)");
+  // Saturday: Work is weekdays-only, so Chill tonight wins; after it,
+  // Sunday Chill again (Work waits for Monday).
+  assert.equal(nextScheduleEntry(cfg, ist(12, 10, 0)).label,
+    "Chill at 18:00 today (in 8h 0m)");
+  assert.equal(nextScheduleEntry(cfg, ist(12, 18, 1)).label,
+    "Chill at 18:00 tomorrow (in 23h 59m)");
+  assert.equal(nextScheduleEntry(normalizeConfig({}), ist(14, 10)), null);
+});
+
+test("profile schedule: next entry tie + weekday lookahead", () => {
+  // Tie at the same time: last listed wins (same as dueScheduleEntry).
+  const tie = normalizeConfig({ profile_schedule: [
+    { time: "09:00", profile: "First" }, { time: "09:00", profile: "Second" }] });
+  assert.equal(nextScheduleEntry(tie, Date.UTC(2026, 11, 14, 8)).profile,
+    "Second");
+  // Weekdays-only from Friday evening resolves to Monday, named by day.
+  const weekdays = normalizeConfig({ profile_schedule: [
+    { time: "09:00", profile: "Work", days: [1, 2, 3, 4, 5] }] });
+  assert.deepEqual(nextScheduleEntry(weekdays, Date.UTC(2026, 11, 11, 10)),
+    { profile: "Work", time: "09:00", days_ahead: 3, weekday: 1,
+      label: "Work at 09:00 Monday (in 2d 23h)" });
 });

@@ -624,6 +624,58 @@ export function dueScheduleEntry(cfg, nowMs) {
   return { key: `${best.date} ${hh}:${mm} ${best.profile}`, profile: best.profile };
 }
 
+/**
+ * Earliest profile-schedule boundary strictly after `nowMs`, in the
+ * place timezone — the mirror of dueScheduleEntry, for showing when
+ * the next switch will land. A boundary in the current minute is
+ * already due, so it is not "next". Ties resolve like
+ * dueScheduleEntry: the last listed entry wins, because that is the
+ * profile the heartbeat will actually switch to. Looks ahead 8 days.
+ * Returns { profile, time: "HH:MM", days_ahead, weekday, label } or
+ * null; label reads 'chill at 18:00 today (in 3h 12m)'. Same
+ * semantics as local mode's next_schedule_entry + format_next_switch.
+ */
+export function nextScheduleEntry(cfg, nowMs) {
+  const schedule = cfg?.profile_schedule;
+  if (!Array.isArray(schedule) || !schedule.length) return null;
+  const parts = tzParts(nowMs, cfg.place?.timezone);
+  const nowMinutes = (Number(parts.time.slice(0, 2)) % 24) * 60
+    + Number(parts.time.slice(3, 5));
+  const today = DAYS.indexOf(parts.day);
+  let best = null; // { ahead, minutes, profile }
+  for (const entry of schedule) {
+    const minutes = parseHHMM(entry?.time);
+    const profile = String(entry?.profile || "").trim();
+    if (minutes === null || !profile) continue;
+    const days = Array.isArray(entry.days)
+      ? entry.days.filter((x) => Number.isInteger(x) && x >= 0 && x <= 6)
+      : null;
+    for (let ahead = 0; ahead < 8; ahead++) {
+      const weekday = (today + ahead) % 7;
+      if (days && !days.includes(weekday)) continue;
+      if (ahead === 0 && minutes <= nowMinutes) continue; // already due
+      if (!best || ahead < best.ahead
+          || (ahead === best.ahead && minutes <= best.minutes))
+        best = { ahead, minutes, profile }; // last listed wins ties
+      break; // only this entry's soonest boundary can win
+    }
+  }
+  if (!best) return null;
+  const hh = String(Math.floor(best.minutes / 60)).padStart(2, "0");
+  const mm = String(best.minutes % 60).padStart(2, "0");
+  const weekday = (today + best.ahead) % 7;
+  const when = best.ahead === 0 ? "today"
+    : best.ahead === 1 ? "tomorrow" : DAYS[weekday];
+  const waitMinutes = best.ahead * 1440 + best.minutes - nowMinutes;
+  const hours = Math.floor(waitMinutes / 60), mins = waitMinutes % 60;
+  const wait = hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h`
+    : hours ? `${hours}h ${mins}m`
+    : mins ? `${mins}m` : "under a minute";
+  return { profile: best.profile, time: `${hh}:${mm}`,
+           days_ahead: best.ahead, weekday,
+           label: `${best.profile} at ${hh}:${mm} ${when} (in ${wait})` };
+}
+
 function tzParts(nowMs, timezone) {
   // Wall-clock parts in the configured timezone; UTC when unset/invalid.
   try {

@@ -718,6 +718,7 @@ function renderDashboard(){
     +'<div style="margin-top:14px"><span class="subcard-title">Profile schedule</span> '
     +'<span class="subcard-hint">Switch profiles by the clock — Work at 09:00 on weekdays, Chill at 18:00. Starting after a switch time catches up; a manual switch sticks until the next scheduled time. Uses your city timezone; switches land on the 2-minute heartbeat.</span></div>'
     +'<div id="sched_list" style="margin-top:8px"></div>'
+    +'<div id="sched_next" class="subcard-hint" style="margin-top:6px"></div>'
     +'<datalist id="profile_names"></datalist>'
     +'<div class="chips" style="margin-top:8px">'
       +'<button type="button" class="btn ghost sm" onclick="addSchedRow()">+ Add scheduled switch</button>'
@@ -1051,9 +1052,15 @@ function schedFromCfg(c){return (c?.profile_schedule||[]).map(e=>({time:e.time||
 function schedPreset(days){if(!days||days.length===7)return "every";
   if(JSON.stringify(days)==="[1,2,3,4,5]")return "weekdays";
   if(JSON.stringify(days)==="[0,6]")return "weekends";return "custom";}
+function updateSchedNext(){
+  const el=$("#sched_next");
+  if(el)el.textContent=me?.next_scheduled_switch?
+    "Next scheduled switch: "+me.next_scheduled_switch.label:"";
+}
 function renderSchedList(){
   const box=$("#sched_list");
   if(!box)return;
+  updateSchedNext();
   const dl=$("#profile_names");
   if(dl)dl.innerHTML=(me?.profiles||[]).map(n=>'<option value="'+esc(n)+'">').join("");
   if(!schedRows.length){box.innerHTML='<span class="subcard-hint">No scheduled switches.</span>';return;}
@@ -1641,6 +1648,7 @@ setInterval(async()=>{
   try{
     const fresh=await api("/api/me");
     me.active=fresh.active; me.started_at=fresh.started_at; me.last_error=fresh.last_error;
+    me.next_scheduled_switch=fresh.next_scheduled_switch; updateSchedNext();
     if(fresh.echoed!==undefined)me.echoed=fresh.echoed;
     updateTopBar();
     const dot=$("#pv_dot"), lbl=$("#pv_live_lbl");

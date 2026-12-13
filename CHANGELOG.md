@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.21.0 — 2026-12-13
+
+- **Next scheduled switch preview, local + cloud.** The profile
+  schedule (v2.18) was invisible until it fired — no way to check
+  your setup was right. Both dashboards now show one live line under
+  the schedule editor: "Next scheduled switch: chill at 18:00 today
+  (in 3h 12m)", refreshing with the existing status poll (local 3s,
+  cloud 15s; cloud uses your city timezone). `python main.py
+  profiles` prints the same line. The preview is the exact mirror of
+  the firing logic: a boundary right now counts as due, not next;
+  ties name the last-listed profile (the one that will actually
+  switch); a weekdays-only schedule on Friday evening correctly
+  previews Monday, named by day. No schedule = no line.
+- Tests: 169 → 179 Python (soonest-boundary, due-not-next,
+  weekend lookahead, tie, junk entries, label formatting, status
+  field, CLI preview + broken-config listing) and 48 → 50 cloud
+  (next entry in timezone + label, tie + weekday lookahead).
+  Cross-verified: same wall clock, same label in both modes.
+
 ## v2.20.0 — 2026-12-13
 
 - **Deleting a profile cleans its scheduled switches, local + cloud.**
