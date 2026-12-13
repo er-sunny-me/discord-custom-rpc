@@ -2,6 +2,9 @@
 
 **Your Discord status, your rules — local, open source, free forever.**
 
+🌐 **Live cloud dashboard: [nexusbot.in](https://nexusbot.in)** — log in with
+Discord and your status stays up 24/7, even with your PC off.
+
 Set a fully custom Discord Rich Presence (activity status) from your own PC:
 playing / listening / watching / competing / streaming, images, buttons,
 party size, timers, countdowns, an auto-rotating status, profiles, game
