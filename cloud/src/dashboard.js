@@ -1,5 +1,5 @@
 import {theme} from "./theme.js";
-import {header, landing, demoData} from "./home.js";
+import {header, landing} from "./home.js";
 import {icons} from "./art.js";
 export const DASHBOARD_HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -253,7 +253,7 @@ const $=s=>document.querySelector(s);
 let me=null, cfg=null, toastTimer=null, place=null;
 let view="home", activeTab="activity", dirty=false, lastFocusId="f_details";
 let rotRows=[], schedRows=[], gameSuggest=null, lastAuto={details:"",state:"",small_image:"",small_text:""}, lastAutoBtns="[]", lastAutoParty="0/0";
-let autoApply=false, autoTimer=null, demoStart=Date.now()-1454000;
+let autoApply=false, autoTimer=null;
 let saving=false, saveQueued=false, retryTimer=null;
 
 const TYPES={playing:"Playing",listening:"Listening to",watching:"Watching",streaming:"Streaming",competing:"Competing in"};
@@ -372,8 +372,8 @@ function matchGamePresence(name,source,id,icon){
   };
 }
 
-const icons=${JSON.stringify(icons)}, examples=${JSON.stringify(demoData)};
-let demoIdx=0, powering=false;
+const icons=${JSON.stringify(icons)};
+let powering=false;
 const PLACEHOLDERS=[
   ["{time}","Time"],["{date}","Date"],["{day}","Day"],["{greeting}","Greeting"],
   ["{weather}","Weather"],["{temp}","Temp"],["{city}","City"],
@@ -393,7 +393,7 @@ PLATFORM_ICON.ps4=PLATFORM_ICON.ps5; PLATFORM_ICON.ios=PLATFORM_ICON.android; PL
 async function api(path,opts){
   const r=await fetch(path,opts);
   const d=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(d.error||(d.errors||[]).join("\\n")||r.status);
+  if(!r.ok)throw Object.assign(new Error(d.error||(d.errors||[]).join("\\n")||r.status),{status:r.status});
   return d;
 }
 function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
@@ -458,7 +458,7 @@ async function openHome(){
   if(dirty&&!await ask("Discard unsaved changes and return home?","Discard"))return;
   clearTimeout(autoTimer);clearTimeout(retryTimer);clearTimeout(cityTimer);clearTimeout(gameTimer);
   if(cfg)loadDraft(cfg);
-  view="home";history.replaceState(null,"","#home");renderHome();window.scrollTo(0,0);
+  view="home";history.replaceState(null,"","#home");renderHome();refreshHome();window.scrollTo(0,0);
 }
 function openDashboard(){if(!me)return;view="dashboard";renderDashboard();window.scrollTo(0,0)}
 function loadDraft(config){
@@ -473,11 +473,11 @@ async function boot(){
   let err=new URLSearchParams(location.search).get("login_error");
   try{me=await api("/api/me")}catch(e){if(e.message!=="login required")err=e.message}
   if(me)loadDraft(me.config);
-  if(me&&!["#home","#faq","#features","#demo"].includes(location.hash)){
+  if(me&&!["#home","#faq","#features","#homeProfile"].includes(location.hash)){
     activeTab=location.hash.split("/")[1]||"activity";openDashboard();
   }else{
     renderHome(err);
-    if(["#features","#faq","#demo"].includes(location.hash))$(location.hash).scrollIntoView();
+    if(["#features","#faq","#homeProfile"].includes(location.hash))$(location.hash).scrollIntoView();
   }
 }
 function renderHome(err){
@@ -485,21 +485,86 @@ function renderHome(err){
   updateTopBar();
   $("#app").innerHTML=(err?'<div class="err">Could not connect to Discord. '+esc(err)+'</div>':"")+${JSON.stringify(landing)};
   if(me){$("#login").textContent="Open dashboard →";$("#login").href="#dashboard";$("#login").onclick=e=>{e.preventDefault();openDashboard()}}
-  pickDemo(demoIdx);
+  if(me)renderHomeProfile();
 }
-function pickDemo(i){
-  demoIdx=i;
-  const [icon,,type,name,line,state]=examples[i];
-  $("#demoType").textContent=type;
-  $("#demoName").textContent=name;
-  $("#demoText").value=line;
-  $("#demoState").textContent=state;
-  $("#demoArt").innerHTML=icons[icon];
-  $("#demoArt").style.background=["linear-gradient(145deg,#46abbe,#5961ab)","linear-gradient(145deg,#387fe7,#243ca1)","linear-gradient(145deg,#1cad74,#0d5c4b)"][i];
-  document.querySelectorAll(".examples button").forEach((b,n)=>b.setAttribute("aria-pressed",n===i));
-  renderDemo();
+
+// Show only the authenticated account and activity confirmed by Discord.
+// The editor may contain unsaved changes, so never read its form here.
+function renderHomeProfile(){
+  const p=me.profile;
+  const name=p.global_name||p.username;
+  const activity=me.active&&!me.quiet&&!me.last_error?me.echoed:null;
+  const state=me.last_error?"Sync issue":!me.active?"Stopped":me.quiet?"Quiet hours":activity?"Live":"Started";
+  const box=$("#homeProfile");
+  const avatar=p.avatar?'<img alt="" src="'+discordImage(p,"avatars",p.avatar,128)+'">':esc(Array.from(name)[0]?.toUpperCase());
+  box.innerHTML='<div class="popout"><div class="banner"></div><div class="body">'
+    +'<span class="pill'+(activity?" on":"")+'"><span class="dot"></span>'+state+'</span>'
+    +'<div class="avatar-wrap"><div class="avatar">'+avatar+'</div></div>'
+    +'<div class="displayname">'+esc(name)+'</div><div class="username">@'+esc(p.username)+'</div>'
+    +'<div class="act" id="homeActivity"></div></div></div>';
+  const banner=box.querySelector(".banner");
+  if(p.banner){
+    banner.classList.add("accountBanner");
+    banner.style.backgroundImage="url("+discordImage(p,"banners",p.banner,1024)+")";
+  }else if(p.accent_color!=null){
+    banner.style.background="#"+Number(p.accent_color).toString(16).padStart(6,"0");
+  }
+  const card=$("#homeActivity");
+  if(!activity){
+    card.textContent=me.last_error||(!me.active?"Cloud presence is off. Start it from your dashboard.":
+      me.quiet?"Your activity is hidden during quiet hours.":"Waiting for activity details from Discord.");
+    return;
+  }
+  const type=["Playing","Streaming","Listening to","Watching","Custom status","Competing in"][activity.type]||"Activity";
+  const size=activity.party?.size;
+  const party=Array.isArray(size)?" ("+size.join(" of ")+")":"";
+  const custom=Number(activity.type)===4;
+  const emoji=custom&&activity.emoji?.name?activity.emoji.name+" ":"";
+  card.innerHTML='<div class="act-top"><strong>'+type+'</strong></div>'
+    +'<div class="act-main"><div class="act-text">'
+    +'<div class="name">'+esc(custom?emoji+(activity.state||""):activity.name)+'</div>'
+    +'<div class="line">'+esc(activity.details)+'</div>'
+    +'<div class="line">'+(custom?"":esc(activity.state)+esc(party))+'</div>'
+    +'<div id="homeTime" class="time"></div></div></div>';
+  const art=activity.assets?.large_image;
+  if(typeof art==="string"&&art.startsWith("https://")){
+    const img=new Image();
+    img.className="act-img";img.alt="";img.onerror=()=>img.remove();img.src=art;
+    card.querySelector(".act-main").prepend(img);
+  }
+  tickHomeTime();
 }
-function renderDemo(){if($("#demoTime"))$("#demoTime").textContent=fmtClock((Date.now()-demoStart)/1000)}
+function discordImage(p,kind,hash,size){
+  const ext=hash.startsWith("a_")?"gif":"png";
+  return "https://cdn.discordapp.com/"+kind+"/"+encodeURIComponent(p.id)+"/"+encodeURIComponent(hash)+"."+ext+"?size="+size;
+}
+function tickHomeTime(){
+  const target=$("#homeTime"), times=me?.echoed?.timestamps;
+  if(!target||!times)return;
+  const end=Number(times.end),start=Number(times.start);
+  if(end)target.textContent=fmtClock(Math.max(0,end-Date.now())/1000)+" left";
+  else if(start)target.textContent=fmtClock(Math.max(0,Date.now()-start)/1000);
+}
+let homeRequest=0;
+async function refreshHome(){
+  if(view!=="home"||!me||document.hidden)return;
+  const seq=++homeRequest;
+  try{
+    const fresh=await api("/api/me");
+    if(seq!==homeRequest||view!=="home")return;
+    if(fresh.profile.id===me.profile.id&&fresh.config_version<me.config_version)return;
+    me=fresh;
+    loadDraft(fresh.config);
+    renderHomeProfile();
+  }catch(e){
+    if(seq!==homeRequest||view!=="home")return;
+    if(e.status===401){me=null;cfg=null;renderHome();return}
+    $("#homeActivity").textContent="Could not refresh your activity. Retrying shortly.";
+    $("#homeProfile .pill").className="pill";
+    $("#homeProfile .pill").textContent="Unavailable";
+  }
+}
+document.addEventListener("visibilitychange",refreshHome);
 const sections={
   activity:["Activity","Choose how your activity appears on Discord.","Presence"],
   games:["Game library","Select a game, app or preset to fill in your activity."],
@@ -1522,9 +1587,9 @@ function tickPreviewTime(c){
   }else el.innerHTML="";
 }
 
-// Real-time 1s loop: ticks demo timer on Home, and live preview + real-time chips on Dashboard.
+// Tick only the visible page.
 setInterval(()=>{
-  if(view==="home") renderDemo();
+  if(view==="home") tickHomeTime();
   else if(view==="dashboard"&&document.getElementById("f_name")){
     preview();
   }
@@ -1532,12 +1597,14 @@ setInterval(()=>{
 
 // Poll live server state every 15s while active so errors/autostop reflect in real time.
 setInterval(async()=>{
-  if(!me||view!=="dashboard"||saving||powering||document.hidden||$("#question").open)return;
+  if(view==="home")return refreshHome();
+  if(!me||saving||powering||document.hidden||$("#question").open)return;
   try{
     const fresh=await api("/api/me");
     if(view!=="dashboard"||saving||powering)return;
     if(fresh.config_version<me.config_version)return;
     me.config_version=fresh.config_version;
+    me.profile=fresh.profile;
     me.quiet=fresh.quiet;
     me.active=fresh.active; me.started_at=fresh.started_at; me.last_error=fresh.last_error;
     me.next_scheduled_switch=fresh.next_scheduled_switch; updateSchedNext();

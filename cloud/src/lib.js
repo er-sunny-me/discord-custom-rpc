@@ -971,6 +971,14 @@ export function recordSnapshot(record) {
     started_at: record.started_at ?? 0,
     config_updated_at: record.config_updated_at ?? 0,
     session_token: record.session_token ?? null,
+    // Home reads the last confirmed activity even when a rotation keeps
+    // the same session token. Ignore unrelated gateway metadata.
+    activity: record.last_echo ? [
+      record.last_echo.type, record.last_echo.name, record.last_echo.details,
+      record.last_echo.state, record.last_echo.assets?.large_image,
+      record.last_echo.emoji?.name, record.last_echo.party?.size,
+      record.last_echo.timestamps?.start, record.last_echo.timestamps?.end,
+    ] : null,
     last_error: record.last_error ?? null,
     quiet: !!record.quiet,
     schedule_fired: record.schedule_fired ?? null,

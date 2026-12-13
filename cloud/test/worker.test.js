@@ -63,6 +63,24 @@ test("Start validates the draft before posting and persists it once",async t=>{
   assert.deepEqual(writes,["active:1","user:1"]);
 });
 
+test("Home gets the signed-in identity and latest confirmed rotation without redundant writes",async t=>{
+  const {login,tick,db,writes}=fixture(t);
+  const api=await login("77");
+  const start=await (await api("start",{name:"Studio",rotator:{
+    enabled:true,interval_seconds:60,entries:[{details:"First"},{details:"Second"}]
+  }})).json();
+  assert.equal(start.echoed.details,"First");
+  t.mock.method(Date,"now",()=>start.started_at+61000);
+  writes.length=0;
+  await tick();
+  await tick();
+  const me=await (await api("me")).json();
+  assert.equal(me.profile.id,"77");
+  assert.equal(me.echoed.details,"Second");
+  assert.deepEqual(writes,["user:77"]);
+  assert.equal(db.has("active:77"),true);
+});
+
 test("Stop preserves the handle on network and HTTP errors and accepts already gone",async t=>{
   const {login,state,deletes,db}=fixture(t);
   const api=await login("1");

@@ -1,11 +1,6 @@
 import {icons, mascot} from "./art.js";
 
 const source="https://github.com/er-sunny-me/discord-custom-rpc";
-const examples=[
-  ["games","Gaming","Playing a game","Stardew Valley","Year 2 • Spring","Tending the farm"],
-  ["code","Coding","Playing","Visual Studio Code","Editing index.ts","Building a portfolio"],
-  ["listening","Music","Listening to","Spotify","Late night playlist","On repeat"],
-];
 const features=[
   ["games","Games & apps","Pick a game from Discord or Steam, or start with a preset for coding, music or study."],
   ["rotator","Rotating activities","Cycle through updates in order or shuffle them. Give each one its own duration."],
@@ -35,20 +30,19 @@ export const landing=`<section class="hero">
 <h1>Your status,<br><em>your world.</em></h1>
 <p>Show what you’re playing, watching or working on. Customize your Discord profile and keep it live, even when your PC is off.</p>
 <div class="heroActions"><a class="cta" href="/auth/login" id="login"><svg aria-hidden="true" width="23" height="20" viewBox="0 0 24 20" fill="currentColor"><path fill-rule="evenodd" d="M5 2L9 1l1 2h4l1-2 4 1q4 5 4 13l-5 3-1.5-2 2-1.5q-6.5 3-13 0l2 1.5L6 18l-5-3Q1 7 5 2M10 10a2 2.4 0 1 0-4 0 2 2.4 0 1 0 4 0m8 0a2 2.4 0 1 0-4 0 2 2.4 0 1 0 4 0"/></svg>Connect Discord</a>
-<a href="#demo" onclick="pickDemo((demoIdx+1)%3)" class="try">Try a preview ↓</a></div>
+<a href="#features" class="try">Explore features ↓</a></div>
 </div>
-<div id="demo"><div class="popout"><div class="banner"></div><div class="body">
-<div class="avatar-wrap"><div class="avatar">${mascot}</div><span class="presence on"></span></div>
-<div class="displayname">Luna</div><div class="username">luna.exe</div>
-<div class="act"><div class="act-top"><strong id="demoType"></strong>•••</div>
-<div class="act-main"><div id="demoArt"></div><div class="act-text">
-<div id="demoName" class="name"></div>
-<input id="demoText" aria-label="Edit example activity details" maxlength="60">
-<div class="line" id="demoState"></div><div class="time">${icons.games}<span id="demoTime"></span></div>
-</div></div></div></div></div>
-<div class="examples">${examples.map(([icon,label],i)=>`<button onclick="pickDemo(${i})">${icons[icon]}${label}</button>`).join("")}</div>
+<div id="homeProfile">
+  <div class="popout">
+    <div class="banner"></div>
+    <div class="body">
+      <div class="avatar-wrap"><div class="avatar">${mascot}</div></div>
+      <h2 class="displayname">Your Discord profile</h2>
+      <p class="guestNote">Sign in to see your avatar, display name and cloud activity here.</p>
+      <a class="cta small" href="/auth/login">Sign in with Discord →</a>
+    </div>
+  </div>
 </div></div></section>
 <section id="features" class="base"><h2>Make it yours</h2><div class="featureGrid">
 ${features.map(([icon,title,body])=>`<article>${icons[icon]}<h3>${title}</h3><p>${body}</p></article>`).join("")}</div></section>
 <section id="faq" class="base"><h2>Common questions</h2><div>${faq.map(([question,answer])=>`<details><summary>${question}</summary><p>${answer}</p></details>`).join("")}</div></section>`;
-export const demoData=examples;

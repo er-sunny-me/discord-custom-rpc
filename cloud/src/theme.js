@@ -7,13 +7,13 @@ export const theme=`
 body{background:var(--bg);font:15px/1.5 "Segoe UI Variable","Segoe UI",system-ui,sans-serif}
 a{color:var(--accent)}button,input,select{min-width:0;font-family:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-section,#demo{scroll-margin-top:88px}
+section,#homeProfile{scroll-margin-top:88px}
 .topbar{backdrop-filter:none;background:#100f20}
 .topbar-in,.base,.heroInner,.footer-in{max-width:1240px;margin:auto;padding-inline:5%;box-sizing:content-box}
 .topbar-in{height:74px;padding-block:0;flex-wrap:nowrap;gap:24px}
 .logo{font-size:21px;letter-spacing:-.8px;margin-right:auto;white-space:nowrap}
 .logo svg{width:37px}
-.siteNav,.heroActions,.examples,.cta,.try,.kicker,.examples button,#mobileNav,.preview-label,.type-pill,.tab{display:flex;align-items:center;gap:9px}
+.siteNav,.heroActions,.cta,.try,.kicker,#mobileNav,.preview-label,.type-pill,.tab{display:flex;align-items:center;gap:9px}
 .siteNav{gap:32px;margin-right:15px}
 .siteNav a,.try{color:#e7e3fb;font-size:15px;font-weight:550}
 .siteNav a:hover,.try:hover{color:white}
@@ -31,7 +31,7 @@ h1,h2,h3,p{margin:0}
 .pitch em{font-style:normal;color:#ceb8ff}
 .pitch p{font-size:clamp(17px,1.35vw,21px);max-width:495px;color:#e0daf4;line-height:1.6;text-wrap:pretty}
 .heroActions{margin-top:33px;gap:26px;flex-wrap:wrap}
-#demo{width:min(100%,370px);margin:auto;position:relative;z-index:1}
+#homeProfile{width:min(100%,370px);margin:auto;position:relative;z-index:1}
 .popout{border-radius:20px;background:#19191f;border:1px solid #ffffff26;box-shadow:0 18px 50px #06051f42;overflow-wrap:anywhere}
 .popout .banner{background:var(--sky) center bottom/100% 170%;height:108px}
 .avatar{background:#44376e;border-color:#19191f}
@@ -41,14 +41,12 @@ h1,h2,h3,p{margin:0}
 .popout .displayname{margin-top:4px;font-size:21px}
 .act{background:#292930;border:none;border-radius:12px;padding:15px;margin-top:16px}
 .act-top{font-size:13px}
-#demoArt{height:76px;width:76px;border-radius:10px;display:grid;place-items:center}
-#demoArt svg{width:40px;height:40px}
-#demoText{background:none;border:none;padding:0;color:#e2dfef;border-radius:0;line-height:1.4;border-bottom:1px dashed #ffffff45;font-size:14px}
-#demoText:focus{box-shadow:none;border-color:var(--accent)}
-.examples{margin:18px auto 0;justify-content:center;background:#100d24db;padding:5px;border-radius:14px;border:1px solid #ffffff36;gap:3px}
-.examples button{justify-content:center;flex:1;background:none;color:#e9e6fa;border:none;padding:10px 3px;border-radius:9px;font-size:13px;font-weight:600;cursor:pointer}
-.examples button:hover{background:#ffffff10}
-.examples button[aria-pressed=true]{background:#c6b5ff;color:#231639}
+#homeProfile .guestNote{color:var(--muted);margin:10px 0 20px}
+#homeProfile .pill{float:right;margin-top:12px}
+#homeProfile .banner.accountBanner{background-size:cover;background-position:center}
+#homeProfile .act-img{flex:none}
+#homeProfile .line{overflow-wrap:anywhere}
+#homeProfile .act-main{align-items:center}
 .base{padding-block:58px}
 .base h2{font-size:clamp(30px,3vw,44px);letter-spacing:-.045em}
 .featureGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:30px}
@@ -169,7 +167,6 @@ details.tools{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
  .logo{font-size:18px}.topbar-in{gap:15px;height:64px}
  .heroActions{gap:18px;flex-direction:column}
  .pitch h1{font-size:clamp(48px,14vw,72px)}
- .examples button{gap:5px;font-size:12px}
  .base{padding-block:32px}
  .studio .topbar-in{height:58px}
  .studio .topbar-in{justify-content:space-between} .studio #top_status{margin-right:0} .top-actions{position:fixed;bottom:0;left:0;right:0;padding:10px 4% max(10px,env(safe-area-inset-bottom));background:#151426;border-top:1px solid var(--line)}
@@ -192,7 +189,6 @@ details.tools{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
 #question h2{font-size:20px;line-height:1.4;overflow-wrap:anywhere;letter-spacing:-.4px}
 #question input{margin-top:18px}
 .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}
-#demo{text-align:left}
-#demo .banner{background-position:center bottom}
+#homeProfile{text-align:left}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 `;

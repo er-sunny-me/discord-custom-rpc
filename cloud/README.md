@@ -73,7 +73,8 @@ Local dev: copy `.dev.vars.example` to `.dev.vars`, fill it in,
   inside ~1,440 Worker invocations — comfortably free for personal/small use.
 - KV free: 100k reads + 1k writes/day. The heartbeat only writes when
   something actually changed — Discord rotating the session token, an OAuth
-  token refresh, or an error appearing/clearing. A steady status costs
+  token refresh, a change to the confirmed activity shown on Home, or an
+  error appearing/clearing. A steady status costs
   **zero writes per heartbeat**, so 24/7 fits the free cap. (If Discord ever
   starts rotating the session token every heartbeat, writes return to
   ~720/day for one user.) Rotator entries may carry their own
