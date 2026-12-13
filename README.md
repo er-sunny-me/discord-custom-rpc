@@ -149,7 +149,12 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   `"{weather} {temp} in {city}"` stays live. No city or offline =
   placeholders stay empty, never fake weather.
 - **AutoStop** — `autostop_minutes: 120` clears your status and stops
-  after 2 hours (0/absent = never). Also in the dashboard.
+  after 2 hours (0/absent = never). Also in the dashboard, with a live
+  deadline preview ("AutoStop: status stops at 14:30 today (in 1h
+  5m)") so the stop time is checkable before it fires — the clock runs
+  from when you pressed Start, so lowering the limit below the time
+  already elapsed previews as already passed and stops on the next
+  check. Local CLI prints the deadline at startup too.
 - **Quiet hours** — `quiet_hours: {"enabled": true, "start": "23:00",
   "end": "07:00", "days": [1, 2, 3, 4, 5]}` hides your status inside that
   window (wraps midnight) and brings it back by itself — sleep without a
@@ -243,8 +248,8 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 200 tests, no Discord needed
-cd cloud && node --test                   # 53 cloud tests
+python -m unittest discover -s tests -v   # 207 tests, no Discord needed
+cd cloud && node --test                   # 54 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

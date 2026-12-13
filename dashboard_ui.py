@@ -65,6 +65,7 @@ small{color:var(--muted)}
 <input id="countdown_minutes" type="number" min="0" value="0">
 <small id="end_hint"></small>
 <label>AutoStop after minutes <small>(0 = never)</small></label><input id="autostop_minutes" type="number" min="0" max="43200" value="0">
+<div><small id="autostop_next"></small></div>
 <label><input type="checkbox" id="quiet_enabled" style="width:auto"> Quiet hours <small>(status hides itself, e.g. while you sleep)</small></label>
 <div class="row"><div><label>Quiet from</label><input id="quiet_start" type="time" value="23:00"></div>
 <div><label>Back at</label><input id="quiet_end" type="time" value="07:00"></div></div>
@@ -426,6 +427,12 @@ async function status(){try{const s=await api("/api/status");
  const qn=$("quiet_next");
  if(qn)qn.textContent=s.quiet_next?
   "Quiet hours: "+s.quiet_next.label:"";
+ const an=$("autostop_next");
+ if(an)an.textContent=s.autostop_next?
+  "AutoStop: "+s.autostop_next.label:
+  (s.autostop_minutes>0&&!s.running&&!s.auto_stopped?
+   "AutoStop: counts from when you press Start ("+
+   s.autostop_minutes+" minutes)":"");
  const nxt=$("sched_next");
  if(nxt)nxt.textContent=s.next_scheduled_switch?
   "Next scheduled switch: "+s.next_scheduled_switch.label:"";

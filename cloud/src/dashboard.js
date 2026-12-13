@@ -859,6 +859,7 @@ function renderDashboard(){
               +'<option value="1" '+(cfg.rotator.enabled?"selected":"")+'>On (cycles lines below)</option>'
             +'</select></div>'
         +'</div>'
+        +'<div id="autostop_next" class="subcard-hint" style="margin:-4px 0 8px"></div>'
         +'<div class="field-row">'
           +'<div class="field"><label for="f_quiet_on"><span>Quiet hours (status hides itself)</span></label>'
             +'<select id="f_quiet_on" onchange="onEdit()">'
@@ -971,6 +972,7 @@ function renderDashboard(){
   renderRotatorList();
   renderSchedList();
   updateQuietNext();
+  updateAutostopNext();
   switchTab(activeTab);
   preview();
   loadGames("");
@@ -1063,6 +1065,14 @@ function updateQuietNext(){
   const el=$("#quiet_next");
   if(el)el.textContent=me?.quiet_next?
     "Quiet hours: "+me.quiet_next.label:"";
+}
+function updateAutostopNext(){
+  const el=$("#autostop_next");
+  if(el)el.textContent=me?.autostop_next?
+    "AutoStop: "+me.autostop_next.label:
+    (!me?.active&&cfg?.autostop_minutes>0?
+     "AutoStop: counts from when you press Start ("+
+     cfg.autostop_minutes+" minutes)":"");
 }
 function renderSchedList(){
   const box=$("#sched_list");
@@ -1657,6 +1667,7 @@ setInterval(async()=>{
     me.active=fresh.active; me.started_at=fresh.started_at; me.last_error=fresh.last_error;
     me.next_scheduled_switch=fresh.next_scheduled_switch; updateSchedNext();
     me.quiet_next=fresh.quiet_next; updateQuietNext();
+    me.autostop_next=fresh.autostop_next; updateAutostopNext();
     if(fresh.echoed!==undefined)me.echoed=fresh.echoed;
     updateTopBar();
     const dot=$("#pv_dot"), lbl=$("#pv_live_lbl");
@@ -1698,6 +1709,7 @@ async function applyProfile(name){
       body:JSON.stringify({name})});
     cfg=d.config; me.profiles=d.profiles; me.active=d.active;
     if(d.echoed!==undefined)me.echoed=d.echoed;
+    me.autostop_next=null; // config replaced; poll brings the new deadline
     place=cfg.place||null;
     rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
     schedRows=schedFromCfg(cfg);
@@ -1727,6 +1739,7 @@ async function importBackup(input){
       headers:{"Content-Type":"application/json"},body:await file.text()});
     cfg=d.config; me.profiles=d.profiles; me.active=d.active;
     if(d.echoed!==undefined)me.echoed=d.echoed;
+    me.autostop_next=null; // config replaced; poll brings the new deadline
     place=cfg.place||null;
     rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
     schedRows=schedFromCfg(cfg);
@@ -1793,6 +1806,7 @@ async function save(isRetry){
     const d=await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(collect())});
     cfg=d.config;
     if(d.echoed!==undefined)me.echoed=d.echoed;
+    if(d.autostop_next!==undefined){me.autostop_next=d.autostop_next;updateAutostopNext();}
     markDirty(false);
     preview();
     if(d.applied){ $("#msg").textContent=""; if(s)s.textContent="Synced to Discord ✓"; toast("Applied to Discord ✓",true); }
@@ -1827,6 +1841,7 @@ async function togglePower(){
     me.active=d.active;
     if(d.started_at)me.started_at=d.started_at;
     if(d.echoed!==undefined)me.echoed=d.echoed;
+    me.autostop_next=d.autostop_next||null; updateAutostopNext();
     updateTopBar();
     const dot=$("#pv_dot"), lbl=$("#pv_live_lbl"), s=$("#rt_sync");
     if(dot)dot.className="presence "+(me.active?"on":"");

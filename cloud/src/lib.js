@@ -663,6 +663,41 @@ export function nextQuietTransition(cfg, nowMs) {
 }
 
 /**
+ * When AutoStop will stop the presence, in the place timezone — the
+ * mirror of the heartbeat check (started_at + autostop_minutes), for
+ * showing the deadline before it fires. Returns { at, in_seconds,
+ * overdue, time: "HH:MM", days_ahead, weekday, label } or null when
+ * AutoStop is off/invalid or the presence never started. Editing
+ * autostop_minutes mid-session moves the deadline against the same
+ * start, so lowering it below the elapsed time makes it overdue:
+ * the label then says the status stops on the next check instead of
+ * counting negative minutes. Beyond a week the date is named, since
+ * a weekday alone would be ambiguous at the 30-day maximum. Same
+ * semantics as local mode's autostop_deadline + format_autostop.
+ */
+export function autostopDeadline(cfg, startedAtMs, nowMs) {
+  const minutes = Number(cfg?.autostop_minutes) || 0;
+  if (!(minutes > 0) || minutes > 43200 || !startedAtMs) return null;
+  const at = startedAtMs + minutes * 60000;
+  const nowParts = tzParts(nowMs, cfg.place?.timezone);
+  const parts = tzParts(at, cfg.place?.timezone);
+  const hh = String(Number(parts.time.slice(0, 2)) % 24).padStart(2, "0");
+  const time = `${hh}:${parts.time.slice(3, 5)}`;
+  const daysAhead = Math.round(
+    (Date.parse(parts.date) - Date.parse(nowParts.date)) / 86400000);
+  const overdue = at <= nowMs;
+  const when = daysAhead === 0 ? "today"
+    : daysAhead === 1 ? "tomorrow"
+    : daysAhead <= 6 ? parts.day : `on ${parts.date}`;
+  return { at, in_seconds: Math.round((at - nowMs) / 100) / 10, overdue,
+           time, days_ahead: daysAhead, weekday: DAYS.indexOf(parts.day),
+           label: overdue
+             ? "AutoStop time has passed — status stops on the next check"
+             : `status stops at ${time} ${when} `
+               + `(in ${waitLabel(Math.floor((at - nowMs) / 60000))})` };
+}
+
+/**
  * Latest profile-schedule boundary at or before `nowMs`, in the place
  * timezone (UTC when unset — same rule as quiet hours). Returns
  * { key, profile } or null. The key names one concrete boundary

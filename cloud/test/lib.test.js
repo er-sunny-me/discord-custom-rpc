@@ -4,7 +4,7 @@ import {
   validateActivity, validateConfig, normalizeConfig,
   pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
-  parseHHMM, isQuietTime, nextQuietTransition,
+  parseHHMM, isQuietTime, nextQuietTransition, autostopDeadline,
   dueScheduleEntry, nextScheduleEntry,
 } from "../src/lib.js";
 
@@ -846,4 +846,53 @@ test("nextQuietTransition: hides/returns preview, timezone, weekdays", () => {
   assert.equal(nextQuietTransition(
     { quiet_hours: { enabled: true, start: "23:00", end: "23:00" } },
     ist(14, 12)), null);
+});
+
+test("autostopDeadline: preview, timezone, overdue, off", () => {
+  const ist = (day, h, m = 0) => Date.UTC(2026, 11, day, h, m) - 5.5 * 3600_000;
+  const cfg = normalizeConfig({
+    autostop_minutes: 150, place: { timezone: "Asia/Kolkata" },
+  });
+  // Started Mon 12:00 IST, stops 14:30; at 13:25 the label matches
+  // local mode exactly (tests/test_v225.py).
+  const next = autostopDeadline(cfg, ist(14, 12), ist(14, 13, 25));
+  assert.equal(next.at, ist(14, 14, 30));
+  assert.equal(next.in_seconds, 65 * 60);
+  assert.equal(next.overdue, false);
+  assert.equal(next.time, "14:30");
+  assert.equal(next.days_ahead, 0);
+  assert.equal(next.label, "status stops at 14:30 today (in 1h 5m)");
+  // Tomorrow, weekday, and beyond-a-week date labels.
+  assert.equal(autostopDeadline(
+    normalizeConfig({ autostop_minutes: 450,
+                      place: { timezone: "Asia/Kolkata" } }),
+    ist(14, 23, 30), ist(14, 23, 30)).label,
+    "status stops at 07:00 tomorrow (in 7h 30m)");
+  assert.equal(autostopDeadline(
+    normalizeConfig({ autostop_minutes: 5 * 1440 + 21 * 60,
+                      place: { timezone: "Asia/Kolkata" } }),
+    ist(14, 12), ist(14, 12)).label,
+    "status stops at 09:00 Sunday (in 5d 21h)");
+  assert.equal(autostopDeadline(
+    normalizeConfig({ autostop_minutes: 7 * 1440,
+                      place: { timezone: "Asia/Kolkata" } }),
+    ist(14, 12), ist(14, 12)).label,
+    "status stops at 12:00 on 2026-12-21 (in 7d 0h)");
+  // Lowered mid-session below the elapsed time: overdue, no negatives
+  // in the label; exactly at the deadline counts as passed too.
+  const overdue = autostopDeadline(
+    normalizeConfig({ autostop_minutes: 30,
+                      place: { timezone: "Asia/Kolkata" } }),
+    ist(14, 12), ist(14, 13));
+  assert.equal(overdue.overdue, true);
+  assert.equal(overdue.in_seconds, -30 * 60);
+  assert.equal(overdue.label,
+    "AutoStop time has passed — status stops on the next check");
+  assert.equal(autostopDeadline(cfg, ist(14, 12), ist(14, 14, 30)).overdue,
+    true);
+  // Off / invalid / never started = no preview.
+  assert.equal(autostopDeadline(normalizeConfig({}), ist(14, 12), ist(14, 12)), null);
+  assert.equal(autostopDeadline(cfg, 0, ist(14, 12)), null);
+  assert.equal(autostopDeadline(
+    { autostop_minutes: 43201 }, ist(14, 12), ist(14, 12)), null);
 });

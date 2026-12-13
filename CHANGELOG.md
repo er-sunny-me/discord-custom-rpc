@@ -1,5 +1,27 @@
 # Changelog
 
+## v2.25.0 — 2026-12-13
+
+- **AutoStop deadline preview, local + cloud.** The profile schedule
+  and quiet hours previewed their next boundary (v2.21, v2.24), but
+  AutoStop was still invisible until the status vanished — and its
+  clock runs from when you pressed Start, so lowering the limit
+  mid-session below the time already elapsed stopped you on the next
+  check with no warning. Both dashboards now show one live line under
+  the AutoStop field: "AutoStop: status stops at 14:30 today (in 1h
+  5m)", refreshing with the existing status poll (local 3s, cloud
+  15s; cloud uses your city timezone and the deadline also comes back
+  immediately on save/start). Stopped with a limit set, the line says
+  the clock counts from when you press Start; an already-passed
+  deadline says so instead of counting negative minutes; beyond a
+  week the date is named (a weekday alone is ambiguous at the 30-day
+  maximum). The local CLI prints the deadline at startup too.
+- Tests: 200 → 207 Python (deadline from session start, off/invalid,
+  today/tomorrow/weekday/date labels, under-a-minute, overdue,
+  status field running/stopped/off, lowered-mid-session overdue,
+  dashboard line) and 53 → 54 cloud (same scenarios in Asia/Kolkata).
+  Cross-verified: same wall clock, same label in both modes.
+
 ## v2.24.0 — 2026-12-13
 
 - **Quiet-hours next-transition preview, local + cloud.** The profile

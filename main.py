@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.24.0"
+VERSION = "2.25.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
@@ -1208,6 +1208,42 @@ def format_quiet_transition(epoch: float, hides: bool, now: float) -> str:
             f"(in {_wait_label(epoch - now)})")
 
 
+def autostop_deadline(config: dict, session_start: float) -> float | None:
+    """Epoch when AutoStop fires, or None when it is off/invalid.
+
+    The clock runs from the session start (engine start locally,
+    started_at in cloud mode) — editing autostop_minutes mid-session
+    moves the deadline against that same start, so lowering it below
+    the time already elapsed makes the deadline already past. Same
+    semantics as cloud mode's autostopDeadline.
+    """
+    minutes = config.get("autostop_minutes")
+    if (not isinstance(minutes, (int, float))
+            or isinstance(minutes, bool)
+            or not 0 < minutes <= 43200):
+        return None
+    return session_start + minutes * 60
+
+
+def format_autostop(deadline: float, now: float) -> str:
+    """One-line preview: 'status stops at 14:30 today (in 1h 5m)'.
+
+    A deadline already past (autostop lowered mid-session) says so
+    instead of counting negative minutes: the engine stops on its
+    next check. Beyond a week the date is named, since a weekday
+    alone would be ambiguous at the 30-day maximum.
+    """
+    if deadline <= now:
+        return ("AutoStop time has passed — "
+                "status stops on the next check")
+    boundary = datetime.fromtimestamp(deadline)
+    delta_days = (boundary.date() - datetime.fromtimestamp(now).date()).days
+    when = (_day_label(deadline, now) if delta_days <= 6
+            else f"on {boundary:%Y-%m-%d}")
+    return (f"status stops at {boundary:%H:%M} {when} "
+            f"(in {_wait_label(deadline - now)})")
+
+
 def _parse_date(value: str) -> date | None:
     try:
         return date.fromisoformat(value)
@@ -1652,6 +1688,14 @@ class PresenceEngine:
                 "connected": self.connected,
                 "auto_stopped": self.auto_stopped,
                 "autostop_minutes": self.config.get("autostop_minutes") or 0,
+                "autostop_next": (
+                    {"at": deadline,
+                     "in_seconds": round(deadline - now, 1),
+                     "overdue": deadline <= now,
+                     "label": format_autostop(deadline, now)}
+                    if self.running and (deadline := autostop_deadline(
+                        self.config, self.session_start)) is not None
+                    else None),
                 "quiet": self.running and in_quiet_hours(self.config, now),
                 "quiet_hours": self.config.get("quiet_hours") or
                     {"enabled": False, "start": "23:00", "end": "07:00"},
@@ -1916,6 +1960,9 @@ def run(config: dict, config_path: Path | None = None) -> int:
                             on_schedule_switch=_persist_switch)
     engine.start(background=False)
     print(f"Discord Custom RPC v{VERSION} — press Ctrl+C to stop.")
+    deadline = autostop_deadline(engine.config, engine.session_start)
+    if deadline is not None:
+        print(f"AutoStop: {format_autostop(deadline, time.time())}.")
     if config_path:
         print(f"Watching {config_path} — edits apply automatically.")
     last_status = None

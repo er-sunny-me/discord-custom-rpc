@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -449,6 +449,9 @@ export default {
                       started_at: record.started_at, last_error: record.last_error || null,
                       quiet: !!record.active && isQuietTime(record.config, Date.now()),
                       quiet_next: nextQuietTransition(record.config, Date.now()),
+                      autostop_next: record.active
+                        ? autostopDeadline(record.config, record.started_at, Date.now())
+                        : null,
                       next_scheduled_switch: nextScheduleEntry(record.config, Date.now()),
                       profiles: Object.keys(normalizeProfiles(record.profiles)),
                       echoed: record.last_echo || null });
@@ -490,11 +493,17 @@ export default {
           const merged = mergeHeartbeatRecord(record, latestPut).record;
           await saveUser(env, id, merged, prevActive);
           return json({ ok: true, config: merged.config, applied, active: !!merged.active,
+                        autostop_next: merged.active
+                          ? autostopDeadline(merged.config, merged.started_at, Date.now())
+                          : null,
                         retry_after: retryAfter, last_error: merged.last_error || null,
                         echoed: merged.last_echo || null });
         }
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, config: cfg, applied, active: !!record.active,
+                      autostop_next: record.active
+                        ? autostopDeadline(cfg, record.started_at, Date.now())
+                        : null,
                       retry_after: retryAfter, last_error: record.last_error || null,
                       echoed: record.last_echo || null });
       }
@@ -659,7 +668,9 @@ export default {
           record.quiet = true;
           await saveUser(env, id, record, prevActive);
           return json({ ok: true, active: true, quiet: true,
-                        started_at: record.started_at, echoed: null });
+                        started_at: record.started_at, echoed: null,
+                        autostop_next: autostopDeadline(
+                          record.config, record.started_at, Date.now()) });
         }
         record.quiet = false;
         try {
@@ -673,7 +684,9 @@ export default {
         }
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, active: true, started_at: record.started_at,
-                      echoed: record.last_echo || null });
+                      echoed: record.last_echo || null,
+                      autostop_next: autostopDeadline(
+                        record.config, record.started_at, Date.now()) });
       }
 
       if (path === "/api/stop" && request.method === "POST") {
