@@ -6,7 +6,10 @@ setlocal
 set "APP_DIR=%~dp0.."
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ws = New-Object -ComObject WScript.Shell;" ^
-  "$lnk = $ws.CreateShortcut([IO.Path]::Combine($env:APPDATA,'Microsoft\Windows\Start Menu\Programs\Startup','Discord Custom RPC.lnk'));" ^
+  "$startup = [IO.Path]::Combine($env:APPDATA,'Microsoft\Windows\Start Menu\Programs\Startup');" ^
+  "$old = [IO.Path]::Combine($startup,'Discord Custom RPC.lnk');" ^
+  "if (Test-Path $old) { Remove-Item $old };" ^
+  "$lnk = $ws.CreateShortcut([IO.Path]::Combine($startup,'Xyz RPC.lnk'));" ^
   "$lnk.TargetPath = 'pythonw.exe';" ^
   "$lnk.Arguments = '\"%APP_DIR%\main.py\" run';" ^
   "$lnk.WorkingDirectory = '%APP_DIR%';" ^

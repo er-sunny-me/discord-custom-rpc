@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.27.1 — 2026-12-13
+
+- **Windows autostart shortcut renamed to Xyz RPC.** The rebrand
+  missed the Startup shortcut name; `autostart-windows.bat` now
+  creates `Xyz RPC.lnk` and removes the old `Discord Custom RPC.lnk`
+  so existing installs don't autostart twice.
+
 ## v2.27.0 — 2026-12-13
 
 - **Rebrand: Discord Custom RPC is now Xyz RPC.** New name across the
