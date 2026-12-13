@@ -316,6 +316,42 @@ export function normalizeProfiles(input) {
 }
 
 /**
+ * Rename a saved profile, keeping every reference working: the profile
+ * map, the main config's profile_schedule entries, and the fired-
+ * boundary key (which embeds the profile name — leaving it stale would
+ * make the same boundary look unfired and switch again right after the
+ * rename, breaking a manual switch that should stick). Pure: returns
+ * { profiles, config, schedule_fired, schedule_refs } or { error }.
+ * Refuses a missing source and an existing target — renaming never
+ * overwrites another profile. Same semantics as local mode.
+ */
+export function renameProfile(profiles, config, scheduleFired, oldName, newName) {
+  const old = typeof oldName === "string" ? oldName.trim() : "";
+  const name = typeof newName === "string" ? newName.trim() : "";
+  const nameError = validateProfileName(name);
+  if (nameError) return { error: nameError };
+  const map = normalizeProfiles(profiles);
+  if (!(old in map)) return { error: "no such profile" };
+  if (old === name) return { error: `profile is already named "${name}"` };
+  if (name in map)
+    return { error: `profile "${name}" already exists — pick another name (renaming never overwrites)` };
+  const out = {};
+  for (const [k, v] of Object.entries(map)) out[k === old ? name : k] = v;
+  const cfg = normalizeConfig(config || {});
+  let refs = 0;
+  cfg.profile_schedule = (cfg.profile_schedule || []).map((e) => {
+    if (e.profile !== old) return e;
+    refs++;
+    return { ...e, profile: name };
+  });
+  const fired = typeof scheduleFired === "string"
+      && scheduleFired.endsWith(" " + old)
+    ? scheduleFired.slice(0, -old.length) + name
+    : scheduleFired ?? null;
+  return { profiles: out, config: cfg, schedule_fired: fired, schedule_refs: refs };
+}
+
+/**
  * Backup file: the whole cloud setup (current config + every profile)
  * as one JSON document the user can download, keep, share as a setup,
  * and import back — e.g. after moving to a new Cloudflare account.

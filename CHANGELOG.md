@@ -1,5 +1,28 @@
 # Changelog
 
+## v2.19.0 — 2026-12-13
+
+- **Rename profiles, local + cloud — schedule references follow.**
+  Profiles could be saved, switched and deleted, but renaming one meant
+  save-under-a-new-name + delete-the-old — and any profile-schedule
+  entry pointing at the old name then switched to a profile that no
+  longer exists. Both dashboards now rename in place (local Rename
+  button, cloud ✎ on the profile chip; CLI too:
+  `python main.py rename-profile work job`). Renaming refuses a missing
+  source and an existing target — it never overwrites another profile
+  (same-name save stays the update path) — and a case-only rename
+  (Work → work) works locally even on case-insensitive filesystems.
+  Every schedule entry for the old name is rewritten and persisted,
+  and the already-fired boundary stays fired under its new name, so
+  renaming right after a manual switch does not make the schedule
+  switch again — the manual choice still sticks until the next
+  boundary. The live status is untouched; only names change. Unsaved
+  dashboard edits (including schedule rows) survive the rename.
+- Tests: 153 → 162 Python (rename move/refusals/case-only, schedule
+  rewrite purity, boundary-key rewrite, engine manual-sticks-after-
+  rename, API + CLI schedule persistence) and 44 → 46 cloud
+  (renameProfile map/schedule/fired-key, refusals, case-only).
+
 ## v2.18.0 — 2026-12-13
 
 - **Profile schedule: switch profiles by the clock, local + cloud.**

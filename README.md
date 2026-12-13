@@ -91,8 +91,10 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   their entry, and the same status never repeats back-to-back across
   cycles. Toggle in both dashboards; restarting deals a new shuffle.
 - **Profiles** — save the current setup as Work / Gaming / Chill right in
-  the dashboard (captures the form as-is, same name again = update), switch
-  or delete in one click, or drop JSON files in `profiles/` yourself:
+  the dashboard (captures the form as-is, same name again = update), switch,
+  rename or delete in one click, or drop JSON files in `profiles/` yourself.
+  Renaming never overwrites another profile, and profile-schedule entries
+  follow the new name (CLI: `python main.py rename-profile work job`) —
   `python main.py --profile work`, `python main.py profiles`. Cloud mode
   has them too (up to 20, applying live when your status is on), plus
   **Export/Import backup** — the whole cloud setup (config + every
@@ -167,6 +169,7 @@ python main.py [run] [--config FILE] [--preset NAME] [--profile NAME]
                      [--dashboard] [--port 8767]
 python main.py dashboard [--port 8767]   # local web UI
 python main.py profiles                  # list profiles/
+python main.py rename-profile work job   # rename; schedule references follow
 python main.py presets                   # list presets/
 python main.py validate                  # check config (typos caught too), don't run
 python main.py doctor                    # Python / pypresence / Discord IPC / config

@@ -617,3 +617,50 @@ test("profile schedule: validation refuses junk, profiles never carry it", () =>
     profiles: {} });
   assert.ok(junk.errors.some((e) => e.includes("profile schedule")));
 });
+
+import { renameProfile } from "../src/lib.js";
+
+test("renameProfile: map, schedule refs and fired key follow", () => {
+  const profiles = {
+    Work: normalizeConfig({ name: "Work", details: "Working" }),
+    Chill: normalizeConfig({ name: "Chill", details: "Chilling" }),
+  };
+  const cfg = normalizeConfig({ profile_schedule: [
+    { time: "09:00", profile: "Work", days: [1, 2, 3, 4, 5] },
+    { time: "13:00", profile: "Work" },
+    { time: "18:00", profile: "Chill" },
+  ] });
+  const r = renameProfile(profiles, cfg, "2026-12-14 09:00 Work", "Work", "Job");
+  assert.equal(r.error, undefined);
+  assert.deepEqual(Object.keys(r.profiles).sort(), ["Chill", "Job"]);
+  assert.equal(r.profiles.Job.details, "Working");
+  assert.equal(r.schedule_refs, 2);
+  assert.deepEqual(r.config.profile_schedule.map((e) => e.profile),
+    ["Job", "Job", "Chill"]);
+  // Fired boundary stays fired under the new name (manual switch sticks).
+  assert.equal(r.schedule_fired, "2026-12-14 09:00 Job");
+  // Inputs untouched.
+  assert.ok("Work" in profiles);
+  assert.equal(cfg.profile_schedule[0].profile, "Work");
+});
+
+test("renameProfile: refuses missing, existing, same and invalid names", () => {
+  const profiles = { Work: normalizeConfig({}), Chill: normalizeConfig({}) };
+  const cfg = normalizeConfig({});
+  assert.match(renameProfile(profiles, cfg, null, "Ghost", "Job").error,
+    /no such profile/);
+  assert.match(renameProfile(profiles, cfg, null, "Work", "Chill").error,
+    /already exists/);
+  assert.match(renameProfile(profiles, cfg, null, "Work", "Work").error,
+    /already named/);
+  assert.ok(renameProfile(profiles, cfg, null, "Work", "").error);
+  assert.ok(renameProfile(profiles, cfg, null, "Work", "x".repeat(41)).error);
+  // Case-only rename is a real rename in cloud mode (keys are exact).
+  const r = renameProfile(profiles, cfg, "2026-12-14 09:00 Work", "Work", "work");
+  assert.deepEqual(Object.keys(r.profiles).sort(), ["Chill", "work"]);
+  assert.equal(r.schedule_fired, "2026-12-14 09:00 work");
+  // A fired key for a different profile is left alone.
+  const r2 = renameProfile(profiles, cfg, "2026-12-14 18:00 Chill", "Work", "Job");
+  assert.equal(r2.schedule_fired, "2026-12-14 18:00 Chill");
+  assert.equal(r2.schedule_refs, 0);
+});

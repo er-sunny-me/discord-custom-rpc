@@ -102,6 +102,7 @@ small{color:var(--muted)}
 
 <div class="card"><h3>Profiles</h3><select id="profiles"></select>
 <div class="btns"><button class="ghost" onclick="switchProfile()">Switch profile</button>
+<button class="ghost" onclick="renameProfile()">Rename</button>
 <button class="ghost" onclick="deleteProfile()">Delete</button></div>
 <label>Save current setup as</label>
 <input id="profile_name" maxlength="40" placeholder="Work / Gaming / Chill">
@@ -285,6 +286,17 @@ async function saveProfile(){try{const name=$("profile_name").value.trim();
  const d=await api("/api/profile/save",{name,config:collect()});
  fillSelect("profiles",d.profiles,d.name);$("profile_name").value="";
  note("Profile "+(d.created?"saved":"updated")+" ✓");}catch(e){note(e.message,true);}}
+async function renameProfile(){const name=$("profiles").value;
+ if(!name||name==="(none)")return;
+ const next=prompt('Rename profile "'+name+'" to:',name);
+ if(next==null||!next.trim()||next.trim()===name)return;
+ try{const d=await api("/api/profile/rename",{name,new_name:next.trim()});
+  fillSelect("profiles",d.profiles,d.name);
+  schedRows.forEach(r=>{if(r.profile===d.old_name)r.profile=d.name;});
+  renderSched();
+  note('Profile renamed to "'+d.name+'" ✓'+(d.schedule_refs?
+   " ("+d.schedule_refs+" scheduled switch(es) updated)":""));}
+ catch(e){note(e.message,true);}}
 async function deleteProfile(){const name=$("profiles").value;
  if(!name||name==="(none)")return;
  if(!confirm('Delete profile "'+name+'"?'))return;

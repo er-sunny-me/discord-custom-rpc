@@ -1659,6 +1659,7 @@ function profileChipsHtml(){
   if(!names.length)return '<span class="subcard-hint">No profiles yet — set up a status, name it, save it.</span>';
   return names.map(n=>'<span class="chips" style="gap:2px">'
     +'<button type="button" class="chip" data-name="'+esc(n)+'" onclick="applyProfile(this.dataset.name)" title="Switch to this profile">'+esc(n)+'</button>'
+    +'<button type="button" class="chip" data-name="'+esc(n)+'" onclick="renameProfile(this.dataset.name)" title="Rename profile" aria-label="Rename profile '+esc(n)+'">✎</button>'
     +'<button type="button" class="chip" data-name="'+esc(n)+'" onclick="deleteProfile(this.dataset.name)" title="Delete profile" aria-label="Delete profile '+esc(n)+'">×</button>'
     +'</span>').join("");
 }
@@ -1715,6 +1716,22 @@ async function importBackup(input){
     renderDashboard(); markDirty(false);
     toast(d.applied?"Backup imported and live ✓":"Backup imported ✓",true);
     if(d.last_error)$("#msg").textContent=d.last_error;
+  }catch(e){ toast(e.message,false); }
+}
+async function renameProfile(name){
+  const next=prompt('Rename profile "'+name+'" to:',name);
+  if(next==null||!next.trim()||next.trim()===name)return;
+  try{
+    const d=await api("/api/profiles/rename",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name,new_name:next.trim()})});
+    me.profiles=d.profiles;
+    // Follow the rename in the form (incl. unsaved schedule edits)
+    // without clobbering other unsaved fields with the server config.
+    schedRows.forEach(r=>{if(r.profile===d.old_name)r.profile=d.name;});
+    (cfg.profile_schedule||[]).forEach(e=>{if(e.profile===d.old_name)e.profile=d.name;});
+    renderProfileChips(); renderSchedList();
+    toast('Profile renamed to "'+d.name+'" ✓'+(d.schedule_refs
+      ?" ("+d.schedule_refs+" scheduled switch(es) updated)":""),true);
   }catch(e){ toast(e.message,false); }
 }
 async function deleteProfile(name){

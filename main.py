@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.18.0"
+VERSION = "2.19.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
@@ -459,6 +459,70 @@ def delete_profile(name: str, profiles_dir: Path = PROFILES_DIR) -> str:
         raise ConfigError(f"Profile not found: {cleaned}")
     path.unlink()
     return cleaned
+
+
+def rename_profile(old_name: str, new_name: str,
+                   profiles_dir: Path = PROFILES_DIR) -> tuple[str, str]:
+    """Rename profiles/<old>.json to profiles/<new>.json.
+
+    Refuses a missing source and an existing target — renaming must
+    never silently overwrite another profile (save-under-same-name is
+    the update path). A case-only rename (Work -> work) works even on
+    case-insensitive filesystems via a temporary name.
+    Returns (old, new) cleaned names.
+    """
+    old = validate_profile_name(old_name)
+    new = validate_profile_name(new_name)
+    if old == new:
+        raise ConfigError(f'Profile is already named "{new}".')
+    src = profiles_dir / f"{old}.json"
+    dst = profiles_dir / f"{new}.json"
+    if not src.exists():
+        raise ConfigError(f"Profile not found: {old}")
+    if dst.exists() and old.lower() != new.lower():
+        raise ConfigError(
+            f'Profile "{new}" already exists — pick another name '
+            "(renaming never overwrites).")
+    if old.lower() == new.lower():
+        tmp = profiles_dir / f".rename-{old}.tmp.json"
+        src.rename(tmp)
+        try:
+            tmp.rename(dst)
+        except OSError:
+            tmp.rename(src)  # put it back; never lose the profile
+            raise
+    else:
+        src.rename(dst)
+    return old, new
+
+
+def renamed_schedule(schedule, old: str, new: str) -> tuple[list, int]:
+    """Profile schedule with every reference to `old` pointing at `new`.
+
+    Pure: returns (new_schedule, references_updated). Without this a
+    rename would leave the schedule switching to a profile that no
+    longer exists. Same semantics as cloud mode's renameProfile.
+    """
+    out, refs = [], 0
+    for entry in schedule or []:
+        entry = dict(entry) if isinstance(entry, dict) else entry
+        if isinstance(entry, dict) and entry.get("profile") == old:
+            entry["profile"] = new
+            refs += 1
+        out.append(entry)
+    return out, refs
+
+
+def renamed_boundary_key(key, old: str, new: str):
+    """Rewrite a fired-boundary key ("2026-12-13 09:00 Work") for a rename.
+
+    The key embeds the profile name; leaving it stale would make the
+    same boundary look unfired and switch again right after a rename,
+    breaking a manual switch that should stick until the next boundary.
+    """
+    if isinstance(key, str) and key.endswith(" " + old):
+        return key[: -len(old)] + new
+    return key
 
 
 def list_presets(presets_dir: Path = PRESETS_DIR) -> list[str]:
@@ -1474,6 +1538,24 @@ class PresenceEngine:
             self.config = config
             self._last_sent = None  # force resend on next tick
 
+    def note_profile_renamed(self, old: str, new: str) -> int:
+        """Follow a profile rename in the live schedule; returns refs fixed.
+
+        Deliberately NOT apply_config: the activity did not change (no
+        resend), and the fired boundary must stay fired under its new
+        name so a manual switch keeps sticking until the next boundary.
+        """
+        with self._lock:
+            schedule, refs = renamed_schedule(
+                self.config.get("profile_schedule"), old, new)
+            if refs:
+                self.config["profile_schedule"] = schedule
+            self._schedule_fired = renamed_boundary_key(
+                self._schedule_fired, old, new)
+            if self.scheduled_profile == old:
+                self.scheduled_profile = new
+            return refs
+
     def _apply_due_schedule(self, now: float) -> None:
         """Switch to the scheduled profile when a boundary passes.
 
@@ -1742,6 +1824,18 @@ def handle_api(method: str, path: str, body: dict | None,
             name = delete_profile(str(body.get("name", "")), ctx.profiles_dir)
             return 200, {"ok": True, "name": name,
                          "profiles": list_profiles(ctx.profiles_dir)}
+        if method == "POST" and path == "/api/profile/rename":
+            old, new = rename_profile(str(body.get("name", "")),
+                                      str(body.get("new_name", "")),
+                                      ctx.profiles_dir)
+            # Schedule references follow the rename (persisted), so the
+            # clock keeps switching to the same setup under its new name.
+            refs = ctx.engine.note_profile_renamed(old, new)
+            if refs:
+                save_config(ctx.config_path, ctx.engine.config)
+            return 200, {"ok": True, "name": new, "old_name": old,
+                         "schedule_refs": refs,
+                         "profiles": list_profiles(ctx.profiles_dir)}
         if method == "GET" and path == "/api/backup":
             # Same backup file cloud mode exports/imports, so a setup can
             # move local -> cloud and back. Warnings name anything that
@@ -1978,6 +2072,14 @@ def main(argv: list[str] | None = None) -> int:
     p_dash.add_argument("--port", type=int, default=8767, help="dashboard port")
 
     sub.add_parser("profiles", help="list profiles in profiles/")
+    p_ren = sub.add_parser(
+        "rename-profile",
+        help="rename a profile; profile_schedule references follow")
+    p_ren.add_argument("old", help="current profile name")
+    p_ren.add_argument("new", help="new profile name")
+    p_ren.add_argument("--config", default="config.json",
+                       help="config whose profile_schedule is updated "
+                            "(default: config.json)")
     sub.add_parser("presets", help="list bundled game/activity presets")
 
     p_val = sub.add_parser("validate", help="check a config file without running")
@@ -2008,6 +2110,25 @@ def main(argv: list[str] | None = None) -> int:
         names = list_profiles()
         print("\n".join(names) if names else "No profiles yet — add JSON files to profiles/.")
         return 0
+    if args.command == "rename-profile":
+        try:
+            old, new = rename_profile(args.old, args.new, PROFILES_DIR)
+            refs = 0
+            config_path = Path(args.config)
+            if config_path.exists():
+                config = load_config(config_path)
+                schedule, refs = renamed_schedule(
+                    config.get("profile_schedule"), old, new)
+                if refs:
+                    config["profile_schedule"] = schedule
+                    save_config(config_path, validate_config(config))
+            print(f'Profile "{old}" renamed to "{new}"'
+                  + (f"; {refs} scheduled switch(es) updated."
+                     if refs else "."))
+            return 0
+        except (ConfigError, OSError) as exc:
+            print(f"Rename error: {exc}", file=sys.stderr)
+            return 1
     if args.command == "presets":
         print("\n".join(list_presets()))
         return 0

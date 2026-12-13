@@ -9,7 +9,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, dueScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, makeBackup, parseBackup } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivity, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, dueScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, makeBackup, parseBackup } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -530,6 +530,30 @@ export default {
         record.config_updated_at = Date.now();
         await saveUser(env, id, record, !!record.active);
         return json({ ok: true, profiles: Object.keys(profiles) });
+      }
+
+      if (path === "/api/profiles/rename" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const result = renameProfile(record.profiles, record.config,
+                                     record.schedule_fired,
+                                     body.name, body.new_name);
+        if (result.error)
+          return json({ error: result.error },
+                      result.error === "no such profile" ? 404 : 400);
+        // Schedule references + fired boundary follow the rename, so
+        // the clock keeps switching to the same setup under its new
+        // name and a manual switch keeps sticking. Live status is
+        // untouched — only names changed.
+        record.profiles = result.profiles;
+        record.config = result.config;
+        record.schedule_fired = result.schedule_fired;
+        record.config_updated_at = Date.now();
+        await saveUser(env, id, record, !!record.active);
+        return json({ ok: true, name: String(body.new_name).trim(),
+                      old_name: String(body.name).trim(),
+                      schedule_refs: result.schedule_refs,
+                      config: record.config,
+                      profiles: Object.keys(result.profiles) });
       }
 
       if (path === "/api/profiles/apply" && request.method === "POST") {
