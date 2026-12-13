@@ -41,7 +41,7 @@ try:  # pypresence >= 4.3 exposes the enum; older versions accept the int.
 except Exception:  # pragma: no cover
     _ActivityType = None
 
-VERSION = "2.25.0"
+VERSION = "2.26.0"
 RECONNECT_DELAY = 5  # seconds between reconnect attempts
 MAX_TEXT = 128  # Discord limit for details/state/image text
 MAX_IMAGE = 300  # image fields: art-asset key or https URL (same cap as cloud)
@@ -95,6 +95,82 @@ def _check_unknown_keys(obj: dict, known: frozenset, where: str = "") -> None:
             raise ConfigError(f'{where}Unknown key "{key}".{hint}')
 
 
+# Placeholder names render_placeholders understands (same set as cloud).
+SIMPLE_PLACEHOLDERS = frozenset({
+    "time", "date", "day", "greeting", "elapsed", "uptime", "session",
+    "city", "country", "weather", "temp",
+})
+ARG_PLACEHOLDERS = frozenset({"random", "countdown", "countup", "age"})
+_PLACEHOLDER_RE = re.compile(
+    r"\{\s*([A-Za-z][A-Za-z0-9_]*)\s*(?::([^{}]*))?\}")
+
+
+def _check_placeholders(value: str, field: str, where: str = "") -> None:
+    """Refuse placeholder typos instead of showing them literally.
+
+    "{tim}", "{Time}", "{ time }", "{countdown}" (no date),
+    "{countdown:2027-02-30}" and "{random:}" all used to validate fine
+    and then either appear verbatim on Discord or silently render
+    empty. Only near-misses of a known name are refused: unrelated
+    braces ("{hello}", "{code}") stay literal text, so a status that
+    means its braces keeps working.
+    """
+    for match in _PLACEHOLDER_RE.finditer(value):
+        name, arg = match.group(1), match.group(2)
+        token = match.group(0)
+        lower = name.lower()
+        if lower in SIMPLE_PLACEHOLDERS:
+            if name != lower or (arg is None and token != f"{{{name}}}"):
+                raise ConfigError(
+                    f'{where}"{field}" placeholder {token} will not expand '
+                    f'— write it exactly as {{{lower}}}.')
+            if arg is not None:
+                raise ConfigError(
+                    f'{where}"{field}" placeholder {{{lower}}} takes no '
+                    f'argument — write {{{lower}}}, not {token}.')
+        elif lower in ARG_PLACEHOLDERS:
+            if name != lower or not token.startswith(f"{{{name}") \
+                    or token[len(name) + 1] not in ":}":
+                raise ConfigError(
+                    f'{where}"{field}" placeholder {token} will not expand '
+                    f'— placeholder names are lowercase, no spaces: '
+                    f'{{{lower}:...}}.')
+            if arg is None:
+                example = ("{random:a,b,c}" if lower == "random"
+                           else f"{{{lower}:2027-01-01}}")
+                raise ConfigError(
+                    f'{where}"{field}" placeholder {{{lower}}} needs '
+                    f'{"options" if lower == "random" else "a date"} — '
+                    f'write {example}.')
+            if lower == "random":
+                if not [s for s in arg.split(",") if s.strip()]:
+                    raise ConfigError(
+                        f'{where}"{field}" placeholder {token} has no '
+                        'options — write {random:a,b,c}.')
+            elif not re.fullmatch(r"\d{4}-\d{2}-\d{2}", arg) \
+                    or _valid_date(arg) is None:
+                raise ConfigError(
+                    f'{where}"{field}" placeholder {token} is not a real '
+                    'date — use YYYY-MM-DD, e.g. '
+                    f'{{{lower}:2027-01-01}}.')
+        else:
+            close = difflib.get_close_matches(
+                lower, sorted(SIMPLE_PLACEHOLDERS | ARG_PLACEHOLDERS),
+                n=1, cutoff=0.6)
+            if close:
+                raise ConfigError(
+                    f'{where}"{field}" has unknown placeholder {token} — '
+                    f'did you mean {{{close[0]}}}? (Unrelated braces are '
+                    'left as literal text; this one looks like a typo.)')
+
+
+def _valid_date(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def _check_text(config: dict, field: str, where: str = "") -> None:
     value = config.get(field)
     if value is None:
@@ -111,6 +187,12 @@ def _validate_activity_fields(config: dict, where: str = "") -> None:
                   "small_text", "platform", "party_id",
                   "join_secret", "spectate_secret", "match_secret"):
         _check_text(config, field, where)
+    # Fields build_activity runs through render_placeholders (platform
+    # rides along inside details). Secrets/party_id are never rendered.
+    for field in ("details", "state", "large_text", "small_text", "platform"):
+        value = config.get(field)
+        if isinstance(value, str):
+            _check_placeholders(value, field, where)
     for field in ("large_image", "small_image"):
         value = config.get(field)
         if value is None:
@@ -1245,10 +1327,7 @@ def format_autostop(deadline: float, now: float) -> str:
 
 
 def _parse_date(value: str) -> date | None:
-    try:
-        return date.fromisoformat(value)
-    except ValueError:
-        return None
+    return _valid_date(value)
 
 
 def weather_label(code) -> str:

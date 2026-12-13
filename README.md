@@ -147,7 +147,11 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   `{weather}` `{temp}` `{city}` `{country}` — set your city once in the
   dashboard (free Open-Meteo, no key, 30-minute cache) and e.g.
   `"{weather} {temp} in {city}"` stays live. No city or offline =
-  placeholders stay empty, never fake weather.
+  placeholders stay empty, never fake weather. Typos are refused on
+  save in both modes instead of showing literally on Discord:
+  `{tim}` suggests `{time}`, and `{Time}`, `{countdown}` (no date),
+  `{countdown:2027-02-30}` or `{random:}` explain the fix — while
+  unrelated braces (`{hello}`) stay literal text.
 - **AutoStop** — `autostop_minutes: 120` clears your status and stops
   after 2 hours (0/absent = never). Also in the dashboard, with a live
   deadline preview ("AutoStop: status stops at 14:30 today (in 1h
@@ -248,8 +252,8 @@ deceptively.
 ## Development
 
 ```bash
-python -m unittest discover -s tests -v   # 207 tests, no Discord needed
-cd cloud && node --test                   # 54 cloud tests
+python -m unittest discover -s tests -v   # 217 tests, no Discord needed
+cd cloud && node --test                   # 60 cloud tests
 ```
 
 Stdlib + [pypresence](https://github.com/qwertyquerty/pypresence) only.

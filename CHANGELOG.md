@@ -1,5 +1,29 @@
 # Changelog
 
+## v2.26.0 — 2026-12-13
+
+- **Placeholder typo validation, local + cloud.** Unknown config keys
+  were refused with a "did you mean", but placeholder typos sailed
+  through: `{tim}` showed literally on Discord, `{Time}` / `{ time }`
+  never expanded, `{countdown}` and `{random:}` rendered empty, and
+  `{countdown:2027-02-30}` rendered empty locally while cloud's
+  `Date.parse` silently rolled it over to March 2. Saving (dashboard,
+  CLI `validate`, backup import, rotator entries) now refuses
+  near-misses of a known placeholder with the fix spelled out —
+  `{tim}` → "did you mean {time}?", a bare `{countdown}` asks for
+  its date, an impossible date is named as such. Only near-misses
+  are refused: unrelated braces (`{hello}`, `{code}`) stay literal
+  text, so a status that means its braces keeps working. Checked
+  fields are exactly the rendered ones (local details/state/image
+  text/platform; cloud name/details/state/custom-status message —
+  cloud image text is sent as-is, so its braces stay literal).
+- Tests: 207 → 217 Python (valid set, literal braces, near-miss
+  hints, case/spaces, argument rules, impossible dates, empty
+  random, every rendered field, rotator entry naming; the v2.6
+  empty-render test now bypasses validation, which refuses its
+  impossible date up front) and 59 → 60 cloud (same scenarios).
+  Cross-verified: identical verdicts on a 20-case list in both modes.
+
 ## v2.25.0 — 2026-12-13
 
 - **AutoStop deadline preview, local + cloud.** The profile schedule

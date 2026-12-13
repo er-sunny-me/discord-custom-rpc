@@ -79,6 +79,82 @@ function isHttpUrl(v) {
   }
 }
 
+// Placeholder names fillPlaceholders understands (same set as local).
+const SIMPLE_PLACEHOLDERS = new Set([
+  "time", "date", "day", "greeting", "elapsed", "uptime", "session",
+  "city", "country", "weather", "temp",
+]);
+const ARG_PLACEHOLDERS = new Set(["random", "countdown", "countup", "age"]);
+
+function editDistance(a, b) {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return dp[a.length][b.length];
+}
+
+function closePlaceholder(lower) {
+  let best = null, bestScore = Infinity;
+  for (const known of [...SIMPLE_PLACEHOLDERS, ...ARG_PLACEHOLDERS]) {
+    const prefix = Math.min(lower.length, known.length) >= 3
+      && (lower.startsWith(known) || known.startsWith(lower));
+    const dist = editDistance(lower, known);
+    if ((prefix || dist <= 2) && dist < bestScore) {
+      best = known; bestScore = dist;
+    }
+  }
+  return best;
+}
+
+function isRealDate(arg) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(arg)) return false;
+  const [y, m, d] = arg.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1
+    && dt.getUTCDate() === d;
+}
+
+/**
+ * Refuse placeholder typos instead of showing them literally — same
+ * rule as local mode. "{tim}", "{Time}", "{ time }", "{countdown}"
+ * (no date), "{countdown:2027-02-30}" and "{random:}" used to save
+ * fine and then appear verbatim or render empty. Only near-misses of
+ * a known name are refused; unrelated braces ("{hello}") stay literal.
+ */
+export function placeholderErrors(value, field) {
+  const errors = [];
+  if (typeof value !== "string") return errors;
+  for (const match of value.matchAll(/\{\s*([A-Za-z][A-Za-z0-9_]*)\s*(?::([^{}]*))?\}/g)) {
+    const [token, name, arg] = match;
+    const lower = name.toLowerCase();
+    if (SIMPLE_PLACEHOLDERS.has(lower)) {
+      if (name !== lower || (arg == null && token !== `{${name}}`))
+        errors.push(`${field} placeholder ${token} will not expand — write it exactly as {${lower}}`);
+      else if (arg != null)
+        errors.push(`${field} placeholder {${lower}} takes no argument — write {${lower}}, not ${token}`);
+    } else if (ARG_PLACEHOLDERS.has(lower)) {
+      if (name !== lower || !token.startsWith(`{${name}`)
+          || !":}".includes(token[name.length + 1]))
+        errors.push(`${field} placeholder ${token} will not expand — placeholder names are lowercase, no spaces: {${lower}:...}`);
+      else if (arg == null)
+        errors.push(`${field} placeholder {${lower}} needs ${lower === "random" ? "options" : "a date"} — write ${lower === "random" ? "{random:a,b,c}" : `{${lower}:2027-01-01}`}`);
+      else if (lower === "random") {
+        if (!arg.split(",").some((s) => s.trim()))
+          errors.push(`${field} placeholder ${token} has no options — write {random:a,b,c}`);
+      } else if (!isRealDate(arg))
+        errors.push(`${field} placeholder ${token} is not a real date — use YYYY-MM-DD, e.g. {${lower}:2027-01-01}`);
+    } else {
+      const close = closePlaceholder(lower);
+      if (close)
+        errors.push(`${field} has unknown placeholder ${token} — did you mean {${close}}? (Unrelated braces are left as literal text; this one looks like a typo.)`);
+    }
+  }
+  return errors;
+}
+
 /** Validate one activity config. Returns array of error strings (empty = ok). */
 export function validateActivity(cfg) {
   const errors = [];
@@ -89,6 +165,12 @@ export function validateActivity(cfg) {
     if (cfg[f] != null && String(cfg[f]).length > MAX_TEXT)
       errors.push(`${f} must be at most ${MAX_TEXT} characters`);
   }
+  // Fields buildActivity runs through fillPlaceholders. large_text /
+  // small_text are sent as-is in cloud mode, so their braces stay literal.
+  for (const f of ["name", "details", "state"])
+    errors.push(...placeholderErrors(cfg[f], f));
+  errors.push(...placeholderErrors(cfg.custom_status?.message,
+    "custom_status message"));
   for (const f of ["large_image", "small_image"]) {
     const v = cfg[f];
     if (v == null || v === "") continue;

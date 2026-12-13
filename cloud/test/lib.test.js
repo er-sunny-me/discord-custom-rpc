@@ -896,3 +896,40 @@ test("autostopDeadline: preview, timezone, overdue, off", () => {
   assert.equal(autostopDeadline(
     { autostop_minutes: 43201 }, ist(14, 12), ist(14, 12)), null);
 });
+
+test("placeholder typo validation mirrors local mode", () => {
+  const ok = (details) =>
+    assert.deepEqual(validateActivity({ name: "x", details }), [], details);
+  const bad = (details, part) => {
+    const errs = validateActivity({ name: "x", details });
+    assert.ok(errs.some((e) => e.includes(part)), `${details} -> ${errs}`);
+  };
+  // Valid set + unrelated braces stay literal.
+  for (const t of ["{time} {date} {day} {greeting}", "{elapsed} {uptime} {session}",
+                   "{weather} {temp} in {city}, {country}", "{countdown:2027-01-01}",
+                   "{countup:2026-01-01}", "{age:2004-04-04}", "{random:a,b,c}",
+                   "{hello} world", "writing {code}", "{song}"]) ok(t);
+  bad("{tim}", "did you mean {time}");
+  bad("{greet}", "did you mean {greeting}");
+  bad("{elapsed_time}", "did you mean {elapsed}");
+  bad("{Time}", "will not expand");
+  bad("{ time }", "will not expand");
+  bad("{random :a,b}", "will not expand");
+  bad("{time:HH:mm}", "takes no argument");
+  bad("{countdown}", "needs a date");
+  bad("{random}", "needs options");
+  // 2027-02-30: Date.parse used to roll this over to March 2 silently.
+  bad("{countdown:2027-02-30}", "not a real date");
+  bad("{countdown: 2027-01-01}", "not a real date");
+  bad("{random:}", "no options");
+  // name and custom-status message are filled too; large_text is not
+  // (sent as-is in cloud mode), so its braces stay literal.
+  assert.ok(validateActivity({ name: "{tim}" }).length);
+  assert.ok(validateActivity({ name: "x", mode: "custom",
+    custom_status: { message: "{tim}" } }).length);
+  assert.deepEqual(validateActivity({ name: "x", large_text: "{tim}" }), []);
+  // Rotator entry typo is named.
+  const errs = validateConfig(normalizeConfig({ rotator: { enabled: true,
+    interval_seconds: 60, entries: [{ details: "ok" }, { state: "{tim}" }] } }));
+  assert.ok(errs.some((e) => e.includes("rotator entry 2")), errs.join("; "));
+});

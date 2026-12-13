@@ -83,8 +83,11 @@ class TestParityPlaceholders(unittest.TestCase):
         self.assertEqual(self.render("{random:only}"), "only")
 
     def test_empty_render_omits_activity_field(self):
-        cfg = validate_config(dict(BASE, details="{countdown:2026-13-40}",
-                                   state="still here"))
+        # Since v2.26 validate_config refuses the impossible date up
+        # front; build_activity still omits a field that renders empty
+        # (e.g. {weather} with no city) instead of sending "".
+        cfg = dict(BASE, details="{countdown:2026-13-40}",
+                   state="still here")
         act = build_activity(cfg, now=NOW, session_start=NOW)
         self.assertNotIn("details", act)
         self.assertEqual(act["state"], "still here")
