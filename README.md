@@ -93,11 +93,12 @@ same-origin `Origin` (CSRF / DNS-rebinding guard).
   every cycle — each entry exactly once per cycle, durations follow
   their entry, and the same status never repeats back-to-back across
   cycles. Toggle in both dashboards; restarting deals a new shuffle.
-  Both dashboards edit entries row by row (details / state / seconds,
-  add, duplicate, reorder, remove) — no hand-written JSON. In local
-  mode, extra entry fields from `config.json` (type, images, buttons…)
-  are kept as-is, a field you never touch keeps inheriting the base
-  status, and the card shows which entry is live and when it flips.
+  Both dashboards edit entries row by row (details / state / activity
+  type / seconds — so one entry can be "Listening to lo-fi" between two
+  "Playing" lines; local also duplicates and reorders) — no hand-written
+  JSON. Extra entry fields (images, buttons…) are kept as-is in both
+  modes, a field you never touch keeps inheriting the base status, and
+  the card shows which entry is live and when it flips.
 - **Profiles** — save the current setup as Work / Gaming / Chill right in
   the dashboard (captures the form as-is, same name again = update), switch,
   rename, duplicate or delete in one click, or drop JSON files in `profiles/`

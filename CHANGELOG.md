@@ -1,5 +1,27 @@
 # Changelog
 
+## v2.28.0 — 2026-12-13
+
+- **Rotator entries: per-entry activity type in both dashboards, and
+  the cloud dashboard stops dropping entry fields.** An entry could
+  already carry its own type from config.json / a backup ("Listening
+  to lo-fi" between two "Playing" lines), but neither dashboard could
+  edit it — and worse, the cloud editor rebuilt entries from
+  details/state/seconds alone, so saving anything silently stripped
+  an entry's type, buttons and images, deleted type/buttons-only
+  entries outright, and turned "inherit the base line" into "clear
+  it". Cloud rows now mirror the local editor: untouched fields keep
+  inheriting, a cleared field stays cleared, extra fields ride along
+  untouched (named under the row), and every row has a type select
+  (inherit / Playing / Listening to / Watching / Competing in /
+  Streaming). The local rows gained the same select; the cloud
+  preview now shows the live entry's inherited lines and type instead
+  of blank lines under the base verb.
+- Tests: 217 → 220 Python (entry types round-trip, edit back to
+  inherit, starter/added rows typeless) and 60 → 61 cloud (row
+  round-trip keeps type/buttons/images and inherit-vs-clear, empty
+  rows drop, durations clamp).
+
 ## v2.27.1 — 2026-12-13
 
 - **Windows autostart shortcut renamed to Xyz RPC.** The rebrand

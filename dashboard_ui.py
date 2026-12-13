@@ -30,7 +30,7 @@ button:hover{filter:brightness(1.12)}.btns{display:flex;gap:10px;flex-wrap:wrap;
 .art{width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--rose));
 display:flex;align-items:center;justify-content:center;font-size:26px;float:left;margin-right:14px}
 .msg{min-height:22px;color:var(--mint);margin-top:10px}.err{color:#fb7185}
-.rotrow{display:grid;grid-template-columns:1fr 1fr 84px auto auto auto auto;gap:6px;margin-bottom:8px}
+.rotrow{display:grid;grid-template-columns:1fr 1fr 128px 84px auto auto auto auto;gap:6px;margin-bottom:8px}
 .rotrow button{padding:8px 10px}.rotrow button:disabled{opacity:.35;cursor:default}
 @media(max-width:560px){.rotrow{grid-template-columns:1fr 1fr 70px auto}}
 small{color:var(--muted)}
@@ -99,9 +99,10 @@ small{color:var(--muted)}
 <div class="btns"><button class="ghost" onclick="addRotRow()">+ Add status</button></div>
 <small>Each row overrides the fields above; a field you never touch keeps
 inheriting them, and clearing a field you typed in clears it for that
-entry. Seconds blank = the interval above. Extra entry fields from
-config.json (type, images, buttons…) are kept as-is — edit those in the
-file. Save &amp; apply to use it.</small>
+entry. Each row can also carry its own activity type. Seconds blank =
+the interval above. Extra entry fields from config.json (images,
+buttons…) are kept as-is — edit those in the file. Save &amp; apply to
+use it.</small>
 <div><small id="rot_now"></small></div></div>
 </div><div>
 <div class="card"><h3>Live preview</h3><div class="preview">
@@ -207,18 +208,20 @@ function renderSched(){const box=$("sched_rows");box.innerHTML="";
   row.append(time,prof,days,del);box.appendChild(row);});}
 function addSchedRow(){schedRows.push({time:"09:00",profile:"",days:[1,2,3,4,5]});
  renderSched();}
-// Rotator rows: details/state are null when the entry never set them
-// (inherit the fields above) and "" when set empty on purpose (clear
-// them for that entry) — the editor must not blur the two. Any other
-// entry field from config.json rides along untouched in `extra`.
+// Rotator rows: details/state/type are null when the entry never set
+// them (inherit the fields above) and "" when set empty on purpose
+// (clear them for that entry) — the editor must not blur the two. Any
+// other entry field from config.json rides along untouched in `extra`.
 function rotRowFromEntry(e){const extra={...e};
  delete extra.details;delete extra.state;delete extra.duration_seconds;
+ delete extra.activity_type;
  return {details:"details" in e?e.details:null,
   state:"state" in e?e.state:null,
+  type:"activity_type" in e?e.activity_type:null,
   duration:e.duration_seconds==null?"":String(e.duration_seconds),extra};}
 function defaultRotRows(){return [
- {details:"First status",state:"One",duration:"",extra:{}},
- {details:"Second status",state:"Two",duration:"",extra:{}}];}
+ {details:"First status",state:"One",type:null,duration:"",extra:{}},
+ {details:"Second status",state:"Two",type:null,duration:"",extra:{}}];}
 function rotToggled(){if($("rot_enabled").checked&&!rotRows.length){
  rotRows=defaultRotRows();renderRot();}}
 function renderRot(){const box=$("rot_rows");box.innerHTML="";
@@ -232,6 +235,15 @@ function renderRot(){const box=$("rot_rows");box.innerHTML="";
   det.oninput=()=>{r.details=det.value;};
   const sta=mk(r.state,"State (line 2)","State for this entry");
   sta.oninput=()=>{r.state=sta.value;};
+  const typ=document.createElement("select");
+  typ.title="Activity type for this entry (inherit = the type above)";
+  [["","Type: inherit"],["playing","Playing"],["listening","Listening to"],
+   ["watching","Watching"],["competing","Competing in"],
+   ["streaming","Streaming"]].forEach(([v,label])=>{
+   const o=document.createElement("option");
+   o.value=v;o.textContent=label;typ.appendChild(o);});
+  typ.value=r.type||"";
+  typ.onchange=()=>{r.type=typ.value||null;};
   const dur=mk(r.duration,"secs",
    "Seconds this status stays up (blank = interval)","number");
   dur.min="5";dur.max="86400";
@@ -239,7 +251,7 @@ function renderRot(){const box=$("rot_rows");box.innerHTML="";
   const btn=(label,title,fn,disabled)=>{const b=document.createElement("button");
    b.className="ghost";b.textContent=label;b.title=title;
    b.disabled=!!disabled;b.onclick=fn;return b;};
-  row.append(det,sta,dur,
+  row.append(det,sta,typ,dur,
    btn("↑","Move up",()=>moveRotRow(i,-1),i===0),
    btn("↓","Move down",()=>moveRotRow(i,1),i===rotRows.length-1),
    btn("⧉","Duplicate this status",()=>dupRotRow(i)),
@@ -251,7 +263,7 @@ function renderRot(){const box=$("rot_rows");box.innerHTML="";
     " from config.json (kept as-is)";
    note.style.display="block";note.style.margin="-4px 0 8px";
    box.appendChild(note);}});}
-function addRotRow(){rotRows.push({details:null,state:null,duration:"",extra:{}});
+function addRotRow(){rotRows.push({details:null,state:null,type:null,duration:"",extra:{}});
  renderRot();}
 function delRotRow(i){rotRows.splice(i,1);renderRot();}
 function dupRotRow(i){rotRows.splice(i+1,0,
@@ -314,6 +326,7 @@ function collect(){const c={...cfg};FIELDS.forEach(f=>{const v=$(f).value.trim()
   rotRows.forEach((r,i)=>{const e={...r.extra};
    if(r.details!==null)e.details=r.details;
    if(r.state!==null)e.state=r.state;
+   if(r.type)e.activity_type=r.type;
    const d=String(r.duration).trim();
    if(d){const n=Number(d);
     if(!Number.isFinite(n)||n<5||n>86400)throw new Error(

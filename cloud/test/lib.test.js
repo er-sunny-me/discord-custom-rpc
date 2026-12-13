@@ -459,6 +459,38 @@ test("dashboard inline script is valid JS", async () => {
   assert.doesNotThrow(() => new Function(script));
 });
 
+test("dashboard rotator rows round-trip entry fields (no silent drop on save)", async () => {
+  const { DASHBOARD_HTML } = await import("../src/dashboard.js");
+  const grab = (name) =>
+    DASHBOARD_HTML.match(new RegExp("function " + name + "\\([\\s\\S]*?\\n\\}"))[0];
+  const { rotRowFromEntry, collectRotEntries } = new Function(
+    grab("rotRowFromEntry") + "\n" + grab("collectRotEntries") +
+    "\nreturn { rotRowFromEntry, collectRotEntries };")();
+  const entries = [
+    { details: "Coding", state: "In the zone", duration_seconds: 300 },
+    // Type/buttons/images from an imported local backup, details absent
+    // (inherit) — the old editor dropped these fields, and this whole
+    // entry, on the next save.
+    { type: "listening", state: "",
+      buttons: [{ label: "Site", url: "https://x.dev" }],
+      large_image: "https://x.dev/art.png" },
+    { type: "watching" },
+    { duration_seconds: 600 },
+  ];
+  assert.deepEqual(collectRotEntries(entries.map(rotRowFromEntry)), entries);
+  // A fresh untouched row is dropped; a typed-then-cleared line stays ""
+  // (clears the base for that entry); durations clamp like before.
+  const rows = [
+    { details: null, state: null, type: null, duration: "", extra: {} },
+    { details: "", state: null, type: null, duration: "10", extra: {} },
+    { details: "  Hi  ", state: null, type: "playing", duration: "999999", extra: {} },
+  ];
+  assert.deepEqual(collectRotEntries(rows), [
+    { details: "" },
+    { details: "Hi", type: "playing", duration_seconds: 86400 },
+  ]);
+});
+
 import { validateProfileName, normalizeProfiles, MAX_PROFILES, mergeHeartbeatRecord } from "../src/lib.js";
 
 test("profile names: required, capped, no control characters", () => {

@@ -132,10 +132,10 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 .suggest-bar .s-lbl{color:var(--muted);font-weight:600}
 
 .rot-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-.rot-item{display:grid;grid-template-columns:1fr 1fr 92px auto;gap:8px;align-items:center;
+.rot-item{display:grid;grid-template-columns:1fr 1fr 132px 92px auto;gap:8px;align-items:center;
   background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px}
 @media(max-width:560px){.rot-item{grid-template-columns:1fr}}
-.rot-item input{background:var(--panel)}
+.rot-item input,.rot-item select{background:var(--panel)}
 .icon-btn{background:var(--panel-2);border:1px solid var(--line);color:var(--muted);border-radius:8px;
   padding:8px 10px;cursor:pointer;font-size:13px;font-weight:600}
 .icon-btn:hover{color:var(--danger);border-color:rgba(237,66,69,.45);background:var(--danger-soft)}
@@ -465,7 +465,7 @@ function loadDraft(config){
   cfg=config;
   place=cfg.place||null;
   if(!place?.timezone)place={...place,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"};
-  rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
+  rotRows=(cfg.rotator?.entries||[]).map(rotRowFromEntry);
   schedRows=schedFromCfg(cfg);
   dirty=false;
 }
@@ -771,7 +771,7 @@ function renderDashboard(){
               +'<option value="0" '+(!cfg.rotator.shuffle?"selected":"")+'>Off (in order)</option>'
               +'<option value="1" '+(cfg.rotator.shuffle?"selected":"")+'>On (fresh random order every cycle)</option>'
             +'</select></div>'
-          +'<div class="subcard-hint" style="margin:12px 0">Each status can carry its own seconds (right box); blank = the default above. Shuffle plays every status once per cycle in a new random order — never the same status twice in a row across cycles. Cloud switches land on the 2-minute heartbeat, so under 120s rounds up to the next heartbeat.</div>'
+          +'<div class="subcard-hint" style="margin:12px 0">Each status can carry its own activity type and seconds (right boxes); blank seconds = the default above, and a line you never touch keeps inheriting the status above. Extra fields from an imported backup (buttons, images…) are kept as-is. Shuffle plays every status once per cycle in a new random order — never the same status twice in a row across cycles. Cloud switches land on the 2-minute heartbeat, so under 120s rounds up to the next heartbeat.</div>'
           +'<div class="field"><label><span>Statuses to cycle</span></label>'
             +'<div id="rot_list" class="rot-list"></div>'
             +'<div style="margin-top:10px"><button type="button" class="btn ghost sm" onclick="addRotRow()">+ Add status line</button></div>'
@@ -968,18 +968,51 @@ function onRotatorToggle(){
 }
 function turnOffRotator(){ $("#f_rot_on").value="0"; onRotatorToggle(); }
 
+// Rotator rows mirror the local dashboard: details/state/type are null
+// when the entry never set them (inherit the base status) and "" when
+// cleared on purpose. Any other entry field (buttons, images, party… —
+// e.g. from an imported local backup) rides along untouched in extra;
+// rebuilding entries from details/state alone used to drop those fields
+// (and whole type/buttons-only entries) on the next save.
+function rotRowFromEntry(e){
+  const extra={...e};
+  delete extra.details; delete extra.state; delete extra.type;
+  delete extra.duration_seconds;
+  return {details:"details" in e?e.details:null,
+    state:"state" in e?e.state:null,
+    type:"type" in e?e.type:null,
+    duration:e.duration_seconds==null?"":e.duration_seconds,extra};
+}
+function collectRotEntries(rows){
+  return rows.map(r=>{
+    const e={...(r.extra||{})};
+    if(r.details!=null)e.details=r.details.trim();
+    if(r.state!=null)e.state=r.state.trim();
+    if(r.type)e.type=r.type;
+    const d=Number(r.duration);
+    if(Number.isFinite(d)&&d>=15)e.duration_seconds=Math.min(86400,Math.floor(d));
+    return e;
+  }).filter(e=>Object.keys(e).length);
+}
 function renderRotatorList(){
   const box=$("#rot_list");
   if(!box)return;
   if(!rotRows.length){box.textContent="Add a status line to start a rotation.";return}
-  box.innerHTML=rotRows.map((r,i)=>'<div class="rot-item">'
-    +'<input placeholder="Details (Line 1)" value="'+esc(r.details)+'" oninput="rotRows['+i+'].details=this.value;onEdit()">'
-    +'<input placeholder="State (Line 2)" value="'+esc(r.state)+'" oninput="rotRows['+i+'].state=this.value;onEdit()">'
+  const typeOpts=r=>[["","Type: inherit"],["playing","Playing"],["listening","Listening to"],["watching","Watching"],["competing","Competing in"],["streaming","Streaming"]]
+    .map(o=>'<option value="'+o[0]+'"'+((r.type||"")===o[0]?" selected":"")+'>'+o[1]+'</option>').join("");
+  box.innerHTML=rotRows.map((r,i)=>{
+    const extraKeys=Object.keys(r.extra||{});
+    return '<div class="rot-item">'
+    +'<input placeholder="Details (Line 1)" value="'+esc(r.details||"")+'" oninput="rotRows['+i+'].details=this.value;onEdit()">'
+    +'<input placeholder="State (Line 2)" value="'+esc(r.state||"")+'" oninput="rotRows['+i+'].state=this.value;onEdit()">'
+    +'<select title="Activity type for this status (inherit = the type above)" onchange="rotRows['+i+'].type=this.value||null;onEdit()">'+typeOpts(r)+'</select>'
     +'<input type="number" min="15" max="86400" placeholder="seconds" title="Seconds this status stays up (blank = rotate-every default)" value="'+esc(r.duration||"")+'" oninput="rotRows['+i+'].duration=this.value;onEdit()">'
     +'<button type="button" class="icon-btn" onclick="delRotRow('+i+')" title="Remove">✕</button>'
-    +'</div>').join("");
+    +'</div>'
+    +(extraKeys.length?'<div class="subcard-hint" style="margin:-4px 0 8px">+ '+esc(extraKeys.join(", "))+' from backup (kept as-is)</div>':"");
+  }).join("");
 }
-function addRotRow(){ if(rotRows.length>=20){toast("Up to 20 statuses per rotation",false);return} rotRows.push({details:"",state:"",duration:""}); renderRotatorList(); onEdit(); }
+function addRotRow(){ if(rotRows.length>=20){toast("Up to 20 statuses per rotation",false);return} rotRows.push({details:null,state:null,type:null,duration:"",extra:{}}); renderRotatorList(); onEdit(); }
 
 const DAY_PRESETS={every:null,weekdays:[1,2,3,4,5],weekends:[0,6]};
 function schedFromCfg(c){return (c?.profile_schedule||[]).map(e=>({time:e.time||"09:00",
@@ -1309,9 +1342,7 @@ function collect(){
   const tmode=v("f_timer");
   const timer=tmode==="elapsed";
   const countdown_minutes=tmode==="countdown"?(Number(v("f_countdown"))||30):0;
-  const entries=rotRows.map(r=>{const e={details:(r.details||"").trim(),state:(r.state||"").trim()};
-    const d=Number(r.duration); if(Number.isFinite(d)&&d>=15)e.duration_seconds=Math.min(86400,Math.floor(d));
-    return e;}).filter(e=>e.details||e.state);
+  const entries=collectRotEntries(rotRows);
 
   return {
     name:v("f_name")||"Xyz RPC",
@@ -1495,7 +1526,7 @@ function preview(){
     return;
   }
 
-  let details=c.details, state=c.state, rotNote="";
+  let details=c.details, state=c.state, rotNote="", rotEntry=null;
   const rot=c.rotator;
   if(rot.enabled&&rot.entries.length){
     const started=me.active&&me.started_at?me.started_at:Date.now();
@@ -1510,19 +1541,23 @@ function preview(){
       :durs.map((_,i)=>i);
     let idx=order[order.length-1];
     for(const i of order){if(pos<durs[i]){idx=i;break;}pos-=durs[i];}
-    details=rot.entries[idx].details||""; state=rot.entries[idx].state||"";
+    rotEntry=rot.entries[idx];
+    // Absent field = inherit the base status; "" = cleared on purpose.
+    if("details" in rotEntry)details=rotEntry.details;
+    if("state" in rotEntry)state=rotEntry.state;
     rotNote="Rotator "+(idx+1)+"/"+rot.entries.length+" · this one "+durs[idx]+"s"
       +(rot.shuffle?" · shuffle on":"");
   }
 
-  const verb=TYPES[c.type]||"Playing";
+  const effType=rotEntry?.type||c.type;
+  const verb=TYPES[effType]||"Playing";
   const onLine=PLATFORM_LINE[c.platform]?" on "+PLATFORM_LINE[c.platform]:"";
   $("#pv_type").innerHTML=(PLATFORM_ICON[c.platform]||"")+"<span>"+esc(verb+onLine)+"</span>";
   const rName=fillPreview(c.name,c), rDetails=fillPreview(details,c), rState=fillPreview(state,c);
   $("#pv_name").textContent=rName;
   $("#pv_details").textContent=rDetails;
   $("#pv_state").textContent=rState+(c.party_max>0?(rState?" ":"")+"("+Math.min(c.party_current,c.party_max)+" of "+c.party_max+")":"");
-  $("#pv_stream").textContent=c.type==="streaming"?c.stream_url:"";
+  $("#pv_stream").textContent=effType==="streaming"?(rotEntry?.stream_url||c.stream_url):"";
   $("#pv_rot").textContent=rotNote;
   tickPreviewTime(c);
 
@@ -1547,7 +1582,7 @@ function preview(){
 
   $("#pv_json").textContent=JSON.stringify({
     sent:{
-      name:rName, type:c.type, platform:c.platform,
+      name:rName, type:effType, platform:c.platform,
       details:rDetails||undefined, state:rState||undefined,
       large_image:c.large_image||undefined,
       buttons:c.buttons.length?c.buttons:undefined
@@ -1660,7 +1695,7 @@ async function applyProfile(name){
     if(d.echoed!==undefined)me.echoed=d.echoed;
     me.autostop_next=null; // config replaced; poll brings the new deadline
     place=cfg.place||null;
-    rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
+    rotRows=(cfg.rotator?.entries||[]).map(rotRowFromEntry);
     schedRows=schedFromCfg(cfg);
     activeTab="activity";renderDashboard(); markDirty(false);
     toast(d.applied?'Profile "'+name+'" is live ✓':'Profile "'+name+'" loaded ✓',true);
@@ -1691,7 +1726,7 @@ async function importBackup(input){
     if(d.echoed!==undefined)me.echoed=d.echoed;
     me.autostop_next=null; // config replaced; poll brings the new deadline
     place=cfg.place||null;
-    rotRows=(cfg.rotator?.entries||[]).map(e=>({details:e.details||"",state:e.state||"",duration:e.duration_seconds||""}));
+    rotRows=(cfg.rotator?.entries||[]).map(rotRowFromEntry);
     schedRows=schedFromCfg(cfg);
     activeTab="activity";renderDashboard(); markDirty(false);
     toast(d.applied?"Backup imported and live ✓":"Backup imported ✓",true);
