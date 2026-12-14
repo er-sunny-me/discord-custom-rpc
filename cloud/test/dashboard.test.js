@@ -165,3 +165,11 @@ test("twitch, calendar, rss, chess, backup-url ship in dashboard",()=>{
     /useChessStatus/,/Import from URL/,/importBackupUrl/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("codeforces, leetcode, letterboxd, books, duolingo ship in dashboard",()=>{
+  for(const marker of [/Codeforces rating/,/useCodeforcesStatus/,
+    /LeetCode solved/,/useLeetCodeStatus/,/Letterboxd latest film/,
+    /useLetterboxdStatus/,/Reading a book/,/searchBooks/,/useBook/,
+    /Duolingo streak/,/useDuolingoStatus/])
+    assert.match(DASHBOARD_HTML,marker);
+});

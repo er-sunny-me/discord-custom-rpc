@@ -613,3 +613,54 @@ test("Twitch/calendar/RSS/chess lookup routes + backup import-url",async t=>{
   assert.equal(imp.status,200);
   assert.equal((await imp.json()).config.name,"Imported");
 });
+
+test("Codeforces/LeetCode/Letterboxd/books/Duolingo lookup routes",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("8");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("codeforces.com/api"))
+      return url.includes("handles=tourist")
+        ? Response.json({status:"OK",result:[{handle:"tourist",rating:3408,
+            maxRating:4009,rank:"legendary grandmaster"}]})
+        : Response.json({status:"FAILED",comment:"not found"},{status:400});
+    if(url.includes("leetcode.com/graphql"))
+      return Response.json({data:{matchedUser:{username:"lee215",
+        profile:{ranking:95867},submitStatsGlobal:{acSubmissionNum:[
+          {difficulty:"All",count:719},{difficulty:"Easy",count:129},
+          {difficulty:"Medium",count:432},{difficulty:"Hard",count:158}]}}}});
+    if(url.includes("letterboxd.com"))
+      return new Response(`<rss version="2.0" xmlns:letterboxd="https://letterboxd.com">`
+        +`<channel><item><title>Dune: Part Two, 2024 - ★★★★½</title>`
+        +`<link>https://letterboxd.com/someone/film/dune-part-two/</link>`
+        +`<letterboxd:filmTitle>Dune: Part Two</letterboxd:filmTitle>`
+        +`<letterboxd:filmYear>2024</letterboxd:filmYear>`
+        +`<letterboxd:memberRating>4.5</letterboxd:memberRating>`
+        +`</item></channel></rss>`);
+    if(url.includes("openlibrary.org"))
+      return Response.json({docs:[{title:"Atomic Habits",
+        author_name:["James Clear"],cover_i:12539702,
+        first_publish_year:2016,key:"/works/OL17930368W"}]});
+    if(url.includes("duolingo.com"))
+      return Response.json({users:[{username:"learner",streak:42,
+        totalXp:5000,courses:[{title:"Japanese",xp:3800}]}]});
+    return new Response("nope",{status:404});
+  });
+  const cf=await (await get("/api/codeforces?handle=tourist")).json();
+  assert.equal(cf.codeforces.rating,3408);
+  assert.equal((await get("/api/codeforces?handle=nobody123")).status,404);
+  assert.equal((await get("/api/codeforces?handle=x")).status,400);
+  const lc=await (await get("/api/leetcode?user=lee215")).json();
+  assert.equal(lc.leetcode.solved.all,719);
+  assert.equal((await get("/api/leetcode?user=bad%20name")).status,400);
+  const lb=await (await get("/api/letterboxd?user=someone")).json();
+  assert.equal(lb.film.title,"Dune: Part Two");
+  assert.equal(lb.film.rating,4.5);
+  const books=await (await get("/api/books?q=atomic+habits")).json();
+  assert.equal(books.results[0].author,"James Clear");
+  const duo=await (await get("/api/duolingo?user=learner")).json();
+  assert.equal(duo.duolingo.streak,42);
+  assert.equal(duo.duolingo.course,"Japanese");
+});

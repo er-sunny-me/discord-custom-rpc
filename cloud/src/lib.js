@@ -1715,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.44.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.45.0" },
       });
     case "ping":
       return reply({});
@@ -2022,4 +2022,104 @@ export function parseIcalEvents(text, nowMs = Date.now()) {
   const current = occurrences.find((e) => e._s <= nowMs && nowMs < e._e) || null;
   const next = occurrences.find((e) => e._s > nowMs) || null;
   return { current: strip(current), next: strip(next) };
+}
+
+/** Codeforces public API user.info JSON -> real rating view, or null
+ * when the handle does not exist. Unrated users keep rating null —
+ * never invent a number. */
+export function parseCodeforcesUser(json) {
+  const u = json?.status === "OK" ? json.result?.[0] : null;
+  if (!u || typeof u !== "object" || !u.handle) return null;
+  return {
+    handle: String(u.handle).slice(0, 64),
+    rating: Number.isFinite(u.rating) ? u.rating : null,
+    max_rating: Number.isFinite(u.maxRating) ? u.maxRating : null,
+    rank: String(u.rank || "").slice(0, 64),
+    max_rank: String(u.maxRank || "").slice(0, 64),
+    avatar: /^https:\/\//.test(u.titlePhoto || u.avatar || "")
+      ? (u.titlePhoto || u.avatar) : "",
+    url: "https://codeforces.com/profile/" + encodeURIComponent(u.handle),
+  };
+}
+
+/** LeetCode GraphQL matchedUser JSON -> real solved counts by
+ * difficulty + global ranking, or null when the user does not exist. */
+export function parseLeetCodeUser(json) {
+  const u = json?.data?.matchedUser;
+  if (!u || typeof u !== "object" || !u.username) return null;
+  const byDiff = {};
+  for (const row of u.submitStatsGlobal?.acSubmissionNum || [])
+    if (Number.isFinite(row?.count)) byDiff[String(row.difficulty)] = row.count;
+  if (!Number.isFinite(byDiff.All)) return null;
+  return {
+    username: String(u.username).slice(0, 64),
+    ranking: Number.isFinite(u.profile?.ranking) && u.profile.ranking > 0
+      ? u.profile.ranking : null,
+    solved: { all: byDiff.All, easy: byDiff.Easy || 0,
+      medium: byDiff.Medium || 0, hard: byDiff.Hard || 0 },
+    url: "https://leetcode.com/u/" + encodeURIComponent(u.username) + "/",
+  };
+}
+
+/** Letterboxd diary RSS -> newest real watched film (title, year,
+ * member rating, watched date, poster), or null when the feed has
+ * no diary entries. */
+export function parseLetterboxdFeed(xml) {
+  const s = String(xml || "");
+  if (!/<rss[\s>]/.test(s) || !s.includes("letterboxd")) return null;
+  const item = /<item[\s>][\s\S]*?<\/item>/.exec(s)?.[0] || "";
+  if (!item) return null;
+  const title = (xmlTag(item, "letterboxd:filmTitle")
+    || xmlTag(item, "title").replace(/,\s*\d{4}\s*(-.*)?$/, ""))
+    .slice(0, MAX_TEXT);
+  if (!title) return null;
+  const link = xmlTag(item, "link");
+  const rating = parseFloat(xmlTag(item, "letterboxd:memberRating"));
+  const poster = /(?:<img|&lt;img)[^>]*?src=(?:"|&quot;)([^"&]+)/
+    .exec(item)?.[1] || "";
+  return {
+    title,
+    year: /^\d{4}$/.test(xmlTag(item, "letterboxd:filmYear"))
+      ? xmlTag(item, "letterboxd:filmYear") : "",
+    rating: Number.isFinite(rating) && rating > 0 && rating <= 5 ? rating : null,
+    watched_date: /^\d{4}-\d{2}-\d{2}$/.test(xmlTag(item, "letterboxd:watchedDate"))
+      ? xmlTag(item, "letterboxd:watchedDate") : "",
+    poster: /^https:\/\//.test(poster) ? poster.slice(0, 500) : "",
+    url: /^https:\/\/letterboxd\.com\//.test(link) ? link.slice(0, 500) : "",
+  };
+}
+
+/** Open Library search JSON -> real book results with cover art. */
+export function parseOpenLibraryBooks(json) {
+  const docs = Array.isArray(json?.docs) ? json.docs : [];
+  return docs.slice(0, 8).map((d) => {
+    const key = /^\/works\/OL\d+W$/.test(d?.key || "") ? d.key : "";
+    return {
+      title: String(d?.title || "").slice(0, MAX_TEXT),
+      author: String(d?.author_name?.[0] || "").slice(0, 64),
+      year: Number.isFinite(d?.first_publish_year) ? d.first_publish_year : null,
+      cover: Number.isFinite(d?.cover_i)
+        ? "https://covers.openlibrary.org/b/id/" + d.cover_i + "-M.jpg" : "",
+      url: key ? "https://openlibrary.org" + key : "",
+    };
+  }).filter((b) => b.title);
+}
+
+/** Duolingo public profile JSON -> real streak + top course by XP,
+ * or null when the username does not exist. */
+export function parseDuolingoUser(json) {
+  const u = Array.isArray(json?.users) ? json.users[0] : null;
+  if (!u || typeof u !== "object" || !u.username) return null;
+  const courses = (Array.isArray(u.courses) ? u.courses : [])
+    .filter((c) => c?.title && Number.isFinite(c.xp))
+    .sort((a, b) => b.xp - a.xp);
+  const top = courses[0] || null;
+  return {
+    username: String(u.username).slice(0, 64),
+    streak: Number.isFinite(u.streak) ? u.streak : 0,
+    total_xp: Number.isFinite(u.totalXp) ? u.totalXp : 0,
+    course: top ? String(top.title).slice(0, 64) : "",
+    course_xp: top ? top.xp : 0,
+    url: "https://www.duolingo.com/profile/" + encodeURIComponent(u.username),
+  };
 }

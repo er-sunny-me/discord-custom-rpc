@@ -77,7 +77,18 @@ push + live verify. Count yahan badhta rahega.
 36. **Profile import from JSON URL** hosted backup restore,
     SSRF-guarded, same validation as file import (v2.44.0).
 
-**Count: 36/50** (15 Dec 01:20 IST batch ke baad)
+37. **Codeforces rating status** public API, real rating/rank/max,
+    unrated = honest toast, profile button (v2.45.0).
+38. **LeetCode solved status** public GraphQL, real Easy/Medium/Hard
+    solved + global rank, profile button (v2.45.0).
+39. **Letterboxd latest film** diary RSS, real film/year/rating/
+    poster, Watching status + Letterboxd button (v2.45.0).
+40. **Book reading search** Open Library, real cover/author/year,
+    Reading status + Open Library button (v2.45.0).
+41. **Duolingo streak status** public profile, real streak + top
+    course XP, profile button (v2.45.0).
+
+**Count: 41/50** (15 Dec 01:50 IST batch ke baad)
 
 ## Queue (next batches)
 

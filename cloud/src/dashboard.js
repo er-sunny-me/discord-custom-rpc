@@ -999,6 +999,36 @@ function renderDashboard(){
     +'<input aria-label="Chess username" id="f_chess_user" placeholder="Chess username" maxlength="32" style="max-width:220px" onkeydown="if(event.key===\\'Enter\\')useChessStatus()">'
     +'<button type="button" class="btn ghost sm" onclick="useChessStatus()">Use my ratings</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Codeforces rating</span></div>'
+    +'<div class="subcard-hint">Your real Codeforces rating and rank on your status, with a button to your profile.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Codeforces handle" id="f_cf_handle" placeholder="Codeforces handle" maxlength="24" style="max-width:220px" onkeydown="if(event.key===\\'Enter\\')useCodeforcesStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useCodeforcesStatus()">Use my rating</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">LeetCode solved</span></div>'
+    +'<div class="subcard-hint">Your real LeetCode solved counts (Easy / Medium / Hard) and global rank on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="LeetCode username" id="f_lc_user" placeholder="LeetCode username" maxlength="30" style="max-width:220px" onkeydown="if(event.key===\\'Enter\\')useLeetCodeStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useLeetCodeStatus()">Use my solved count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Letterboxd latest film</span></div>'
+    +'<div class="subcard-hint">Enter a Letterboxd username — the newest film from the real diary goes on your status as Watching, with its poster and your rating.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Letterboxd username" id="f_lb_user" placeholder="Letterboxd username" maxlength="30" style="max-width:220px" onkeydown="if(event.key===\\'Enter\\')useLetterboxdStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useLetterboxdStatus()">Use latest film</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Reading a book</span></div>'
+    +'<div class="subcard-hint">Search Open Library and put the book on your status, with its real cover art.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Search books" id="f_book_q" placeholder="Book title (e.g. Atomic Habits)" maxlength="80" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')searchBooks()">'
+    +'<button type="button" class="btn ghost sm" onclick="searchBooks()">Search</button>'
+    +'</div><div class="chips" id="book_results" style="margin-top:10px"></div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Duolingo streak</span></div>'
+    +'<div class="subcard-hint">Your real Duolingo day streak and top language course on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Duolingo username" id="f_duo_user" placeholder="Duolingo username" maxlength="30" style="max-width:220px" onkeydown="if(event.key===\\'Enter\\')useDuolingoStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useDuolingoStatus()">Use my streak</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -2322,6 +2352,94 @@ async function useChessStatus(){
     setField("f_btn1",c.site); setField("f_btn1u",c.url);
     markDirty(true); preview();
     toast("Ratings set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useCodeforcesStatus(){
+  const handle=($("#f_cf_handle")?.value||"").trim();
+  if(!handle){ toast("Enter your Codeforces handle first",false); return; }
+  try{
+    const d=await api("/api/codeforces?handle="+encodeURIComponent(handle));
+    const c=d.codeforces;
+    if(c.rating==null){ toast(c.handle+" has no rated contests yet",false); return; }
+    setType("playing");
+    setField("f_name","Codeforces");
+    setField("f_details","Rating "+c.rating+(c.rank?" · "+c.rank:""));
+    setField("f_state",(c.max_rating!=null?"Max "+c.max_rating+" · ":"")+c.handle);
+    if(c.avatar)setField("f_large_image",c.avatar);
+    setField("f_btn1","Codeforces"); setField("f_btn1u",c.url);
+    markDirty(true); preview();
+    toast("Rating set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useLeetCodeStatus(){
+  const user=($("#f_lc_user")?.value||"").trim();
+  if(!user){ toast("Enter your LeetCode username first",false); return; }
+  try{
+    const d=await api("/api/leetcode?user="+encodeURIComponent(user));
+    const l=d.leetcode;
+    setType("playing");
+    setField("f_name","LeetCode");
+    setField("f_details",l.solved.all+" solved · E"+l.solved.easy+" M"+l.solved.medium+" H"+l.solved.hard);
+    setField("f_state",l.ranking?"Global rank #"+l.ranking.toLocaleString():l.username+" on LeetCode");
+    setField("f_btn1","LeetCode"); setField("f_btn1u",l.url);
+    markDirty(true); preview();
+    toast("Solved count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useLetterboxdStatus(){
+  const user=($("#f_lb_user")?.value||"").trim();
+  if(!user){ toast("Enter your Letterboxd username first",false); return; }
+  try{
+    const d=await api("/api/letterboxd?user="+encodeURIComponent(user));
+    const f=d.film;
+    setType("watching");
+    setField("f_name",f.title);
+    setField("f_details","Watched on Letterboxd"+(f.year?" · "+f.year:""));
+    setField("f_state",f.rating!=null?"Rated "+f.rating+"/5":(f.watched_date?"Watched "+f.watched_date:""));
+    if(f.poster){ setField("f_large_image",f.poster); setField("f_large_text",f.title); }
+    if(f.url){ setField("f_btn1","Letterboxd"); setField("f_btn1u",f.url); }
+    markDirty(true); preview();
+    toast("Status set to "+f.title+" — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+let bookHits=[];
+async function searchBooks(){
+  const q=($("#f_book_q")?.value||"").trim();
+  const box=$("#book_results");
+  if(q.length<2){ toast("Type a book title first",false); return; }
+  if(box)box.innerHTML='<span class="subcard-hint">Searching Open Library…</span>';
+  try{
+    const d=await api("/api/books?q="+encodeURIComponent(q));
+    bookHits=d.results||[];
+    if(box)box.innerHTML=bookHits.length?bookHits.map((b,i)=>
+      '<button type="button" class="chip" onclick="useBook('+i+')" title="Put this on your status">'+esc(b.title)+(b.author?" · "+esc(b.author):"")+'</button>').join("")
+      :'<span class="subcard-hint">No books found for that title.</span>';
+  }catch(e){ if(box)box.innerHTML=""; toast(e.message,false); }
+}
+function useBook(i){
+  const b=bookHits[i]; if(!b)return;
+  setType("watching");
+  setField("f_name",b.title);
+  setField("f_details","Reading a book");
+  setField("f_state",(b.author?"by "+b.author:"")+(b.year?" · "+b.year:""));
+  if(b.cover){ setField("f_large_image",b.cover); setField("f_large_text",b.title); }
+  if(b.url){ setField("f_btn1","Open Library"); setField("f_btn1u",b.url); }
+  markDirty(true); preview();
+  toast("Status set to Reading "+b.title+" — press Start or Save",true);
+}
+async function useDuolingoStatus(){
+  const user=($("#f_duo_user")?.value||"").trim();
+  if(!user){ toast("Enter your Duolingo username first",false); return; }
+  try{
+    const d=await api("/api/duolingo?user="+encodeURIComponent(user));
+    const g=d.duolingo;
+    setType("playing");
+    setField("f_name","Duolingo");
+    setField("f_details",g.streak+" day streak");
+    setField("f_state",g.course?"Learning "+g.course+" · "+g.course_xp.toLocaleString()+" XP":g.total_xp.toLocaleString()+" total XP");
+    setField("f_btn1","Duolingo"); setField("f_btn1u",g.url);
+    markDirty(true); preview();
+    toast("Streak set — press Start or Save",true);
   }catch(e){ toast(e.message,false); }
 }
 async function importBackupUrl(){

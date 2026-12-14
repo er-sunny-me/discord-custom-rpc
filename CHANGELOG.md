@@ -1,5 +1,39 @@
 # Changelog
 
+## v2.45.0 — 2026-12-15
+
+- **Codeforces rating:** enter your handle — real rating, rank and max
+  rating on your status, with a profile button.
+- **LeetCode solved:** real Easy / Medium / Hard solved counts and
+  global rank on your status.
+- **Letterboxd latest film:** newest film from your real diary as a
+  Watching status, with poster, year and your rating.
+- **Reading a book:** search Open Library and put the book on your
+  status with its real cover art.
+- **Duolingo streak:** real day streak and top language course XP on
+  your status.
+
+## v2.44.0 — 2026-12-15
+
+- **Twitch live:** a live channel becomes a Streaming status with the
+  real title, game and viewer count.
+- **Calendar status:** public iCalendar (.ics) URL shows the real
+  current or next event (timezones and recurring events handled).
+- **RSS latest:** newest item from any RSS/Atom feed as your status,
+  with a Read button.
+- **Chess rating:** real Lichess or Chess.com ratings on your status.
+- **Backup import from URL:** restore a hosted backup JSON directly.
+
+## v2.43.0 — 2026-12-15
+
+- **Weather status:** real current weather for your city as a custom
+  status with live placeholders.
+- **Steam now playing:** a public Steam profile's real in-game game
+  goes on your status.
+- **Emoji picker** for the custom status, **avatar frame presets**
+  for share/embed cards, and **city auto-detect** (opt-in location,
+  coordinates never stored).
+
 ## v2.42.0 — 2026-12-15
 
 - **Share card themes:** Lavender, Mint, Sky, Rose, Amber and Mono for

@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -1077,6 +1077,83 @@ if (path === "/api/weather" && request.method === "GET") {
           return json({ chess });
         }
         return json({ error: "Site must be lichess or chesscom." }, 400);
+      }
+
+      if (path === "/api/codeforces" && request.method === "GET") {
+        // Real Codeforces rating/rank from the public API (no key).
+        const handle = (url.searchParams.get("handle") || "").trim();
+        if (!/^[A-Za-z0-9_.-]{3,24}$/.test(handle))
+          return json({ error: "Enter a valid Codeforces handle." }, 400);
+        const r = await fetch("https://codeforces.com/api/user.info?handles="
+          + encodeURIComponent(handle),
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 600, cacheEverything: true } }).catch(() => null);
+        if (!r) return json({ error: "Codeforces lookup unavailable right now." }, 502);
+        const cf = parseCodeforcesUser(await r.json().catch(() => null));
+        if (!cf) return json({ error: "Codeforces handle not found." }, 404);
+        return json({ codeforces: cf });
+      }
+
+      if (path === "/api/leetcode" && request.method === "GET") {
+        // Real LeetCode solved counts from the public GraphQL profile.
+        const user = (url.searchParams.get("user") || "").trim();
+        if (!/^[A-Za-z0-9_-]{1,30}$/.test(user))
+          return json({ error: "Enter a valid LeetCode username." }, 400);
+        const r = await fetch("https://leetcode.com/graphql", { method: "POST",
+          headers: { "Content-Type": "application/json",
+            "Referer": "https://leetcode.com", "User-Agent": "Xyz-RPC" },
+          body: JSON.stringify({
+            query: "query($u:String!){matchedUser(username:$u){username profile{ranking} submitStatsGlobal{acSubmissionNum{difficulty count}}}}",
+            variables: { u: user } }),
+          cf: { cacheTtl: 600, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "LeetCode lookup unavailable right now." }, 502);
+        const leetcode = parseLeetCodeUser(await r.json().catch(() => null));
+        if (!leetcode) return json({ error: "LeetCode user not found." }, 404);
+        return json({ leetcode });
+      }
+
+      if (path === "/api/letterboxd" && request.method === "GET") {
+        // Newest real watched film from the public Letterboxd diary RSS.
+        const user = (url.searchParams.get("user") || "").trim();
+        if (!/^[A-Za-z0-9_]{2,30}$/.test(user))
+          return json({ error: "Enter a valid Letterboxd username." }, 400);
+        const r = await fetch("https://letterboxd.com/"
+          + encodeURIComponent(user.toLowerCase()) + "/rss/",
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 900, cacheEverything: true } }).catch(() => null);
+        if (r?.status === 404) return json({ error: "Letterboxd user not found." }, 404);
+        if (!r?.ok) return json({ error: "Letterboxd lookup unavailable right now." }, 502);
+        const film = parseLetterboxdFeed((await r.text().catch(() => "")).slice(0, 1048576));
+        if (!film) return json({ error: "No watched films in that Letterboxd diary yet." }, 404);
+        return json({ film });
+      }
+
+      if (path === "/api/books" && request.method === "GET") {
+        // Open Library book search (free, no key) with real cover art.
+        const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
+        if (q.length < 2) return json({ results: [] });
+        const r = await fetch("https://openlibrary.org/search.json?title="
+          + encodeURIComponent(q)
+          + "&limit=8&fields=title,author_name,cover_i,first_publish_year,key",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "Book search unavailable right now." }, 502);
+        return json({ results: parseOpenLibraryBooks(await r.json().catch(() => null)) });
+      }
+
+      if (path === "/api/duolingo" && request.method === "GET") {
+        // Real Duolingo streak + top course from the public profile.
+        const user = (url.searchParams.get("user") || "").trim();
+        if (!/^[A-Za-z0-9_.-]{2,30}$/.test(user))
+          return json({ error: "Enter a valid Duolingo username." }, 400);
+        const r = await fetch("https://www.duolingo.com/2017-06-30/users?username="
+          + encodeURIComponent(user),
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 900, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "Duolingo lookup unavailable right now." }, 502);
+        const duolingo = parseDuolingoUser(await r.json().catch(() => null));
+        if (!duolingo) return json({ error: "Duolingo user not found." }, 404);
+        return json({ duolingo });
       }
 
       if (path === "/api/city" && request.method === "GET") {

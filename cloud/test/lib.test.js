@@ -9,7 +9,9 @@ import {
   normalizeStatusHistory, pushStatusHistory, publicShareView,
   isApiTokenFormat, devStatusView, daysUntilDate, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, badgeMarkdown, normalizeShareTheme, shareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, avatarFrameCss,
   validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser,
-  parseChessComStats, parseIcalEvents,
+  parseChessComStats, parseIcalEvents, parseCodeforcesUser,
+  parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks,
+  parseDuolingoUser,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1331,4 +1333,80 @@ test("parseIcalEvents current/next, TZID, weekly RRULE, cancelled", () => {
   assert.equal(parseIcalEvents("not a calendar", now), null);
   const empty = parseIcalEvents("BEGIN:VCALENDAR\r\nEND:VCALENDAR", now);
   assert.deepEqual(empty, { current: null, next: null });
+});
+
+test("parseCodeforcesUser rated, unrated, not found", () => {
+  const cf = parseCodeforcesUser({ status: "OK", result: [{
+    handle: "tourist", rating: 3408, maxRating: 4009,
+    rank: "legendary grandmaster", maxRank: "tourist",
+    titlePhoto: "https://userpic.codeforces.org/422/title/x.jpg" }] });
+  assert.equal(cf.rating, 3408);
+  assert.equal(cf.max_rating, 4009);
+  assert.equal(cf.url, "https://codeforces.com/profile/tourist");
+  const unrated = parseCodeforcesUser({ status: "OK",
+    result: [{ handle: "newbie1" }] });
+  assert.equal(unrated.rating, null);
+  assert.equal(parseCodeforcesUser({ status: "FAILED" }), null);
+  assert.equal(parseCodeforcesUser(null), null);
+});
+
+test("parseLeetCodeUser solved counts + ranking, not found", () => {
+  const lc = parseLeetCodeUser({ data: { matchedUser: {
+    username: "lee215", profile: { ranking: 95867 },
+    submitStatsGlobal: { acSubmissionNum: [
+      { difficulty: "All", count: 719 }, { difficulty: "Easy", count: 129 },
+      { difficulty: "Medium", count: 432 }, { difficulty: "Hard", count: 158 }] } } } });
+  assert.deepEqual(lc.solved, { all: 719, easy: 129, medium: 432, hard: 158 });
+  assert.equal(lc.ranking, 95867);
+  assert.equal(lc.url, "https://leetcode.com/u/lee215/");
+  assert.equal(parseLeetCodeUser({ data: { matchedUser: null } }), null);
+  assert.equal(parseLeetCodeUser(null), null);
+});
+
+test("parseLetterboxdFeed newest film, rating, poster, empty", () => {
+  const xml = `<?xml version='1.0'?><rss version="2.0" `
+    + `xmlns:letterboxd="https://letterboxd.com"><channel>`
+    + `<title>Letterboxd - someone</title><item>`
+    + `<title>Dune: Part Two, 2024 - ★★★★½</title>`
+    + `<link>https://letterboxd.com/someone/film/dune-part-two/</link>`
+    + `<letterboxd:watchedDate>2026-12-09</letterboxd:watchedDate>`
+    + `<letterboxd:filmTitle>Dune: Part Two</letterboxd:filmTitle>`
+    + `<letterboxd:filmYear>2024</letterboxd:filmYear>`
+    + `<letterboxd:memberRating>4.5</letterboxd:memberRating>`
+    + `<description>&lt;p&gt;&lt;img src="https://a.ltrbxd.com/poster.jpg"/&gt;&lt;/p&gt;</description>`
+    + `</item></channel></rss>`;
+  const film = parseLetterboxdFeed(xml);
+  assert.equal(film.title, "Dune: Part Two");
+  assert.equal(film.year, "2024");
+  assert.equal(film.rating, 4.5);
+  assert.equal(film.watched_date, "2026-12-09");
+  assert.equal(film.poster, "https://a.ltrbxd.com/poster.jpg");
+  assert.equal(parseLetterboxdFeed("<rss><channel></channel></rss>"), null);
+  assert.equal(parseLetterboxdFeed("<html>nope</html>"), null);
+});
+
+test("parseOpenLibraryBooks cover, author, bad key dropped", () => {
+  const books = parseOpenLibraryBooks({ docs: [
+    { title: "Atomic Habits", author_name: ["James Clear"], cover_i: 12539702,
+      first_publish_year: 2016, key: "/works/OL17930368W" },
+    { title: "No Cover", key: "https://evil.example/x" },
+    { author_name: ["Ghost"] }] });
+  assert.equal(books.length, 2);
+  assert.equal(books[0].cover,
+    "https://covers.openlibrary.org/b/id/12539702-M.jpg");
+  assert.equal(books[0].url, "https://openlibrary.org/works/OL17930368W");
+  assert.equal(books[1].url, "");
+  assert.deepEqual(parseOpenLibraryBooks(null), []);
+});
+
+test("parseDuolingoUser streak + top course, not found", () => {
+  const duo = parseDuolingoUser({ users: [{ username: "learner",
+    streak: 42, totalXp: 5000, courses: [
+      { title: "Spanish", xp: 1200 }, { title: "Japanese", xp: 3800 }] }] });
+  assert.equal(duo.streak, 42);
+  assert.equal(duo.course, "Japanese");
+  assert.equal(duo.course_xp, 3800);
+  assert.equal(duo.url, "https://www.duolingo.com/profile/learner");
+  assert.equal(parseDuolingoUser({ users: [] }), null);
+  assert.equal(parseDuolingoUser(null), null);
 });
