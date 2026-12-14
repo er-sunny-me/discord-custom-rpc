@@ -4,7 +4,7 @@ import {
   validateActivity, validateConfig, normalizeConfig,
   pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, buildActivities, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
-  parseHHMM, isQuietTime, nextQuietTransition, autostopDeadline,
+  parseHHMM, parseSpotifyNowPlaying, spotifyActivity, isQuietTime, nextQuietTransition, autostopDeadline,
   dueScheduleEntry, nextScheduleEntry, normalizeButtonLabel, activityEchoError,
 } from "../src/lib.js";
 
@@ -1062,4 +1062,34 @@ test("button labels normalize to proper names everywhere", () => {
     { name: "Xyz RPC", buttons: ["yt"] }] }), /old button labels/);
   assert.equal(activityEchoError(sent, { activities: [
     { name: "Xyz RPC", buttons: ["YouTube"] }] }), null);
+});
+
+test("spotify: now playing parses, paused/ad/episode do not", () => {
+  const now = 1_700_000_000_000;
+  const track = parseSpotifyNowPlaying({ is_playing: true, progress_ms: 30000,
+    item: { id: "x", type: "track", name: "Song", duration_ms: 180000,
+      artists: [{ name: "A" }, { name: "B" }],
+      album: { name: "Album", images: [{ url: "https://i.scdn.co/x.jpg" }] },
+      external_urls: { spotify: "https://open.spotify.com/track/x" } } }, now);
+  assert.equal(track.title, "Song");
+  assert.equal(track.artists, "A, B");
+  assert.equal(track.started_at, now - 30000);
+  assert.equal(track.ends_at, now - 30000 + 180000);
+  assert.equal(parseSpotifyNowPlaying({ is_playing: false, item: { type: "track" } }, now), null);
+  assert.equal(parseSpotifyNowPlaying({ is_playing: true, item: { type: "episode" } }, now), null);
+  assert.equal(parseSpotifyNowPlaying(null, now), null);
+  const act = spotifyActivity(track, "123", true);
+  assert.equal(act.type, 2); assert.equal(act.name, "Spotify");
+  assert.equal(act.details, "Song"); assert.equal(act.state, "by A, B");
+  assert.equal(act.assets.large_image, "https://i.scdn.co/x.jpg");
+  assert.deepEqual(act.buttons, [{ label: "Listen on Spotify", url: "https://open.spotify.com/track/x" }]);
+  assert.equal(spotifyActivity(track, "123", false).buttons, undefined);
+});
+
+test("spotify: config normalizes + validates fallback", () => {
+  assert.deepEqual(normalizeConfig({}).spotify, { enabled: false, fallback: "keep", show_button: true });
+  assert.deepEqual(normalizeConfig({ spotify: { enabled: 1, fallback: "hide", show_button: false } }).spotify,
+    { enabled: true, fallback: "hide", show_button: false });
+  assert.equal(normalizeConfig({ spotify: { fallback: "bogus" } }).spotify.fallback, "keep");
+  assert.ok(validateConfig(normalizeConfig({ spotify: { fallback: "hide" } })).length === 0);
 });

@@ -6,10 +6,11 @@
 // stays alive 24/7 while your PC is off. Stop deletes the headless session.
 //
 // Secrets (wrangler secret put): DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET,
+// SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET (optional, Spotify live status),
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, parseSpotifyNowPlaying, spotifyActivity } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -195,13 +196,61 @@ async function postOneSession(env, record, kind, activity) {
     throw new Error(kind === "custom" ? "Custom status: " + echoError : echoError);
 }
 
+
+// ---------- Spotify live status (optional) ----------
+// Needs SPOTIFY_CLIENT_ID/SECRET secrets + redirect URI
+// <origin>/auth/spotify/callback registered in the Spotify app.
+// Tokens live on the encrypted user record, never sent to the browser.
+const spotifyConfigured = (env) => !!(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET);
+async function spotifyToken(env, params) {
+  const res = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded",
+      Authorization: "Basic " + btoa(env.SPOTIFY_CLIENT_ID + ":" + env.SPOTIFY_CLIENT_SECRET) },
+    body: new URLSearchParams(params),
+  });
+  if (!res.ok) { const e = new Error("Spotify token request failed (" + res.status + ")"); e.status = res.status; throw e; }
+  return res.json();
+}
+async function spotifyNowPlaying(env, record) {
+  const sp = record.spotify;
+  if (!sp?.access_token || !spotifyConfigured(env)) return null;
+  if (Date.now() >= sp.expires_at - 60_000) {
+    if (!sp.refresh_token) return null;
+    const t = await spotifyToken(env, { grant_type: "refresh_token", refresh_token: sp.refresh_token });
+    record.spotify = { ...sp, access_token: t.access_token,
+      refresh_token: t.refresh_token || sp.refresh_token,
+      expires_at: Date.now() + t.expires_in * 1000 };
+  }
+  const res = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
+    headers: { Authorization: "Bearer " + record.spotify.access_token } });
+  if (res.status === 204 || !res.ok) return null;
+  return parseSpotifyNowPlaying(await res.json().catch(() => null), Date.now());
+}
+
 async function postHeadlessSession(env, record) {
   const now = Date.now();
   const { config } = pickRotatorEntry(record.config, record.started_at, now);
   const ctx = await placeholderCtx(config);
   ctx.partyId = record.profile?.id;
-  const wanted = buildActivities(config, env.DISCORD_CLIENT_ID,
+  let wanted = buildActivities(config, env.DISCORD_CLIENT_ID,
                                  record.started_at, now, ctx);
+  // Spotify live: a playing track replaces the RPC activity (custom
+  // status in "both" mode stays). Nothing playing + fallback "hide"
+  // clears the RPC session; "keep" leaves the saved status up.
+  if (config.spotify?.enabled && record.spotify?.access_token) {
+    const track = await spotifyNowPlaying(env, record).catch(() => null);
+    if (track) wanted = wanted.map((w) => w.kind === "rpc"
+      ? { kind: "rpc", activity: spotifyActivity(track, env.DISCORD_CLIENT_ID, config.spotify.show_button) }
+      : w);
+    else if (config.spotify.fallback === "hide")
+      wanted = wanted.filter((w) => w.kind !== "rpc");
+    if (!wanted.length && config.spotify.fallback === "hide") {
+      for (const kind of Object.keys(SESSION_KEYS))
+        if (record[SESSION_KEYS[kind][0]]) await deleteOneSession(record, kind);
+      return;
+    }
+  }
   // A kind the config no longer wants (mode switched away from "both",
   // or an old custom-only session sitting in the RPC token field) must
   // not linger on the profile next to the new status.
@@ -444,6 +493,9 @@ async function commitCopilot(request,env,id,record){
 }
 
 // ---------- http helpers ----------
+const SEC_HEADERS = { "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY", "Permissions-Policy": "camera=(), microphone=(), geolocation=()" };
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
@@ -491,10 +543,12 @@ export default {
       return Response.redirect("https://zero0.in" + path, 301);
     if (isZero0 && (path === "/" || path === "/rpc" || path.startsWith("/rpc/"))) {
       if (path !== "/") return Response.redirect(url.origin + "/", 301);
-      return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+      return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS } });
     }
+    if (path === "/api/health" && request.method === "GET")
+      return json({ ok: true, service: "xyz-rpc", spotify: spotifyConfigured(env), time: new Date().toISOString() });
     if (path === "/") return xtranslatePage(url.origin);
-    if (path === "/rpc") return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+    if (path === "/rpc") return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS } });
 
     if (request.method === "GET") {
       if (path === "/privacy") return privacyPage(url.origin);
@@ -592,6 +646,46 @@ export default {
           "Set-Cookie": `rpc_session=${encodeURIComponent(cookie)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`,
         },
       });
+    }
+
+
+    if (path === "/auth/spotify") {
+      const id = await sessionUserId(env, request);
+      if (!id) return Response.redirect(url.origin + "/auth/login", 302);
+      if (!spotifyConfigured(env))
+        return Response.redirect(url.origin + "/?spotify_error=not_configured#dashboard/spotify", 302);
+      const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+      const params = new URLSearchParams({ client_id: env.SPOTIFY_CLIENT_ID,
+        response_type: "code", redirect_uri: url.origin + "/auth/spotify/callback",
+        scope: "user-read-currently-playing user-read-playback-state", state });
+      return new Response(null, { status: 302, headers: {
+        Location: "https://accounts.spotify.com/authorize?" + params,
+        "Set-Cookie": `spotify_state=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600` } });
+    }
+
+    if (path === "/auth/spotify/callback") {
+      const back = (q) => Response.redirect(url.origin + "/?" + q + "#dashboard/spotify", 302);
+      const id = await sessionUserId(env, request);
+      if (!id) return Response.redirect(url.origin + "/auth/login", 302);
+      const state = url.searchParams.get("state");
+      const cookieState = (request.headers.get("Cookie") || "").match(/spotify_state=([^;]+)/)?.[1];
+      if (url.searchParams.get("error") || !url.searchParams.get("code") || state !== cookieState)
+        return back("spotify_error=denied");
+      try {
+        const t = await spotifyToken(env, { grant_type: "authorization_code",
+          code: url.searchParams.get("code"),
+          redirect_uri: url.origin + "/auth/spotify/callback" });
+        const record = await loadUser(env, id);
+        if (!record) return back("spotify_error=session");
+        record.spotify = { access_token: t.access_token, refresh_token: t.refresh_token,
+          expires_at: Date.now() + t.expires_in * 1000, connected_at: Date.now() };
+        record.config = normalizeConfig({ ...record.config,
+          spotify: { ...record.config?.spotify, enabled: true } });
+        record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
+        await saveUser(env, id, record, !!record.active);
+        if (record.active) { const r = await applyIfActive(env, id, record); await saveUser(env, id, r.record, true); }
+        return back("spotify=connected");
+      } catch { return back("spotify_error=exchange_failed"); }
     }
 
     if (path === "/auth/logout") {
@@ -723,6 +817,9 @@ export default {
                       share_enabled: !!record.share_enabled,
                       share_path: shareSlug(record.profile?.username)
                         ? "/u/" + shareSlug(record.profile.username) : "/u/" + id,
+                      spotify: { configured: spotifyConfigured(env),
+                        connected: !!record.spotify?.access_token,
+                        connected_at: record.spotify?.connected_at || null },
                       echoed: echoedOf(record), echoed_custom: record.last_echo_custom || null });
 
       const starting = path === "/api/start" && request.method === "POST";
@@ -960,6 +1057,16 @@ export default {
           headers: { "Content-Type": "application/json", "Cache-Control": "no-store",
                      "Set-Cookie": "rpc_session=; Path=/; HttpOnly; Secure; Max-Age=0" },
         });
+      }
+
+      if (path === "/api/spotify/disconnect" && request.method === "POST") {
+        record.spotify = null;
+        record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
+        const prevActive = !!record.active;
+        const { record: r2 } = await applyIfActive(env, id, record);
+        await saveUser(env, id, r2, prevActive);
+        return json({ ok: true, spotify: { configured: spotifyConfigured(env), connected: false },
+                      config_version: record.config_updated_at });
       }
 
       if (path === "/api/stop" && request.method === "POST") {

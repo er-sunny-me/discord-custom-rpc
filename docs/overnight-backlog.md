@@ -1,0 +1,64 @@
+# Overnight upgrade run — 14/15 Dec 2026
+
+Target: **50 updates**, sirf 10/10 quality. Har update = code + tests +
+push + live verify. Count yahan badhta rahega.
+
+## Done
+
+1. **Spotify live status** (v2.37.0) — connect Spotify, playing song =
+   Discord Listening status (album art, progress, Listen button),
+   fallback keep/hide, disconnect. Owner ko Spotify app secrets lagane
+   hain (SPOTIFY_CLIENT_ID/SECRET + redirect
+   `https://zero0.in/auth/spotify/callback`).
+2. **Health endpoint** `/api/health` (v2.37.0).
+3. **Security headers** dashboard par (v2.37.0).
+
+## Queue (next batches)
+
+4. Admin user count (owner-only)
+5. Status history / uptime stats
+6. YouTube now-playing? (browser extension route research)
+7. Twitch live status
+8. Last.fm scrobble status
+9. Weather auto-status profile
+10. Countdown event presets
+11. Share page QR code
+12. OG image generator for share page
+13. Profile import from JSON URL
+14. Copilot: spotify commands
+15. Dashboard keyboard shortcuts
+16. Mobile PWA install
+17. Webhook on status change
+18. Discord bot companion commands
+19. Multi-language dashboard (Hindi)
+20. Theme picker (accent colors)
+21. Animated avatar frame presets
+22. Game library favorites
+23. Recently used games
+24. Custom emoji picker
+25. Party join secret support research
+26. Streaming (Twitch) auto-detect
+27. Calendar-based schedule (Google)
+28. Focus mode (pomodoro status)
+29. Study/work timer presets
+30. AFK auto status
+31. Sleep schedule presets
+32. Birthday countdown preset
+33. Exam countdown preset
+34. New Year / festival presets
+35. Coding streak placeholder
+36. GitHub contribution status
+37. Steam now-playing
+38. Xbox / PSN status research
+39. Anime watching (AniList)
+40. Book reading (Goodreads research)
+41. Fitness step status research
+42. Location city auto (opt-in)
+43. Share page custom slug
+44. Share page themes
+45. Embed widget for websites
+46. API tokens for developers
+47. MCP server for agents
+48. CLI companion
+49. Backup auto-email
+50. Premium tier groundwork (billing research)

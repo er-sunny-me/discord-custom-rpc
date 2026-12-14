@@ -61,6 +61,10 @@ export const DEFAULT_CONFIG = {
   // Global automation: it lives in the main config, survives profile
   // switches, and is never stored inside a profile snapshot.
   profile_schedule: [],
+  // Spotify live status: when enabled + connected, the heartbeat shows
+  // the track playing right now instead of the saved activity.
+  // fallback "keep" = normal status when nothing plays, "hide" = no status.
+  spotify: { enabled: false, fallback: "keep", show_button: true },
 };
 
 export const MAX_SCHEDULE = 20;
@@ -201,6 +205,8 @@ export function validateActivity(cfg) {
   }
   if (cfg.platform != null && cfg.platform !== "" && !(cfg.platform in PLATFORMS))
     errors.push(`unknown platform: ${cfg.platform} (use ${Object.keys(PLATFORMS).join(", ")})`);
+  if (cfg.spotify?.fallback != null && !["keep", "hide"].includes(cfg.spotify.fallback))
+    errors.push("spotify fallback must be keep or hide");
   if (cfg.mode != null && !["rpc", "custom", "both"].includes(cfg.mode))
     errors.push("mode must be rpc, custom or both");
   if (["custom", "both"].includes(cfg.mode)
@@ -392,6 +398,10 @@ export function normalizeConfig(input = {}) {
   cfg.party_max = Math.max(0, Math.floor(Number(cfg.party_max) || 0));
   cfg.autostop_minutes = Math.max(0, Math.floor(Number(cfg.autostop_minutes) || 0));
   cfg.profile_schedule = normalizeSchedule(cfg.profile_schedule);
+  const sp = cfg.spotify || {};
+  cfg.spotify = { enabled: !!sp.enabled,
+    fallback: sp.fallback === "hide" ? "hide" : "keep",
+    show_button: sp.show_button !== false };
   const q = cfg.quiet_hours || {};
   cfg.quiet_hours = {
     enabled: !!q.enabled,
@@ -1157,6 +1167,7 @@ export function recordSnapshot(record) {
     share_enabled: !!record.share_enabled,
     schedule_fired: record.schedule_fired ?? null,
     tokens: record.tokens ?? null,
+    spotify: record.spotify ?? null,
   });
 }
 
@@ -1191,6 +1202,7 @@ export function mergeHeartbeatRecord(heartbeat, latest) {
     record: {
       ...latest,
       tokens: heartbeat.tokens,
+      spotify: heartbeat.spotify ?? latest.spotify ?? null,
       session_token: heartbeat.session_token ?? latest.session_token ?? null,
       session_token_custom: heartbeat.session_token_custom
         ?? latest.session_token_custom ?? null,
@@ -1448,4 +1460,41 @@ export function publicShareView(record, nowMs = Date.now()) {
 export function shareSlug(username) {
   const s = String(username || "").trim().toLowerCase();
   return /^[a-z0-9._]{2,32}$/.test(s) ? s : "";
+}
+
+/** Spotify currently-playing JSON -> plain track, or null when nothing
+ * is actually playing (paused / ad / episode / empty). Never invents. */
+export function parseSpotifyNowPlaying(json, nowMs = Date.now()) {
+  const item = json?.item;
+  if (!json?.is_playing || !item || item.type !== "track") return null;
+  const progress = Math.max(0, Number(json.progress_ms) || 0);
+  const duration = Math.max(0, Number(item.duration_ms) || 0);
+  return {
+    id: String(item.id || ""),
+    title: String(item.name || "").slice(0, MAX_TEXT),
+    artists: (item.artists || []).map((a) => a?.name).filter(Boolean).join(", ").slice(0, MAX_TEXT),
+    album: String(item.album?.name || "").slice(0, MAX_TEXT),
+    art: item.album?.images?.[0]?.url || "",
+    url: item.external_urls?.spotify || "",
+    started_at: nowMs - progress,
+    ends_at: duration ? nowMs - progress + duration : 0,
+  };
+}
+
+/** Track -> Discord Listening activity (album art, progress bar via
+ * timestamps, Listen button). Same headless-session shape as buildActivity. */
+export function spotifyActivity(track, applicationId, showButton = true) {
+  const activity = {
+    name: "Spotify", type: ACTIVITY_TYPES.listening, platform: "desktop",
+    application_id: String(applicationId),
+    details: track.title, state: track.artists ? "by " + track.artists : undefined,
+    timestamps: { start: String(track.started_at),
+      ...(track.ends_at ? { end: String(track.ends_at) } : {}) },
+  };
+  if (!activity.state) delete activity.state;
+  if (track.art) activity.assets = { large_image: track.art,
+    large_text: (track.album || track.title).slice(0, MAX_TEXT) };
+  if (showButton && track.url)
+    activity.buttons = [{ label: "Listen on Spotify", url: track.url }];
+  return activity;
 }

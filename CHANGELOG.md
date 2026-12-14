@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.37.0 — 2026-12-14
+
+- **Spotify live status:** new Spotify dashboard section. Connect
+  Spotify (OAuth, tokens encrypted on the user record) and the song
+  playing right now becomes your Discord status — Listening to
+  Spotify, album art, artist, progress timestamps and a Listen
+  button, refreshed by the 2-minute heartbeat. Fallback when nothing
+  plays: keep normal status or hide. Disconnect anytime. Needs owner
+  secrets `SPOTIFY_CLIENT_ID`/`SPOTIFY_CLIENT_SECRET` with redirect
+  `https://zero0.in/auth/spotify/callback`; until then the section
+  says so honestly and nothing breaks.
+- **Health endpoint** `GET /api/health` + security headers on the
+  dashboard. Overnight backlog: `docs/overnight-backlog.md`.
+
 ## v2.36.0 — 2026-12-14
 
 - **Animated GIF artwork:** large/small image accept .gif URLs and

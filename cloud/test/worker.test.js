@@ -410,3 +410,15 @@ test("Delete account erases record, active marker and share index",async t=>{
   assert.equal((await worker.fetch(new Request("https://rpc.test/u/test"),env)).status,404);
   assert.equal((await api("me")).status,401);
 });
+
+test("health endpoint + spotify unconfigured is honest", async (t) => {
+  const { env } = fixture(t);
+  const res = await worker.fetch(new Request("https://rpc.test/api/health"), env);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.spotify, false);
+  const dash = await (await worker.fetch(new Request("https://rpc.test/rpc"), env)).text();
+  assert.match(dash, /Spotify live status/);
+  assert.match(dash, /not switched on for this site yet/);
+});

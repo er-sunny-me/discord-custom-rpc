@@ -587,6 +587,7 @@ const sections={
   links:["Buttons & party","Add up to two links and show how many people are playing."],
   rotator:["Timer & rotator","Set a timer or cycle through different activity lines.","Automation"],
   schedule:["Schedule","Switch profiles and hide your presence at set times."],
+  spotify:["Spotify","Show the song playing right now as your Discord status."],
   profiles:["Profiles","Save different setups and switch between them.","Workspace"],
   place:["Location","Set the timezone for schedules and local weather."],
   backup:["Backups","Move your saved setup between devices or restore a copy."]
@@ -832,6 +833,21 @@ function renderDashboard(){
     +'<div class="subcard-hint">Select the days the quiet period starts. Times use your location setting.</div>'
         +'<div id="quiet_next" class="subcard-hint" style="margin:12px 0"></div>'
 
+    +'</div></div>'
+
+    +'<div id="sec_spotify" class="sec-pane"><div class="subcard">'
+    +'<div class="subcard-head"><span class="subcard-title">Spotify live status</span><span class="subcard-hint">Updates every 2 minutes while your presence is live</span></div>'
+    +(me.spotify?.connected
+      ?'<p class="subcard-hint">Connected. When a song plays, Discord shows Listening to Spotify with album art and progress. Pause or stop and your fallback below takes over.</p>'
+       +'<div class="chips" style="margin-top:10px"><button type="button" class="btn ghost sm" onclick="disconnectSpotify()">Disconnect Spotify</button></div>'
+      :me.spotify?.configured
+      ?'<p class="subcard-hint">Connect your Spotify once — no password is stored here, Spotify handles the sign-in.</p>'
+       +'<div class="chips" style="margin-top:10px"><a class="btn sm" href="/auth/spotify">Connect Spotify</a></div>'
+      :'<p class="subcard-hint">Spotify is not switched on for this site yet. The site owner needs to add a Spotify app (SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET) — everything else is ready.</p>')
+    +'<label class="switch-lbl" style="margin-top:14px"><input type="checkbox" id="f_spotify_on" '+(cfg.spotify?.enabled?"checked":"")+' onchange="onEdit()"> Show my playing song</label>'
+    +'<div class="field-row" style="margin-top:10px"><div class="field"><label for="f_spotify_fallback"><span>When nothing is playing</span></label>'
+    +'<select id="f_spotify_fallback" onchange="onEdit()"><option value="keep" '+(cfg.spotify?.fallback!=="hide"?"selected":"")+'>Keep my normal status</option><option value="hide" '+(cfg.spotify?.fallback==="hide"?"selected":"")+'>Hide my status</option></select></div>'
+    +'<label class="switch-lbl"><input type="checkbox" id="f_spotify_btn" '+(cfg.spotify?.show_button!==false?"checked":"")+' onchange="onEdit()"> Listen on Spotify button</label></div>'
     +'</div></div>'
     +'<div id="sec_profiles" class="sec-pane">'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Public share page</span>'
@@ -1376,6 +1392,10 @@ function normUrl(u){
   return /^https?:\\/\\//i.test(u)?u:"https://"+u;
 }
 
+async function disconnectSpotify(){
+  try{await api("/api/spotify/disconnect",{method:"POST"});me.spotify={configured:me.spotify?.configured,connected:false};renderDashboard();switchTab("spotify")}
+  catch(e){showMsg(e.message||"Could not disconnect Spotify.")}
+}
 function collect(){
   const v=id=>(document.getElementById(id)?.value||"").trim();
   const buttons=[];
@@ -1413,7 +1433,8 @@ function collect(){
     profile_schedule:schedRows.map(r=>{
       const e={time:r.time,profile:r.profile.trim()};
       if(r.days&&r.days.length<7)e.days=r.days;return e;}),
-    rotator:{enabled:v("f_rot_on")==="1",interval_seconds:Math.max(15,Number(v("f_interval"))||60),entries,shuffle:v("f_rot_shuffle")==="1"}
+    rotator:{enabled:v("f_rot_on")==="1",interval_seconds:Math.max(15,Number(v("f_interval"))||60),entries,shuffle:v("f_rot_shuffle")==="1"},
+    spotify:{enabled:!!document.getElementById("f_spotify_on")?.checked,fallback:v("f_spotify_fallback")||"keep",show_button:!!document.getElementById("f_spotify_btn")?.checked}
   };
 }
 
