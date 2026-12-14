@@ -82,6 +82,11 @@ push + live verify. Count yahan badhta rahega.
 49. Backup auto-email
 50. Premium tier groundwork (billing research)
 
+## DEPLOY NOTE (15 Dec 00:35 IST): v2.42.0 nexusbot.in worker par live
+(/mcp 405 verify), zero0.in abhi v2.41 par hai (/mcp 404, theme marker
+nahi) — zero0 build lag/miss lagta hai. Agla run pehle zero0 par
+v2.42 markers verify kare; dono site 200 hain, kuch toota nahi.
+
 ## BLOCKER UPDATE (15 Dec 00:15 IST): zero0.in par naya deploy pahunch
 gaya hai — /api/health, /logo.gif aur Spotify markers live mile.
 Neeche wala purana blocker note history ke liye hai; har batch me
