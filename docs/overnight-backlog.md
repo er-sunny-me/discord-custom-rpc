@@ -108,8 +108,9 @@ push + live verify. Count yahan badhta rahega.
 51. **Wikipedia edits** public API, real edit count + since year
     (v2.47.0).
 
-**Count: 46/50 live-verified** (v2.46.0 zero0.in par 15 Dec ~03:00 IST
-verify; 47-51 v2.47.0 shipped, live verify pending deploy)
+**Count: 51/50 live-verified** (v2.47.0 zero0.in par 15 Dec 02:58 IST
+verify — `useHackerNewsStatus` + Wikipedia markers, zero0/nexusbot
+dono 200, /api/health ok). Target pura; 8 baje tak sirf asli 10/10.
 
 ## Queue (next batches)
 
@@ -145,7 +146,6 @@ zero0.in ko usi Cloudflare account me lao (registrar par NS badlo +
 zone + custom domain), ya us account me Workers Builds git connect
 karo. Tab tak har naya update zero0 par nahi dikhega.
 
-## DEPLOY NOTE v2.47.0: agla run pehle `useHackerNewsStatus` marker
-zero0.in par verify kare; marker mile tabhi 47-51 final count
-(51/50) confirm hoga. v2.46.0 ka `useYouTubeStatus` marker 15 Dec
-~03:00 IST zero0.in par mil gaya — 42-46 confirm.
+## DEPLOY NOTE v2.47.0: `useHackerNewsStatus` marker 15 Dec 02:58 IST
+zero0.in par mil gaya — 47-51 confirm, count 51/50. v2.46.0 ka
+`useYouTubeStatus` marker bhi usi run me verify hua — 42-46 confirm.
