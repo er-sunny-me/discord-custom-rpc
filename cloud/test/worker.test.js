@@ -313,6 +313,17 @@ test("Switching from both to rpc deletes the custom session, keeps RPC",async t=
 });
 
 
+test("Nexus /rpc + login redirect to zero0, zero0 root is dashboard", async () => {
+  for (const p of ["/rpc", "/rpc/anything", "/auth/login"]) {
+    const r = await worker.fetch(new Request("https://nexusbot.in" + p), {});
+    assert.equal(r.status, 301, p);
+    assert.match(r.headers.get("Location"), /^https:\/\/zero0\.in\//);
+  }
+  const z = await worker.fetch(new Request("https://zero0.in/"), {});
+  assert.equal(z.status, 200);
+  assert.match(await z.text(), /Xyz RPC/);
+});
+
 test("Root is Xtranslate, /rpc is the dashboard, /xtranslate redirects", async () => {
   const root = await worker.fetch(new Request("https://rpc.test/"), {});
   assert.equal(root.status, 200);

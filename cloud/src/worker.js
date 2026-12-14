@@ -478,6 +478,20 @@ export default {
         "Content-Security-Policy":"default-src 'none'; sandbox","Cache-Control":"public, max-age=300"}});
     }
 
+    // Domain split (14 Dec 2026): nexusbot.in = Xtranslate, zero0.in = Xyz RPC.
+    const host = url.hostname;
+    const isNexus = host === "nexusbot.in" || host === "www.nexusbot.in";
+    const isZero0 = host === "zero0.in" || host === "www.zero0.in";
+    if (isNexus && (path === "/rpc" || path.startsWith("/rpc/")))
+      return Response.redirect("https://zero0.in/", 301);
+    if (isNexus && (path === "/auth/login" || path === "/auth/logout" || path === "/auth/callback"))
+      return Response.redirect("https://zero0.in" + (path === "/auth/callback" ? "/auth/login" : path), 301);
+    if (isNexus && /^\/u\//.test(path))
+      return Response.redirect("https://zero0.in" + path, 301);
+    if (isZero0 && (path === "/" || path === "/rpc" || path.startsWith("/rpc/"))) {
+      if (path !== "/") return Response.redirect(url.origin + "/", 301);
+      return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+    }
     if (path === "/") return xtranslatePage(url.origin);
     if (path === "/rpc") return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
@@ -531,7 +545,7 @@ export default {
       const state = url.searchParams.get("state");
       const cookieState = (request.headers.get("Cookie") || "").match(/rpc_state=([^;]+)/)?.[1];
       const oauthError = url.searchParams.get("error");
-      if (oauthError) return Response.redirect(url.origin + "/rpc?login_error=" + encodeURIComponent(oauthError), 302);
+      if (oauthError) return Response.redirect(url.origin + (isZero0 ? "/?login_error=" : "/rpc?login_error=") + encodeURIComponent(oauthError), 302);
       if (!code || !state || state !== cookieState) return Response.redirect(url.origin + "/?login_error=state_mismatch", 302);
       let t;
       try {
@@ -539,7 +553,7 @@ export default {
           grant_type: "authorization_code", code, redirect_uri: url.origin + "/auth/callback",
         });
       } catch (e) {
-        return Response.redirect(url.origin + "/rpc?login_error=" + encodeURIComponent(String(e.message || "token_exchange_failed")), 302);
+        return Response.redirect(url.origin + (isZero0 ? "/?login_error=" : "/rpc?login_error=") + encodeURIComponent(String(e.message || "token_exchange_failed")), 302);
       }
       const meRes = await fetch(DISCORD_API + "/users/@me", {
         headers: { Authorization: "Bearer " + t.access_token },
@@ -569,7 +583,7 @@ export default {
       return new Response(null, {
         status: 302,
         headers: {
-          Location: "/rpc",
+          Location: isZero0 ? "/" : "/rpc",
           "Set-Cookie": `rpc_session=${encodeURIComponent(cookie)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`,
         },
       });
@@ -578,7 +592,7 @@ export default {
     if (path === "/auth/logout") {
       return new Response(null, {
         status: 302,
-        headers: { Location: "/rpc", "Set-Cookie": "rpc_session=; Path=/; HttpOnly; Secure; Max-Age=0" },
+        headers: { Location: isZero0 ? "/" : "/rpc", "Set-Cookie": "rpc_session=; Path=/; HttpOnly; Secure; Max-Age=0" },
       });
     }
 

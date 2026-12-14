@@ -293,6 +293,38 @@ export const XTRANSLATE_HTML = `<!doctype html>
   .foot-in a:hover{color:var(--ink)}
   .foot-in .right{margin-left:auto}
   @media (max-width:640px){ .foot-in .right{margin-left:0} }
+
+  /* ===== Premium layer (14 Dec 2026) ===== */
+  body{background:
+    radial-gradient(900px 520px at 12% -8%, color-mix(in srgb, var(--in) 20%, transparent), transparent 60%),
+    radial-gradient(820px 500px at 92% 0%, color-mix(in srgb, var(--out) 17%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--bg), var(--bg2));}
+  nav{background:color-mix(in srgb, var(--bg) 72%, transparent); box-shadow:0 10px 34px -22px rgba(0,0,0,.45)}
+  .hero{padding:88px 0 34px}
+  h1{font-size:clamp(44px,6.4vw,74px); letter-spacing:-.035em}
+  h1 .hi{background:linear-gradient(92deg,var(--out),#ffcf7d); -webkit-background-clip:text; background-clip:text; color:transparent}
+  h1 .en{background:linear-gradient(92deg,var(--in),#7deef0); -webkit-background-clip:text; background-clip:text; color:transparent}
+  .lede{font-size:19.5px}
+  .pill{backdrop-filter:blur(10px); box-shadow:0 8px 24px -16px rgba(0,0,0,.5)}
+  .btn{border-radius:14px; padding:14px 24px; box-shadow:0 14px 30px -16px rgba(0,0,0,.55)}
+  .btn-solid{background:linear-gradient(135deg,var(--in),#0a5f68); color:#fff; border:none}
+  .btn-solid:hover{opacity:1; transform:translateY(-2px)}
+  .btn-ghost{backdrop-filter:blur(8px)}
+  .btn-ghost:hover{transform:translateY(-2px)}
+  .app{border-radius:24px; transform:perspective(1200px) rotateY(-4deg) rotateX(1.5deg); transition:transform .5s ease; box-shadow:0 44px 90px -34px rgba(0,0,0,.65), 0 0 0 1px color-mix(in srgb, var(--in) 26%, transparent), 0 0 90px -30px var(--in)}
+  .app:hover{transform:none}
+  .strip{margin-top:54px; border-block:1px solid var(--line); background:color-mix(in srgb, var(--surface) 62%, transparent); backdrop-filter:blur(12px)}
+  section{padding:84px 0}
+  h2{font-size:clamp(30px,4vw,44px); letter-spacing:-.03em}
+  .feat,.dir-card,.step,.panel,.faq details{border-radius:20px; box-shadow:0 22px 46px -30px rgba(0,0,0,.5); transition:transform .25s ease, box-shadow .25s ease}
+  .feat:hover,.dir-card:hover,.step:hover{transform:translateY(-4px)}
+  .final{border-radius:28px; padding:64px 28px; background:radial-gradient(640px 320px at 20% 0%, color-mix(in srgb, var(--in) 26%, transparent), transparent 62%), radial-gradient(640px 320px at 85% 100%, color-mix(in srgb, var(--out) 24%, transparent), transparent 62%), var(--surface); border:1px solid var(--line); box-shadow:var(--shadow)}
+  footer{border-top:1px solid var(--line); backdrop-filter:blur(10px)}
+  @keyframes rise{from{opacity:0; transform:translateY(22px)} to{opacity:1; transform:none}}
+  .hero-grid>*{animation:rise .8s ease both}
+  .hero-grid>*:nth-child(2){animation-delay:.14s}
+  @media (prefers-reduced-motion: reduce){ .hero-grid>*{animation:none} .app{transform:none} .btn,.feat,.dir-card,.step{transition:none} }
+  @media (max-width:920px){ .hero{padding-top:48px} .app{transform:none} section{padding:60px 0} }
 </style>
 </head>
 <body>
@@ -323,7 +355,7 @@ export const XTRANSLATE_HTML = `<!doctype html>
 <header class="hero" id="top">
   <div class="wrap hero-grid">
     <div>
-      <span class="pill"><span class="dot" aria-hidden="true"></span> Windows 10 / 11 · Zero-driver mode · v0.1.0</span>
+      <span class="pill"><span class="dot" aria-hidden="true"></span> Windows 10 / 11 · Zero-driver mode · Microsoft Store certification</span>
       <h1>Speak <span class="hi">Hindi</span>.<br />They hear <span class="en">English</span>.<br />Live.</h1>
       <p class="lede">Xtranslate is a lightweight <strong>real-time voice &amp; live-caption translator</strong> for Windows, built in Rust and powered by the Gemini Live API. It captures your mic and your system audio directly — <strong>no VB-CABLE, no Voicemeeter, no audio routing setup</strong> — and translates both directions as the conversation happens.</p>
       <div class="cta-row">
@@ -496,7 +528,7 @@ export const XTRANSLATE_HTML = `<!doctype html>
       <div class="sec-head">
         <p class="kicker">Install</p>
         <h2>Running in about two minutes.</h2>
-        <p>Xtranslate is early (v0.1.0) and currently builds from source. MSIX packaging files for the Microsoft Store are included in the repo.</p>
+        <p>Xtranslate 1.0 is in <strong>Microsoft Store certification</strong> right now. Until it goes live there, you can build it from source in about two minutes.</p>
       </div>
       <div class="install-grid">
         <div class="req">
@@ -592,7 +624,7 @@ cargo run --release</pre>
         </details>
         <details>
           <summary>Is it on the Microsoft Store yet?</summary>
-          <p>Not yet. The repo includes the <strong>MSIX manifest and privacy policy</strong> for Store packaging, plus a WiX installer definition — for now, building from source with <span class="mono">cargo run --release</span> is the way in.</p>
+          <p>Almost — <strong>Xtranslate 1.0 is in Microsoft Store certification</strong>. Once it passes, it will be a one-click install from the Store. Until then, building from source with <span class="mono">cargo run --release</span> is the way in.</p>
         </details>
       </div>
 
@@ -614,7 +646,7 @@ cargo run --release</pre>
     <a href="https://github.com/er-sunny-me/x-live-Translator.git" target="_blank" rel="noopener">GitHub repo</a>
     <a href="#privacy">Privacy</a>
     <a href="#virtual-mic">Virtual Mic</a>
-    <span class="right">Built by er-sunny-me · Rust + Gemini Live API</span>
+    <a href="https://zero0.in/">Xyz RPC</a><span class="right">Built by er-sunny-me · Rust + Gemini Live API · hello@nexusbot.in</span>
   </div>
 </footer>
 

@@ -85,7 +85,7 @@ test("robots and sitemap point at the public pages", async () => {
   assert.match(robots, /Sitemap: https:\/\/nexusbot\.in\/sitemap\.xml/);
   assert.match(robots, /Disallow: \/api\//);
   const sitemap = await sitemapXml("https://nexusbot.in").text();
-  for (const path of ["/rpc", "/about", "/privacy", "/terms"])
+  for (const path of ["/about", "/privacy", "/terms"])
     assert.ok(sitemap.includes(`<loc>https://nexusbot.in${path}</loc>`));
 });
 
@@ -105,8 +105,8 @@ test("xtranslate page is the real website on nexusbot", async () => {
   assert.match(page, /github\.com\/er-sunny-me\/x-live-Translator/);
   assert.match(page, /rel="canonical" href="https:\/\/nexusbot\.in\/"/);
   assert.match(page, /property="og:url" content="https:\/\/nexusbot\.in\/"/);
-  assert.ok(!page.includes("zero0.in"));
-  assert.match(DASHBOARD_HTML, /href="\/">Xtranslate<\/a>/);
+  assert.match(page, /Microsoft Store certification/); assert.match(page, /https:\/\/zero0\.in\//);
+  assert.match(DASHBOARD_HTML, /href="https:\/\/nexusbot\.in\/">Xtranslate<\/a>/);
 });
 
 test("RPC landing premium sections present", async () => {

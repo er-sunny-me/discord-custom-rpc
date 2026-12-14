@@ -91,8 +91,8 @@ function page({ title, description, origin, path, image, body }) {
 <meta name="theme-color" content="#100f20">
 <style>${CSS}</style></head><body>
 <header class="topbar"><div class="topbar-in">
-<a class="logo" href="/rpc">${mascot}Xyz RPC</a>
-<nav><a href="/">Xtranslate</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/rpc">Open dashboard</a></nav>
+<a class="logo" href="https://zero0.in/">${mascot}Xyz RPC</a>
+<nav><a href="/">Xtranslate</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://zero0.in/">Open dashboard</a></nav>
 </div></header>
 <main>${body}</main>
 ${FOOTER}
@@ -154,7 +154,7 @@ export function sharePage(view, origin, path, nowMs = Date.now()) {
       </div>
     </div>
     <p class="share-note">This status stays live 24/7 with Xyz RPC — even when ${esc(view.display_name)}'s PC is off. It's free and open source.</p>
-    <p class="center"><a class="cta" href="/rpc">Make your own free status →</a></p>`,
+    <p class="center"><a class="cta" href="https://zero0.in/">Make your own free status →</a></p>`,
   }));
 }
 
@@ -167,7 +167,7 @@ export function shareNotFoundPage(origin, path) {
     body: `<div class="center">
       <h1>This status isn't shared</h1>
       <p class="share-note">The link may be wrong, or its owner hasn't turned their public share page on. Share pages are off by default — nobody's status is public unless they choose it.</p>
-      <p><a class="cta" href="/rpc">Make your own free status →</a></p>
+      <p><a class="cta" href="https://zero0.in/">Make your own free status →</a></p>
     </div>`,
   }), 404);
 }
@@ -252,7 +252,7 @@ export function aboutPage(origin) {
 </ul>
 <h2>Free and open source</h2>
 <p>Xyz RPC is free and open source under GPLv3. Sign in with Discord, pick an activity, press Start — that's it. No password, no user tokens, no selfbot: official Discord OAuth only. Read the code or host your own copy at <a href="https://github.com/er-sunny-me/xyz-rpc">github.com/er-sunny-me/xyz-rpc</a>.</p>
-<p><a class="cta" href="/rpc">Make your own free status →</a></p>`,
+<p><a class="cta" href="https://zero0.in/">Make your own free status →</a></p>`,
   }));
 }
 
@@ -269,7 +269,7 @@ export function robotsTxt(origin) {
 }
 
 export function sitemapXml(origin) {
-  const urls = ["/", "/rpc", "/about", "/privacy", "/terms"];
+  const urls = ["/", "/about", "/privacy", "/terms"];
   return new Response(
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
     + urls.map((u) => `  <url><loc>${origin}${u}</loc></url>`).join("\n")
