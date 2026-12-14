@@ -118,11 +118,21 @@ push + live verify. Count yahan badhta rahega.
     slug or URL (v2.48.0).
 56. **RubyGems downloads** real total + version downloads (v2.48.0).
 
-**Count: 51/50 live-verified** (v2.47.0, 15 Dec 02:58 IST) **+ 5
-shipped pending live verify** (v2.48.0 `bee1109` push 15 Dec ~03:24
-IST, cloud 173 + python 230 tests pass; 03:30 IST tak zero0/nexusbot
-dono 200 + /api/health ok, par `useMastodonStatus` marker deploy lag
-se abhi nahi aaya — agle run me marker milte hi count 56/50 karna).
+57. **GitLab project stars** public API, real stars + forks,
+    group/project or URL, nested subgroups (v2.49.0).
+58. **Packagist downloads** real total + monthly, vendor/package
+    or URL (v2.49.0).
+59. **NuGet downloads** real total + version, exact id match
+    verified, id or URL (v2.49.0).
+60. **Homebrew installs** real 30-day install count, formula
+    name or URL (v2.49.0).
+61. **Codeberg followers** public API, real followers +
+    following, username or URL (v2.49.0).
+
+**Count: 61/50 live-verified** (v2.49.0 `6055c89`, 15 Dec 03:58 IST
+`useGitLabStatus` marker zero0.in par mila, zero0 + nexusbot dono
+200, /api/health ok; v2.48.0 bhi isi run me verify hua — 52-56
+confirm. Cloud 180 + python 230 tests pass.)
 Target pura; 8 baje tak sirf asli 10/10.
 
 ## Queue (next batches)
