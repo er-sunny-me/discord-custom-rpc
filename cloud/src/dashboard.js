@@ -1545,12 +1545,11 @@ function updateThumbs(c){
   }
 }
 
-// Mirror of server normalizeButtonLabel for the live preview: Discord
-// buttons are text-only, so known names get an emoji prefix as icon.
+// Mirror of server normalizeButtonLabel for the live preview: proper
+// plain names, no emoji prefix.
 function previewBtnLabel(label,url){
   const raw=String(label||"").trim();
   const aliases={yt:"YouTube",youtube:"YouTube",github:"GitHub",gh:"GitHub",discord:"Discord",twitter:"X",x:"X",insta:"Instagram",instagram:"Instagram",twitch:"Twitch",website:"Website",site:"Website",steam:"Steam",spotify:"Spotify",linkedin:"LinkedIn",telegram:"Telegram"};
-  const emoji={YouTube:"▶️",GitHub:"🐙",Discord:"💬",X:"𝕏",Instagram:"📸",Twitch:"🟣",Website:"🌐",Steam:"🎮",Spotify:"🎵",Telegram:"✈️",LinkedIn:"💼"};
   const key=raw.toLowerCase().replace(/[^a-z]/g,"");
   let name=aliases[key];
   if(!name&&(!raw||raw.length<=3||/^(link|click|click here|open|visit|go|here|profile|channel|page)$/i.test(raw))){
@@ -1559,7 +1558,7 @@ function previewBtnLabel(label,url){
       for(const [d,n] of domains)if(h===d||h.endsWith("."+d)){name=n;break;}
     }catch(e){}
   }
-  return name?(emoji[name]+" "+name):raw;
+  return name||raw;
 }
 
 function preview(){

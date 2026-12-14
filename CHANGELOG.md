@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.35.4 — 2026-12-14
+
+- **Button emoji removed:** button labels are plain proper names again
+  (YouTube, GitHub) — no emoji prefix anywhere (Copilot, dashboard
+  preview, presence, heartbeat self-heal turns old "▶️ YouTube" back
+  into "YouTube").
+
 ## v2.35.3 — 2026-12-14
 
 - **Button emoji icons:** Discord activity buttons are text-only (no
