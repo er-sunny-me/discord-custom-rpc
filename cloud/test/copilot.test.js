@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {CopilotQuota} from "../src/quota.js";
 import {copilot} from "../src/copilot.js";
-import {parsePlan} from "../src/plan.js";
+import {parsePlan,parseButtonRequest} from "../src/plan.js";
 
 function fixture(){
   const calls=[],stores=new Map();
@@ -110,4 +110,23 @@ test("Plan parser rejects invented links, unsupported actions and bad platform n
   plan.patch={buttons:[{label:"Watch",url}]};
   assert.throws(()=>parsePlan({response:plan}));
   assert.equal(parsePlan({response:plan},new Set([url])).patch.buttons[0].url,url);
+  // Model-rewritten links (www / trailing slash) verify as the user's link.
+  plan.patch={buttons:[{label:"Watch",url:"https://www.example.com/channel/"}]};
+  assert.equal(parsePlan({response:plan},new Set([url])).patch.buttons[0].url,url);
+});
+
+test("Button requests parse locally without the AI model (X's exact message)",async()=>{
+  const message="add button yt \nhttps://www.youtube.com/@xyzzz-ai\n\ngithub https://github.com/er-sunny-me";
+  assert.deepEqual(parseButtonRequest(message,[]).patch.buttons,[
+    {label:"YouTube",url:"https://www.youtube.com/@xyzzz-ai"},
+    {label:"GitHub",url:"https://github.com/er-sunny-me"}]);
+  const {request,calls}=fixture();
+  const res=await request("1","chat",{message});
+  assert.equal(res.status,200);
+  assert.deepEqual((await res.json()).plan.patch.buttons,[
+    {label:"YouTube",url:"https://www.youtube.com/@xyzzz-ai"},
+    {label:"GitHub",url:"https://github.com/er-sunny-me"}]);
+  assert.equal(calls.length,0);
+  assert.equal(parseButtonRequest("GTA 5 laga do PS5 par",[]),null);
+  assert.equal(parseButtonRequest("add button yt",[]),null);
 });

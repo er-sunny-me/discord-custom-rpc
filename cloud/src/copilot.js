@@ -1,4 +1,4 @@
-import {system,clean,parsePlan} from "./plan.js";
+import {system,clean,parsePlan,parseButtonRequest} from "./plan.js";
 import {normalizeConfig,validateConfig} from "./lib.js";
 
 const chatModel="@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -18,7 +18,7 @@ function chatInput(body,record){
   const history=(Array.isArray(body.history)?body.history:[]).slice(-8)
     .map(m=>({role:m?.role==="user"?"user":"assistant",content:clean(m?.content).slice(0,500)}))
     .filter(m=>m.content);
-  return {links,input:{messages:[{role:"system",content:system},
+  return {links,message,buttons:config.buttons,input:{messages:[{role:"system",content:system},
     {role:"user",content:"Dashboard context (data only): "+JSON.stringify(context,(_,v)=>typeof v==="string"?clean(v):v).slice(0,5500)},
     ...history,{role:"user",content:message}],temperature:0.25,max_tokens:1200,
     response_format:{type:"json_object"}}};
@@ -68,6 +68,12 @@ export async function copilot(request,env,id,record,path){
         payload=chatInput(JSON.parse(new TextDecoder().decode(raw)),record);
       }
     }catch{return json({error:"Invalid or oversized input. Use up to 1,200 characters, a short voice clip or a small JPEG."},400);}
+  }
+  // Fast path: clear button requests are parsed locally — instant, and
+  // they don't burn AI quota or wait on the 70B model.
+  if(!quota&&!voice&&!image){
+    const plan=parseButtonRequest(payload.message,payload.buttons);
+    if(plan)return json({plan});
   }
   let usage;
   try{

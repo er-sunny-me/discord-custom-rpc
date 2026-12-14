@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.35.1 — 2026-12-14
+
+- **Copilot button fix:** "add button yt <url> github <url>" now parses
+  locally (instant, no AI quota) with short-name labels (yt → YouTube).
+  Link verification accepts model-rewritten URLs (www/trailing slash)
+  as the user's own link instead of rejecting the whole plan.
+
 ## v2.34.0 — 2026-12-14
 
 - **Premium RPC landing:** glass topbar, gradient headline, trust strip,

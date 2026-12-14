@@ -10,10 +10,62 @@ export const object=v=>v&&typeof v==="object"&&!Array.isArray(v);
 const text=(v,n=150)=>typeof v==="string"?v.trim().slice(0,n):"";
 export const clean=v=>text(v,1200).replace(/\b(?:Bearer\s+\S+|[A-Za-z0-9_-]{23,}\.[\w-]{5,}\.[\w-]{20,}|(?:sk-|AIza)[\w-]{18,})/gi,"[redacted]");
 
+// AI models often rewrite a user link slightly (trailing slash, www,
+// http vs https). Verification must accept those as the same link and
+// restore the user's exact URL instead of rejecting the whole plan.
+export function linkKey(value){
+  try{
+    const u=new URL(value);
+    return u.hostname.replace(/^www\./i,"").toLowerCase()+u.pathname.replace(/\/+$/,"")+u.search;
+  }catch{return String(value||"").trim().toLowerCase().replace(/\/+$/,"");}
+}
+function matchLink(value,links){
+  if(links.has(value))return value;
+  const key=linkKey(value);
+  for(const link of links)if(linkKey(link)===key)return link;
+  return "";
+}
+
+const BUTTON_LABELS={yt:"YouTube",youtube:"YouTube",github:"GitHub",gh:"GitHub",
+  discord:"Discord",twitch:"Twitch",insta:"Instagram",instagram:"Instagram",
+  twitter:"Twitter",x:"X",website:"Website",site:"Website",steam:"Steam",
+  spotify:"Spotify",linkedin:"LinkedIn",telegram:"Telegram"};
+function labelFor(raw,url){
+  const words=raw.toLowerCase().replace(/[^a-z0-9 ]+/g," ").split(/\s+/)
+    .filter(w=>w&&!["add","set","button","buttons","and","the","a","an","lagao","laga","do","kar","karo","please","link","url","profile"].includes(w));
+  for(const w of words)if(BUTTON_LABELS[w])return BUTTON_LABELS[w];
+  if(words.length)return words.join(" ").replace(/\b\w/g,c=>c.toUpperCase()).slice(0,32);
+  try{
+    const host=new URL(url).hostname.replace(/^www\./,"").split(".")[0];
+    return BUTTON_LABELS[host]||host.replace(/\b\w/g,c=>c.toUpperCase()).slice(0,32);
+  }catch{return "Link";}
+}
+// Deterministic fast path: "add button yt <url> github <url>" never needs
+// the AI model. Returns a plan, or null to fall through to the model.
+export function parseButtonRequest(message,existing=[]){
+  const text=String(message||"");
+  if(!/\bbuttons?\b/i.test(text))return null;
+  const urls=[...text.matchAll(/https?:\/\/[^\s<>"']+/gi)];
+  if(!urls.length||urls.length>2)return null;
+  const rest=text.replace(/https?:\/\/[^\s<>"']+/gi," ");
+  if(/\b(game|play|status|details|party|timer|profile save|quiet|rotat\w*|schedule|stop|start|live)\b/i.test(rest))return null;
+  const added=urls.map((m,i)=>{
+    const from=i?urls[i-1].index+urls[i-1][0].length:0;
+    return {label:labelFor(text.slice(from,m.index),m[0]),url:m[0].replace(/[),.]+$/,"")};
+  });
+  const merged=[...added];
+  for(const b of existing||[]){
+    if(merged.length>=2)break;
+    if(b?.label&&b?.url&&!merged.some(x=>linkKey(x.url)===linkKey(b.url)||x.label.toLowerCase()===b.label.toLowerCase()))merged.push({label:b.label,url:b.url});
+  }
+  return {reply:"Buttons ready: "+added.map(b=>b.label).join(" + ")+". Preview dekh kar Apply kar do.",
+    action:"update",patch:{buttons:merged},game:"",app:"",city:"",profile:"",profiles:[],ideas:[],memory:""};
+}
+
 function patchOf(input,links){
   if(!object(input))throw Error("Invalid patch");
   const patch={};
-  for(const [k,v] of Object.entries(input)){
+  for(let [k,v] of Object.entries(input)){
     if(!Object.hasOwn(DEFAULT_CONFIG,k)||k==="place"||v==null)continue;
     const type=typeof DEFAULT_CONFIG[k];
     if(typeof v!==type||Array.isArray(v)!==Array.isArray(DEFAULT_CONFIG[k]))throw Error("Invalid field");
@@ -22,8 +74,19 @@ function patchOf(input,links){
     if(k==="platform"&&!Object.hasOwn(PLATFORMS,v))throw Error("Unknown platform");
     if(k==="type"&&!Object.hasOwn(ACTIVITY_TYPES,v))throw Error("Unknown type");
     if(k==="mode"&&!["rpc","custom","both"].includes(v))throw Error("Unknown mode");
-    if(["large_image","small_image","stream_url"].includes(k)&&v&&!links.has(v))throw Error("Unknown URL");
-    if(k==="buttons"&&(v.length>2||v.some(b=>!object(b)||typeof b.label!=="string"||!links.has(b.url))))throw Error("Unknown button");
+    if(["large_image","small_image","stream_url"].includes(k)&&v){
+      const matched=matchLink(v,links);
+      if(!matched)throw Error("Unknown URL");
+      v=matched;
+    }
+    if(k==="buttons"){
+      if(v.length>2)throw Error("Unknown button");
+      v=v.map(b=>{
+        const url=object(b)&&typeof b.label==="string"&&b.label.trim()?matchLink(b.url,links):"";
+        if(!url)throw Error("Unknown button");
+        return {label:b.label.trim().slice(0,32),url};
+      });
+    }
     if(k==="rotator"&&v.entries){
       if(!Array.isArray(v.entries)||v.entries.length>20)throw Error("Invalid rotation");
       v.entries=v.entries.map(e=>{
