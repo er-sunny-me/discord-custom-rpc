@@ -14,7 +14,9 @@ import {
   parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads,
   parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed,
   parseHackerNewsUser, parsePyPiDownloads, parseCratesIo,
-  parseDockerHub, parseWikipediaUser,
+  parseDockerHub, parseWikipediaUser, parseMastodonStatus,
+  parseHuggingFaceOverview, parseFirefoxAddon,
+  parseWordPressPlugin, parseRubyGems,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1517,4 +1519,64 @@ test("parseWikipediaUser edits + since, missing -> null", () => {
   assert.equal(w.url, "https://en.wikipedia.org/wiki/User:Jimbo_Wales");
   assert.equal(parseWikipediaUser({ query: { users: [
     { name: "Nobody", missing: "" }] } }), null);
+});
+
+test("parseMastodonStatus strips html, skips private, junk -> null", () => {
+  const account = { acct: "you@mastodon.social", display_name: "You",
+    avatar: "https://cdn.example/a.png",
+    url: "https://mastodon.social/@you" };
+  const m = parseMastodonStatus(account, [
+    { visibility: "private", content: "<p>secret</p>" },
+    { visibility: "public", content: "<p>Hello &amp; welcome</p>",
+      favourites_count: 7, reblogs_count: 2,
+      url: "https://mastodon.social/@you/123" },
+  ]);
+  assert.equal(m.text, "Hello & welcome");
+  assert.equal(m.favourites, 7);
+  assert.equal(m.url, "https://mastodon.social/@you/123");
+  assert.equal(parseMastodonStatus(account, []), null);
+  assert.equal(parseMastodonStatus(null, []), null);
+});
+
+test("parseHuggingFaceOverview counts + url, error -> null", () => {
+  const h = parseHuggingFaceOverview({ fullname: "Google",
+    numFollowers: 78932, numModels: 1140, numDatasets: 78,
+    numSpaces: 26 }, "google");
+  assert.equal(h.followers, 78932);
+  assert.equal(h.models, 1140);
+  assert.equal(h.url, "https://huggingface.co/google");
+  assert.equal(parseHuggingFaceOverview(
+    { error: "This user does not exist" }, "nope"), null);
+});
+
+test("parseFirefoxAddon daily users + rating, junk -> null", () => {
+  const f = parseFirefoxAddon({ slug: "ublock-origin",
+    name: { "en-US": "uBlock Origin" },
+    average_daily_users: 11807063, weekly_downloads: 233099,
+    ratings: { average: 4.8021 } });
+  assert.equal(f.name, "uBlock Origin");
+  assert.equal(f.daily_users, 11807063);
+  assert.equal(f.rating, 4.8);
+  assert.equal(f.url,
+    "https://addons.mozilla.org/firefox/addon/ublock-origin/");
+  assert.equal(parseFirefoxAddon({ slug: "x" }), null);
+});
+
+test("parseWordPressPlugin installs + rating, junk -> null", () => {
+  const w = parseWordPressPlugin({ slug: "akismet",
+    name: "Akismet Anti-spam", active_installs: 5000000,
+    rating: 94, version: "5.7.2" });
+  assert.equal(w.active_installs, 5000000);
+  assert.equal(w.rating, 94);
+  assert.equal(w.url, "https://wordpress.org/plugins/akismet/");
+  assert.equal(parseWordPressPlugin({ error: "Plugin not found." }),
+    null);
+});
+
+test("parseRubyGems downloads + version, junk -> null", () => {
+  const g = parseRubyGems({ name: "rails", downloads: 832091590,
+    version_downloads: 9124642, version: "8.1.4.1" });
+  assert.equal(g.downloads, 832091590);
+  assert.equal(g.url, "https://rubygems.org/gems/rails");
+  assert.equal(parseRubyGems({ name: "x" }), null);
 });

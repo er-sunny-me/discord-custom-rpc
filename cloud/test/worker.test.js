@@ -766,3 +766,68 @@ test("HackerNews/PyPI/crates/Docker/Wikipedia lookup routes",async t=>{
   assert.equal(wk.wikipedia.edits,15168);
   assert.equal((await get("/api/wikipedia?user=Nobody")).status,404);
 });
+
+test("Mastodon/HuggingFace/Firefox/WordPress/RubyGems lookup routes",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("10");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("mastodon.social/api/v1/accounts/lookup"))
+      return url.includes("acct=you")
+        ? Response.json({id:"42",acct:"you@mastodon.social",
+            display_name:"You",url:"https://mastodon.social/@you"})
+        : Response.json({error:"Record not found"},{status:404});
+    if(url.includes("mastodon.social/api/v1/accounts/42/statuses"))
+      return Response.json([{visibility:"public",
+        content:"<p>Latest &amp; greatest</p>",favourites_count:3,
+        reblogs_count:1,url:"https://mastodon.social/@you/9"}]);
+    if(url.includes("huggingface.co/api/users/"))
+      return url.includes("/google/")
+        ? Response.json({error:"This user does not exist"},{status:404})
+        : Response.json({error:"no"},{status:404});
+    if(url.includes("huggingface.co/api/organizations/"))
+      return url.includes("/google/")
+        ? Response.json({fullname:"Google",numFollowers:78932,
+            numModels:1140,numDatasets:78,numSpaces:26})
+        : Response.json({error:"no"},{status:404});
+    if(url.includes("addons.mozilla.org/api"))
+      return url.includes("ublock-origin")
+        ? Response.json({slug:"ublock-origin",
+            name:{"en-US":"uBlock Origin"},
+            average_daily_users:11807063,weekly_downloads:233099,
+            ratings:{average:4.8}})
+        : Response.json({detail:"Not found."},{status:404});
+    if(url.includes("api.wordpress.org"))
+      return url.includes("akismet")
+        ? Response.json({slug:"akismet",name:"Akismet",
+            active_installs:5000000,rating:94,version:"5.7.2"})
+        : Response.json({error:"Plugin not found."});
+    if(url.includes("rubygems.org/api"))
+      return url.includes("/rails.json")
+        ? Response.json({name:"rails",downloads:832091590,
+            version_downloads:9124642,version:"8.1.4.1"})
+        : new Response("not found",{status:404});
+    return new Response("nope",{status:404});
+  });
+  const ma=await (await get("/api/mastodon?handle="
+    +encodeURIComponent("@you@mastodon.social"))).json();
+  assert.equal(ma.mastodon.text,"Latest & greatest");
+  assert.equal((await get("/api/mastodon?handle="
+    +encodeURIComponent("@you@localhost"))).status,400);
+  assert.equal((await get("/api/mastodon?handle=you")).status,400);
+  const hf=await (await get("/api/huggingface?name=google")).json();
+  assert.equal(hf.huggingface.followers,78932);
+  assert.equal((await get("/api/huggingface?name=nope-user-xyz")).status,404);
+  const ff=await (await get("/api/firefox?addon="
+    +encodeURIComponent("https://addons.mozilla.org/en-US/firefox/addon/ublock-origin/"))).json();
+  assert.equal(ff.firefox.daily_users,11807063);
+  assert.equal((await get("/api/firefox?addon=nope-addon-xyz")).status,404);
+  const wp=await (await get("/api/wordpress?plugin=akismet")).json();
+  assert.equal(wp.wordpress.active_installs,5000000);
+  assert.equal((await get("/api/wordpress?plugin=nope-plugin-xyz")).status,404);
+  const rg=await (await get("/api/rubygems?gem=rails")).json();
+  assert.equal(rg.rubygems.downloads,832091590);
+  assert.equal((await get("/api/rubygems?gem=nope-gem-xyz")).status,404);
+});

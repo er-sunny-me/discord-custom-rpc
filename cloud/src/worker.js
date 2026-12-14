@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -1329,6 +1329,141 @@ if (path === "/api/weather" && request.method === "GET") {
         const wikipedia = parseWikipediaUser(await r.json().catch(() => null));
         if (!wikipedia) return json({ error: "Wikipedia user not found." }, 404);
         return json({ wikipedia });
+      }
+
+
+      if (path === "/api/mastodon" && request.method === "GET") {
+        // Newest real public Mastodon post. Handle: @user@instance.tld
+        // (instance is user-supplied, so it goes through the same
+        // public-https SSRF guard as webhook/backup URLs).
+        const handle = (url.searchParams.get("handle") || "").trim()
+          .replace(/^@/, "");
+        const m = /^([A-Za-z0-9_.-]{1,64})@([A-Za-z0-9.-]{3,253})$/
+          .exec(handle);
+        if (!m || validatePublicHttpsUrl("https://" + m[2]).error)
+          return json({ error: "Enter your Mastodon handle (e.g. @you@mastodon.social)." }, 400);
+        const [, user, instance] = m;
+        const head = { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+          cf: { cacheTtl: 300, cacheEverything: true } };
+        const lr = await fetch("https://" + instance
+          + "/api/v1/accounts/lookup?acct=" + encodeURIComponent(user),
+          head).catch(() => null);
+        if (lr?.status === 404)
+          return json({ error: "Mastodon account not found on that instance." }, 404);
+        if (!lr?.ok)
+          return json({ error: "Mastodon lookup unavailable right now." }, 502);
+        const account = await lr.json().catch(() => null);
+        if (!account?.id)
+          return json({ error: "Mastodon account not found on that instance." }, 404);
+        const sr = await fetch("https://" + instance + "/api/v1/accounts/"
+          + encodeURIComponent(account.id)
+          + "/statuses?limit=5&exclude_replies=true&exclude_reblogs=true",
+          head).catch(() => null);
+        if (!sr?.ok)
+          return json({ error: "Mastodon lookup unavailable right now." }, 502);
+        const mastodon = parseMastodonStatus(account,
+          await sr.json().catch(() => null));
+        if (!mastodon)
+          return json({ error: "No public posts found on that Mastodon account." }, 404);
+        return json({ mastodon });
+      }
+
+      if (path === "/api/huggingface" && request.method === "GET") {
+        // Real Hugging Face followers + model/space counts (public
+        // API, no key). Works for a user or an organization name.
+        const name = (url.searchParams.get("name") || "").trim()
+          .replace(/^https?:\/\/huggingface\.co\//, "").replace(/\/+$/, "");
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name))
+          return json({ error: "Enter a Hugging Face username or organization." }, 400);
+        const head = { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+          cf: { cacheTtl: 3600, cacheEverything: true } };
+        let r = await fetch("https://huggingface.co/api/users/"
+          + encodeURIComponent(name) + "/overview", head)
+          .catch(() => null);
+        if (r?.status === 404 || r?.status === 400)
+          r = await fetch("https://huggingface.co/api/organizations/"
+            + encodeURIComponent(name) + "/overview", head)
+            .catch(() => null);
+        if (r?.status === 404 || r?.status === 400)
+          return json({ error: "Hugging Face user or organization not found." }, 404);
+        if (!r?.ok)
+          return json({ error: "Hugging Face lookup unavailable right now." }, 502);
+        const huggingface = parseHuggingFaceOverview(
+          await r.json().catch(() => null), name);
+        if (!huggingface)
+          return json({ error: "Hugging Face user or organization not found." }, 404);
+        return json({ huggingface });
+      }
+
+      if (path === "/api/firefox" && request.method === "GET") {
+        // Real Firefox add-on daily users + weekly downloads (AMO
+        // public API, no key). Accepts a slug or an AMO URL.
+        const slug = (url.searchParams.get("addon") || "").trim()
+          .replace(/^https?:\/\/addons\.mozilla\.org\/(?:[a-z-]+\/)?firefox\/addon\//i, "")
+          .replace(/\/+$/, "").toLowerCase();
+        if (!/^[a-z0-9][a-z0-9._-]{0,127}$/.test(slug))
+          return json({ error: "Enter a Firefox add-on slug or AMO URL." }, 400);
+        const r = await fetch(
+          "https://addons.mozilla.org/api/v5/addons/addon/"
+          + encodeURIComponent(slug) + "/",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Firefox add-on not found." }, 404);
+        if (!r?.ok)
+          return json({ error: "Firefox add-on lookup unavailable right now." }, 502);
+        const firefox = parseFirefoxAddon(
+          await r.json().catch(() => null));
+        if (!firefox)
+          return json({ error: "Firefox add-on not found." }, 404);
+        return json({ firefox });
+      }
+
+      if (path === "/api/wordpress" && request.method === "GET") {
+        // Real WordPress plugin active installs + rating
+        // (WordPress.org public API, no key). Slug or plugin URL.
+        const slug = (url.searchParams.get("plugin") || "").trim()
+          .replace(/^https?:\/\/wordpress\.org\/plugins\//i, "")
+          .replace(/\/+$/, "").toLowerCase();
+        if (!/^[a-z0-9][a-z0-9._-]{0,127}$/.test(slug))
+          return json({ error: "Enter a WordPress plugin slug or URL." }, 400);
+        const r = await fetch("https://api.wordpress.org/plugins/info/1.2/"
+          + "?action=plugin_information&request%5Bslug%5D="
+          + encodeURIComponent(slug),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (!r?.ok)
+          return json({ error: "WordPress plugin lookup unavailable right now." }, 502);
+        const wordpress = parseWordPressPlugin(
+          await r.json().catch(() => null));
+        if (!wordpress)
+          return json({ error: "WordPress plugin not found." }, 404);
+        return json({ wordpress });
+      }
+
+      if (path === "/api/rubygems" && request.method === "GET") {
+        // Real RubyGems total + current-version download counts
+        // (public API, no key).
+        const gem = (url.searchParams.get("gem") || "").trim()
+          .replace(/^https?:\/\/rubygems\.org\/gems\//i, "")
+          .replace(/\/+$/, "");
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(gem))
+          return json({ error: "Enter a RubyGems gem name." }, 400);
+        const r = await fetch("https://rubygems.org/api/v1/gems/"
+          + encodeURIComponent(gem) + ".json",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Gem not found on RubyGems." }, 404);
+        if (!r?.ok)
+          return json({ error: "RubyGems lookup unavailable right now." }, 502);
+        const rubygems = parseRubyGems(await r.json().catch(() => null));
+        if (!rubygems)
+          return json({ error: "Gem not found on RubyGems." }, 404);
+        return json({ rubygems });
       }
 
       if (path === "/api/city" && request.method === "GET") {

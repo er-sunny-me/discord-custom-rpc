@@ -189,3 +189,12 @@ test("hackernews, pypi, crates, docker, wikipedia ship in dashboard",()=>{
     /Wikipedia edits/,/useWikipediaStatus/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("mastodon, huggingface, firefox, wordpress, rubygems ship in dashboard",()=>{
+  for(const marker of [/Mastodon latest post/,/useMastodonStatus/,
+    /Hugging Face creator/,/useHuggingFaceStatus/,
+    /Firefox add-on users/,/useFirefoxStatus/,
+    /WordPress plugin installs/,/useWordPressStatus/,
+    /RubyGems downloads/,/useRubyGemsStatus/])
+    assert.match(DASHBOARD_HTML,marker);
+});

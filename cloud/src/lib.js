@@ -1715,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.47.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.48.0" },
       });
     case "ping":
       return reply({});
@@ -2287,5 +2287,111 @@ export function parseWikipediaUser(json) {
     since: year,
     url: "https://en.wikipedia.org/wiki/User:"
       + encodeURIComponent(String(u.name).replace(/ /g, "_")),
+  };
+}
+
+/** Strip HTML tags + basic entities from public API text fields. */
+function stripHtmlText(html) {
+  return String(html || "")
+    .replace(/<br\s*\/?>/gi, " ").replace(/<\/p>/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+
+/** Mastodon account + statuses JSON -> newest real public post, or
+ * null. Replies/reblogs are excluded by the worker query; private
+ * (non-public) statuses are skipped here too. */
+export function parseMastodonStatus(account, statuses) {
+  if (!account || typeof account !== "object" || !account.acct)
+    return null;
+  const post = (Array.isArray(statuses) ? statuses : [])
+    .find((st) => st && st.visibility === "public"
+      && stripHtmlText(st.content));
+  if (!post) return null;
+  return {
+    handle: String(account.acct).slice(0, 128),
+    name: String(account.display_name || account.username || "")
+      .slice(0, 64),
+    text: stripHtmlText(post.content).slice(0, MAX_TEXT),
+    favourites: Number.isFinite(post.favourites_count)
+      ? post.favourites_count : 0,
+    reblogs: Number.isFinite(post.reblogs_count)
+      ? post.reblogs_count : 0,
+    avatar: /^https:\/\//.test(account.avatar || "")
+      ? account.avatar : "",
+    url: /^https:\/\//.test(post.url || "") ? post.url.slice(0, 500)
+      : (/^https:\/\//.test(account.url || "")
+        ? account.url.slice(0, 500) : ""),
+  };
+}
+
+/** Hugging Face user/org overview JSON -> real followers + counts.
+ * The user overview has no name field, so the requested name is
+ * passed in and used for the profile URL. */
+export function parseHuggingFaceOverview(json, name) {
+  if (!json || typeof json !== "object" || json.error || !name
+    || !Number.isFinite(json.numFollowers)) return null;
+  const count = (v) => Number.isFinite(v) ? v : 0;
+  return {
+    name: String(name).slice(0, 64),
+    fullname: String(json.fullname || name).slice(0, 64),
+    followers: json.numFollowers,
+    models: count(json.numModels),
+    datasets: count(json.numDatasets),
+    spaces: count(json.numSpaces),
+    url: "https://huggingface.co/" + encodeURIComponent(name),
+  };
+}
+
+/** Firefox AMO add-on JSON -> real daily users + weekly downloads. */
+export function parseFirefoxAddon(json) {
+  if (!json || typeof json !== "object" || !json.slug
+    || !Number.isFinite(json.average_daily_users)) return null;
+  const names = (json.name && typeof json.name === "object")
+    ? json.name : {};
+  const name = names["en-US"] || Object.values(names)[0] || json.slug;
+  return {
+    slug: String(json.slug).slice(0, 128),
+    name: String(name).slice(0, 64),
+    daily_users: json.average_daily_users,
+    weekly_downloads: Number.isFinite(json.weekly_downloads)
+      ? json.weekly_downloads : 0,
+    rating: Number.isFinite(json.ratings?.average)
+      ? Math.round(json.ratings.average * 10) / 10 : 0,
+    url: "https://addons.mozilla.org/firefox/addon/"
+      + encodeURIComponent(json.slug) + "/",
+  };
+}
+
+/** WordPress.org plugin JSON -> real active installs + rating
+ * (rating is 0-100 on the API; kept as a percent, not faked stars). */
+export function parseWordPressPlugin(json) {
+  if (!json || typeof json !== "object" || !json.slug
+    || !Number.isFinite(json.active_installs)) return null;
+  return {
+    slug: String(json.slug).slice(0, 128),
+    name: stripHtmlText(json.name || json.slug).slice(0, 64),
+    active_installs: json.active_installs,
+    rating: Number.isFinite(json.rating) ? json.rating : 0,
+    version: String(json.version || "").slice(0, 32),
+    url: "https://wordpress.org/plugins/"
+      + encodeURIComponent(json.slug) + "/",
+  };
+}
+
+/** RubyGems gem JSON -> real total + current-version downloads. */
+export function parseRubyGems(json) {
+  if (!json || typeof json !== "object" || !json.name
+    || !Number.isFinite(json.downloads)) return null;
+  return {
+    name: String(json.name).slice(0, 128),
+    downloads: json.downloads,
+    version_downloads: Number.isFinite(json.version_downloads)
+      ? json.version_downloads : 0,
+    version: String(json.version || "").slice(0, 32),
+    url: "https://rubygems.org/gems/" + encodeURIComponent(json.name),
   };
 }

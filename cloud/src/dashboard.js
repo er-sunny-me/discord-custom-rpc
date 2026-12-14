@@ -1089,6 +1089,36 @@ function renderDashboard(){
     +'<input aria-label="Wikipedia edits" id="f_wiki_user" placeholder="Wikipedia username" maxlength="85" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useWikipediaStatus()">'
     +'<button type="button" class="btn ghost sm" onclick="useWikipediaStatus()">Use my edit count</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Mastodon latest post</span></div>'
+    +'<div class="subcard-hint">Your newest real public Mastodon post on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Mastodon latest post" id="f_masto_handle" placeholder="Handle (e.g. @you@mastodon.social)" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useMastodonStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useMastodonStatus()">Use latest post</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Hugging Face creator</span></div>'
+    +'<div class="subcard-hint">Your real Hugging Face followers and model count on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Hugging Face creator" id="f_hf_name" placeholder="Username or organization" maxlength="64" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useHuggingFaceStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useHuggingFaceStatus()">Use my followers</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Firefox add-on users</span></div>'
+    +'<div class="subcard-hint">Real daily users and weekly downloads for your Firefox add-on.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Firefox add-on users" id="f_ff_addon" placeholder="Add-on slug or AMO URL" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useFirefoxStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useFirefoxStatus()">Use user count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">WordPress plugin installs</span></div>'
+    +'<div class="subcard-hint">Real active installs and rating for your WordPress plugin.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="WordPress plugin installs" id="f_wp_plugin" placeholder="Plugin slug or wordpress.org URL" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useWordPressStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useWordPressStatus()">Use install count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">RubyGems downloads</span></div>'
+    +'<div class="subcard-hint">Real total download count for your Ruby gem on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="RubyGems downloads" id="f_gem_name" placeholder="Gem name (e.g. rails)" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useRubyGemsStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useRubyGemsStatus()">Use download count</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -2658,6 +2688,86 @@ async function useWikipediaStatus(){
     setField("f_btn1","Wikipedia"); setField("f_btn1u",w.url);
     markDirty(true); preview();
     toast("Edit count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+
+async function useMastodonStatus(){
+  const handle=($("#f_masto_handle")?.value||"").trim();
+  if(!handle){ toast("Enter your Mastodon handle first",false); return; }
+  try{
+    const d=await api("/api/mastodon?handle="+encodeURIComponent(handle));
+    const m=d.mastodon;
+    setType("playing");
+    setField("f_name","Mastodon");
+    setField("f_details",m.text||"Latest post");
+    setField("f_state","@"+m.handle+" · "+m.favourites.toLocaleString()+" favourites");
+    if(m.avatar)setField("f_large",m.avatar);
+    setField("f_btn1","Mastodon"); setField("f_btn1u",m.url);
+    markDirty(true); preview();
+    toast("Latest post set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useHuggingFaceStatus(){
+  const name=($("#f_hf_name")?.value||"").trim();
+  if(!name){ toast("Enter your Hugging Face name first",false); return; }
+  try{
+    const d=await api("/api/huggingface?name="+encodeURIComponent(name));
+    const h=d.huggingface;
+    setType("playing");
+    setField("f_name","Hugging Face");
+    setField("f_details",h.followers.toLocaleString()+" followers");
+    setField("f_state",h.models.toLocaleString()+" models · "+h.spaces.toLocaleString()+" Spaces");
+    setField("f_btn1","Hugging Face"); setField("f_btn1u",h.url);
+    markDirty(true); preview();
+    toast("Followers set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useFirefoxStatus(){
+  const addon=($("#f_ff_addon")?.value||"").trim();
+  if(!addon){ toast("Enter your Firefox add-on slug first",false); return; }
+  try{
+    const d=await api("/api/firefox?addon="+encodeURIComponent(addon));
+    const f=d.firefox;
+    setType("playing");
+    setField("f_name",f.name);
+    setField("f_details",f.daily_users.toLocaleString()+" daily users");
+    setField("f_state",f.weekly_downloads.toLocaleString()+" downloads this week"
+      +(f.rating?" · "+f.rating+" rating":""));
+    setField("f_btn1","Firefox Add-ons"); setField("f_btn1u",f.url);
+    markDirty(true); preview();
+    toast("User count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useWordPressStatus(){
+  const plugin=($("#f_wp_plugin")?.value||"").trim();
+  if(!plugin){ toast("Enter your WordPress plugin slug first",false); return; }
+  try{
+    const d=await api("/api/wordpress?plugin="+encodeURIComponent(plugin));
+    const w=d.wordpress;
+    setType("playing");
+    setField("f_name",w.name);
+    setField("f_details",w.active_installs.toLocaleString()+"+ active installs");
+    setField("f_state",(w.rating?w.rating+"% rating":"WordPress plugin")
+      +(w.version?" · v"+w.version:""));
+    setField("f_btn1","WordPress.org"); setField("f_btn1u",w.url);
+    markDirty(true); preview();
+    toast("Install count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useRubyGemsStatus(){
+  const gem=($("#f_gem_name")?.value||"").trim();
+  if(!gem){ toast("Enter a RubyGems gem name first",false); return; }
+  try{
+    const d=await api("/api/rubygems?gem="+encodeURIComponent(gem));
+    const g=d.rubygems;
+    setType("playing");
+    setField("f_name",g.name);
+    setField("f_details",g.downloads.toLocaleString()+" downloads");
+    setField("f_state",(g.version?"v"+g.version+" · ":"")
+      +g.version_downloads.toLocaleString()+" for this version on RubyGems");
+    setField("f_btn1","RubyGems"); setField("f_btn1u",g.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
   }catch(e){ toast(e.message,false); }
 }
 async function importBackupUrl(){

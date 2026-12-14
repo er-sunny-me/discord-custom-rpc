@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.48.0 — 2026-12-15
+
+- **Mastodon latest post:** your newest real public post on your
+  status (`@you@instance`), with a button to the post.
+- **Hugging Face creator:** real followers plus model and Space
+  counts for a user or organization.
+- **Firefox add-on users:** real daily users and weekly downloads
+  for your add-on (slug or AMO URL).
+- **WordPress plugin installs:** real active installs and rating
+  for your plugin (slug or wordpress.org URL).
+- **RubyGems downloads:** real total and current-version download
+  counts for your gem.
+
 ## v2.47.0 — 2026-12-15
 
 - **Hacker News karma:** real karma and submission count on your
