@@ -831,3 +831,71 @@ test("Mastodon/HuggingFace/Firefox/WordPress/RubyGems lookup routes",async t=>{
   assert.equal(rg.rubygems.downloads,832091590);
   assert.equal((await get("/api/rubygems?gem=nope-gem-xyz")).status,404);
 });
+
+test("GitLab/Packagist/NuGet/Homebrew/Codeberg lookup routes",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("10");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("gitlab.com/api/v4/projects/"))
+      return url.includes("gitlab-org%2Fgitlab")
+        ? Response.json({name:"GitLab",
+            path_with_namespace:"gitlab-org/gitlab",star_count:7200,
+            forks_count:3100,
+            web_url:"https://gitlab.com/gitlab-org/gitlab"})
+        : Response.json({message:"404 Project Not Found"},
+            {status:404});
+    if(url.includes("packagist.org/packages/"))
+      return url.includes("/laravel/framework.json")
+        ? Response.json({package:{name:"laravel/framework",
+            downloads:{total:400000000,monthly:9000000,
+              daily:300000},github_stars:32000}})
+        : Response.json({status:"error"},{status:404});
+    if(url.includes("azuresearch-usnc.nuget.org/query"))
+      return url.includes("packageid:Newtonsoft.Json")
+        ? Response.json({data:[{id:"Newtonsoft.Json",
+            totalDownloads:5000000000,version:"13.0.3"}]})
+        : url.includes("packageid:NearMatch")
+          ? Response.json({data:[{id:"NearMatch.Extra",
+              totalDownloads:10,version:"1.0.0"}]})
+          : Response.json({data:[]});
+    if(url.includes("formulae.brew.sh/api/formula/"))
+      return url.includes("/wget.json")
+        ? Response.json({name:"wget",
+            desc:"Internet file retriever",
+            analytics:{install:{"30d":{wget:123456,
+              "wget --HEAD":789}}}})
+        : new Response("not found",{status:404});
+    if(url.includes("codeberg.org/api/v1/users/"))
+      return url.includes("/forgejo")
+        ? Response.json({login:"forgejo",full_name:"Forgejo",
+            followers_count:1200,following_count:3,
+            html_url:"https://codeberg.org/forgejo"})
+        : Response.json({message:"user does not exist"},
+            {status:404});
+    return new Response("nope",{status:404});
+  });
+  const gl=await (await get("/api/gitlab?project="
+    +encodeURIComponent("https://gitlab.com/gitlab-org/gitlab"))).json();
+  assert.equal(gl.gitlab.stars,7200);
+  assert.equal((await get("/api/gitlab?project=gitlab")).status,400);
+  assert.equal((await get("/api/gitlab?project=nope/nope")).status,404);
+  const pk=await (await get("/api/packagist?package="
+    +encodeURIComponent("laravel/framework"))).json();
+  assert.equal(pk.packagist.downloads,400000000);
+  assert.equal((await get("/api/packagist?package=framework")).status,400);
+  assert.equal((await get("/api/packagist?package=nope/nope")).status,404);
+  const nu=await (await get("/api/nuget?package="
+    +encodeURIComponent("https://www.nuget.org/packages/Newtonsoft.Json"))).json();
+  assert.equal(nu.nuget.downloads,5000000000);
+  assert.equal((await get("/api/nuget?package=NearMatch")).status,404);
+  assert.equal((await get("/api/nuget?package=nope-pkg-xyz")).status,404);
+  const hb=await (await get("/api/homebrew?formula=wget")).json();
+  assert.equal(hb.homebrew.installs30d,123456);
+  assert.equal((await get("/api/homebrew?formula=nope-formula-xyz")).status,404);
+  const cb=await (await get("/api/codeberg?user=forgejo")).json();
+  assert.equal(cb.codeberg.followers,1200);
+  assert.equal((await get("/api/codeberg?user=nope-user-xyz")).status,404);
+});

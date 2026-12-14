@@ -1119,6 +1119,36 @@ function renderDashboard(){
     +'<input aria-label="RubyGems downloads" id="f_gem_name" placeholder="Gem name (e.g. rails)" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useRubyGemsStatus()">'
     +'<button type="button" class="btn ghost sm" onclick="useRubyGemsStatus()">Use download count</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">GitLab project stars</span></div>'
+    +'<div class="subcard-hint">Real star and fork counts for your GitLab project on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="GitLab project stars" id="f_gitlab_project" placeholder="Project (e.g. gitlab-org/gitlab) or URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useGitLabStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useGitLabStatus()">Use star count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Packagist downloads</span></div>'
+    +'<div class="subcard-hint">Real total download count for your PHP package on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Packagist downloads" id="f_packagist_pkg" placeholder="Package (e.g. laravel/framework) or URL" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')usePackagistStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="usePackagistStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">NuGet downloads</span></div>'
+    +'<div class="subcard-hint">Real total download count for your .NET package on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="NuGet downloads" id="f_nuget_pkg" placeholder="Package id (e.g. Newtonsoft.Json) or URL" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useNuGetStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useNuGetStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Homebrew installs</span></div>'
+    +'<div class="subcard-hint">Real installs in the last 30 days for your Homebrew formula.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Homebrew installs" id="f_brew_formula" placeholder="Formula (e.g. wget) or URL" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useHomebrewStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useHomebrewStatus()">Use install count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Codeberg followers</span></div>'
+    +'<div class="subcard-hint">Your real Codeberg follower count on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Codeberg followers" id="f_codeberg_user" placeholder="Username or codeberg.org URL" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useCodebergStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useCodebergStatus()">Use follower count</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -2768,6 +2798,83 @@ async function useRubyGemsStatus(){
     setField("f_btn1","RubyGems"); setField("f_btn1u",g.url);
     markDirty(true); preview();
     toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+
+async function useGitLabStatus(){
+  const project=($("#f_gitlab_project")?.value||"").trim();
+  if(!project){ toast("Enter a GitLab project first",false); return; }
+  try{
+    const d=await api("/api/gitlab?project="+encodeURIComponent(project));
+    const g=d.gitlab;
+    setType("playing");
+    setField("f_name",g.name);
+    setField("f_details",g.stars.toLocaleString()+" stars");
+    setField("f_state",g.forks.toLocaleString()+" forks on GitLab");
+    setField("f_btn1","GitLab"); setField("f_btn1u",g.url);
+    markDirty(true); preview();
+    toast("Star count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function usePackagistStatus(){
+  const pkg=($("#f_packagist_pkg")?.value||"").trim();
+  if(!pkg){ toast("Enter a Packagist package first",false); return; }
+  try{
+    const d=await api("/api/packagist?package="+encodeURIComponent(pkg));
+    const p=d.packagist;
+    setType("playing");
+    setField("f_name",p.name);
+    setField("f_details",p.downloads.toLocaleString()+" downloads");
+    setField("f_state",p.monthly.toLocaleString()+" this month on Packagist"
+      +(p.stars?" · "+p.stars.toLocaleString()+" GitHub stars":""));
+    setField("f_btn1","Packagist"); setField("f_btn1u",p.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useNuGetStatus(){
+  const pkg=($("#f_nuget_pkg")?.value||"").trim();
+  if(!pkg){ toast("Enter a NuGet package id first",false); return; }
+  try{
+    const d=await api("/api/nuget?package="+encodeURIComponent(pkg));
+    const n=d.nuget;
+    setType("playing");
+    setField("f_name",n.name);
+    setField("f_details",n.downloads.toLocaleString()+" downloads");
+    setField("f_state",(n.version?"v"+n.version+" · ":"")+"on NuGet");
+    setField("f_btn1","NuGet"); setField("f_btn1u",n.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useHomebrewStatus(){
+  const formula=($("#f_brew_formula")?.value||"").trim();
+  if(!formula){ toast("Enter a Homebrew formula first",false); return; }
+  try{
+    const d=await api("/api/homebrew?formula="+encodeURIComponent(formula));
+    const h=d.homebrew;
+    setType("playing");
+    setField("f_name",h.name);
+    setField("f_details",h.installs30d.toLocaleString()+" installs in 30 days");
+    setField("f_state",h.desc||"Homebrew formula");
+    setField("f_btn1","Homebrew"); setField("f_btn1u",h.url);
+    markDirty(true); preview();
+    toast("Install count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useCodebergStatus(){
+  const user=($("#f_codeberg_user")?.value||"").trim();
+  if(!user){ toast("Enter your Codeberg username first",false); return; }
+  try{
+    const d=await api("/api/codeberg?user="+encodeURIComponent(user));
+    const c=d.codeberg;
+    setType("playing");
+    setField("f_name","Codeberg");
+    setField("f_details",c.followers.toLocaleString()+" followers");
+    setField("f_state","@"+c.login+" · "+c.following.toLocaleString()+" following");
+    setField("f_btn1","Codeberg"); setField("f_btn1u",c.url);
+    markDirty(true); preview();
+    toast("Follower count set — press Start or Save",true);
   }catch(e){ toast(e.message,false); }
 }
 async function importBackupUrl(){

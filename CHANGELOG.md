@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.49.0 — 2026-12-15
+
+- **GitLab project stars:** real star and fork counts for your
+  GitLab project (group/project or gitlab.com URL).
+- **Packagist downloads:** real total and monthly download counts
+  for your PHP package (vendor/package or packagist.org URL).
+- **NuGet downloads:** real total download count for your .NET
+  package (package id or nuget.org URL).
+- **Homebrew installs:** real install count for the last 30 days
+  for your formula.
+- **Codeberg followers:** real follower and following counts for
+  your Codeberg account.
+
 ## v2.48.0 — 2026-12-15
 
 - **Mastodon latest post:** your newest real public post on your

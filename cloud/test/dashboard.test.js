@@ -198,3 +198,12 @@ test("mastodon, huggingface, firefox, wordpress, rubygems ship in dashboard",()=
     /RubyGems downloads/,/useRubyGemsStatus/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("gitlab, packagist, nuget, homebrew, codeberg ship in dashboard",()=>{
+  for(const marker of [/GitLab project stars/,/useGitLabStatus/,
+    /Packagist downloads/,/usePackagistStatus/,
+    /NuGet downloads/,/useNuGetStatus/,
+    /Homebrew installs/,/useHomebrewStatus/,
+    /Codeberg followers/,/useCodebergStatus/])
+    assert.match(DASHBOARD_HTML,marker);
+});

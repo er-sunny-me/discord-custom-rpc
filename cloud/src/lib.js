@@ -1715,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.48.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.49.0" },
       });
     case "ping":
       return reply({});
@@ -2393,5 +2393,92 @@ export function parseRubyGems(json) {
       ? json.version_downloads : 0,
     version: String(json.version || "").slice(0, 32),
     url: "https://rubygems.org/gems/" + encodeURIComponent(json.name),
+  };
+}
+
+/** GitLab project JSON -> real star + fork counts. */
+export function parseGitLabProject(json) {
+  if (!json || typeof json !== "object" || !json.name
+    || !Number.isFinite(json.star_count)) return null;
+  const path = String(json.path_with_namespace || "").slice(0, 256);
+  return {
+    name: String(json.name).slice(0, 128),
+    path,
+    stars: json.star_count,
+    forks: Number.isFinite(json.forks_count) ? json.forks_count : 0,
+    url: /^https:\/\//.test(json.web_url || "")
+      ? String(json.web_url).slice(0, 500)
+      : "https://gitlab.com/" + path.split("/")
+        .map(encodeURIComponent).join("/"),
+  };
+}
+
+/** Packagist package JSON -> real total/monthly/daily downloads. */
+export function parsePackagist(json) {
+  const p = (json && typeof json === "object") ? json.package : null;
+  if (!p || typeof p !== "object" || !p.name
+    || !Number.isFinite(p.downloads?.total)) return null;
+  const count = (v) => Number.isFinite(v) ? v : 0;
+  return {
+    name: String(p.name).slice(0, 128),
+    downloads: p.downloads.total,
+    monthly: count(p.downloads.monthly),
+    daily: count(p.downloads.daily),
+    stars: count(p.github_stars),
+    url: "https://packagist.org/packages/" + String(p.name).split("/")
+      .map(encodeURIComponent).join("/"),
+  };
+}
+
+/** NuGet search JSON -> real total downloads. Search can return
+ * near matches, so the returned id must match the requested id
+ * (case-insensitive) or this is null. */
+export function parseNuGet(json, requestedId) {
+  const hit = (json && typeof json === "object"
+    && Array.isArray(json.data)) ? json.data[0] : null;
+  if (!hit || typeof hit !== "object" || !hit.id
+    || !Number.isFinite(hit.totalDownloads)) return null;
+  if (requestedId && String(hit.id).toLowerCase()
+    !== String(requestedId).toLowerCase()) return null;
+  return {
+    name: String(hit.id).slice(0, 128),
+    downloads: hit.totalDownloads,
+    version: String(hit.version || "").slice(0, 32),
+    url: "https://www.nuget.org/packages/"
+      + encodeURIComponent(hit.id),
+  };
+}
+
+/** Homebrew formula JSON -> real installs in the last 30 days.
+ * Only the exact formula name counts; "--HEAD" and other install
+ * variants in the same table are ignored. No analytics -> null. */
+export function parseHomebrew(json) {
+  const table = json?.analytics?.install?.["30d"];
+  if (!json || typeof json !== "object" || !json.name
+    || !table || typeof table !== "object") return null;
+  const name = String(json.name).slice(0, 128);
+  return {
+    name,
+    desc: String(json.desc || "").slice(0, 128),
+    installs30d: Number.isFinite(table[json.name])
+      ? table[json.name] : 0,
+    url: "https://formulae.brew.sh/formula/"
+      + encodeURIComponent(name),
+  };
+}
+
+/** Codeberg user JSON -> real follower + following counts. */
+export function parseCodebergUser(json) {
+  if (!json || typeof json !== "object" || !json.login
+    || !Number.isFinite(json.followers_count)) return null;
+  return {
+    login: String(json.login).slice(0, 64),
+    name: String(json.full_name || json.login).slice(0, 64),
+    followers: json.followers_count,
+    following: Number.isFinite(json.following_count)
+      ? json.following_count : 0,
+    url: /^https:\/\//.test(json.html_url || "")
+      ? String(json.html_url).slice(0, 500)
+      : "https://codeberg.org/" + encodeURIComponent(json.login),
   };
 }

@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -1464,6 +1464,128 @@ if (path === "/api/weather" && request.method === "GET") {
         if (!rubygems)
           return json({ error: "Gem not found on RubyGems." }, 404);
         return json({ rubygems });
+      }
+
+      if (path === "/api/gitlab" && request.method === "GET") {
+        // Real GitLab project star + fork counts (public API, no
+        // key). Accepts group/project (nested subgroups too) or a
+        // gitlab.com URL.
+        const project = (url.searchParams.get("project") || "").trim()
+          .replace(/^https?:\/\/gitlab\.com\//i, "")
+          .replace(/\/-\/.*$/, "").replace(/\/+$/, "")
+          .replace(/\.git$/i, "");
+        if (project.length > 256 || !/^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)+$/.test(project))
+          return json({ error: "Enter a GitLab project (e.g. group/project) or URL." }, 400);
+        const r = await fetch("https://gitlab.com/api/v4/projects/"
+          + encodeURIComponent(project),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "GitLab project not found." }, 404);
+        if (!r?.ok)
+          return json({ error: "GitLab lookup unavailable right now." }, 502);
+        const gitlab = parseGitLabProject(
+          await r.json().catch(() => null));
+        if (!gitlab)
+          return json({ error: "GitLab project not found." }, 404);
+        return json({ gitlab });
+      }
+
+      if (path === "/api/packagist" && request.method === "GET") {
+        // Real Packagist total + monthly download counts (public
+        // API, no key). Accepts vendor/package or a packagist.org
+        // URL.
+        const pkg = (url.searchParams.get("package") || "").trim()
+          .replace(/^https?:\/\/packagist\.org\/packages\//i, "")
+          .replace(/\/+$/, "").toLowerCase();
+        if (!/^[a-z0-9][a-z0-9._-]{0,63}\/[a-z0-9][a-z0-9._-]{0,63}$/.test(pkg))
+          return json({ error: "Enter a Packagist package (e.g. vendor/package) or URL." }, 400);
+        const r = await fetch("https://packagist.org/packages/"
+          + pkg.split("/").map(encodeURIComponent).join("/") + ".json",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Package not found on Packagist." }, 404);
+        if (!r?.ok)
+          return json({ error: "Packagist lookup unavailable right now." }, 502);
+        const packagist = parsePackagist(
+          await r.json().catch(() => null));
+        if (!packagist)
+          return json({ error: "Package not found on Packagist." }, 404);
+        return json({ packagist });
+      }
+
+      if (path === "/api/nuget" && request.method === "GET") {
+        // Real NuGet total download count (public search API, no
+        // key). Accepts a package id or a nuget.org URL. Search can
+        // return near matches, so the parser verifies the id.
+        const pkg = (url.searchParams.get("package") || "").trim()
+          .replace(/^https?:\/\/(?:www\.)?nuget\.org\/packages\//i, "")
+          .replace(/\/.*$/, "");
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(pkg))
+          return json({ error: "Enter a NuGet package id or URL." }, 400);
+        const r = await fetch(
+          "https://azuresearch-usnc.nuget.org/query?q=packageid:"
+          + encodeURIComponent(pkg) + "&take=1",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (!r?.ok)
+          return json({ error: "NuGet lookup unavailable right now." }, 502);
+        const nuget = parseNuGet(await r.json().catch(() => null), pkg);
+        if (!nuget)
+          return json({ error: "Package not found on NuGet." }, 404);
+        return json({ nuget });
+      }
+
+      if (path === "/api/homebrew" && request.method === "GET") {
+        // Real Homebrew installs in the last 30 days (public API,
+        // no key). Accepts a formula name or a formulae.brew.sh URL.
+        const formula = (url.searchParams.get("formula") || "").trim()
+          .replace(/^https?:\/\/formulae\.brew\.sh\/formula\//i, "")
+          .replace(/\/+$/, "").toLowerCase();
+        if (!/^[a-z0-9][a-z0-9@+._-]{0,127}$/.test(formula))
+          return json({ error: "Enter a Homebrew formula name or URL." }, 400);
+        const r = await fetch("https://formulae.brew.sh/api/formula/"
+          + encodeURIComponent(formula) + ".json",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Formula not found on Homebrew." }, 404);
+        if (!r?.ok)
+          return json({ error: "Homebrew lookup unavailable right now." }, 502);
+        const homebrew = parseHomebrew(
+          await r.json().catch(() => null));
+        if (!homebrew)
+          return json({ error: "Formula not found on Homebrew." }, 404);
+        return json({ homebrew });
+      }
+
+      if (path === "/api/codeberg" && request.method === "GET") {
+        // Real Codeberg follower + following counts (public API,
+        // no key). Accepts a username or a codeberg.org URL.
+        const user = (url.searchParams.get("user") || "").trim()
+          .replace(/^https?:\/\/codeberg\.org\//i, "")
+          .replace(/\/+$/, "");
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(user))
+          return json({ error: "Enter a Codeberg username or URL." }, 400);
+        const r = await fetch("https://codeberg.org/api/v1/users/"
+          + encodeURIComponent(user),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Codeberg user not found." }, 404);
+        if (!r?.ok)
+          return json({ error: "Codeberg lookup unavailable right now." }, 502);
+        const codeberg = parseCodebergUser(
+          await r.json().catch(() => null));
+        if (!codeberg)
+          return json({ error: "Codeberg user not found." }, 404);
+        return json({ codeberg });
       }
 
       if (path === "/api/city" && request.method === "GET") {

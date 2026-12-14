@@ -16,7 +16,8 @@ import {
   parseHackerNewsUser, parsePyPiDownloads, parseCratesIo,
   parseDockerHub, parseWikipediaUser, parseMastodonStatus,
   parseHuggingFaceOverview, parseFirefoxAddon,
-  parseWordPressPlugin, parseRubyGems,
+  parseWordPressPlugin, parseRubyGems, parseGitLabProject,
+  parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1579,4 +1580,65 @@ test("parseRubyGems downloads + version, junk -> null", () => {
   assert.equal(g.downloads, 832091590);
   assert.equal(g.url, "https://rubygems.org/gems/rails");
   assert.equal(parseRubyGems({ name: "x" }), null);
+});
+
+test("parseGitLabProject stars + forks, junk -> null", () => {
+  const g = parseGitLabProject({ name: "GitLab",
+    path_with_namespace: "gitlab-org/gitlab", star_count: 7200,
+    forks_count: 3100, web_url: "https://gitlab.com/gitlab-org/gitlab" });
+  assert.equal(g.stars, 7200);
+  assert.equal(g.forks, 3100);
+  assert.equal(g.url, "https://gitlab.com/gitlab-org/gitlab");
+  assert.equal(parseGitLabProject({ name: "x" }), null);
+  assert.equal(parseGitLabProject(null), null);
+});
+
+test("parsePackagist downloads + stars, junk -> null", () => {
+  const p = parsePackagist({ package: { name: "laravel/framework",
+    downloads: { total: 400000000, monthly: 9000000, daily: 300000 },
+    github_stars: 32000 } });
+  assert.equal(p.downloads, 400000000);
+  assert.equal(p.monthly, 9000000);
+  assert.equal(p.stars, 32000);
+  assert.equal(p.url,
+    "https://packagist.org/packages/laravel/framework");
+  assert.equal(parsePackagist({ status: "error" }), null);
+  assert.equal(parsePackagist({ package: { name: "a/b" } }), null);
+});
+
+test("parseNuGet downloads, id mismatch -> null", () => {
+  const json = { data: [{ id: "Newtonsoft.Json",
+    totalDownloads: 5000000000, version: "13.0.3" }] };
+  const n = parseNuGet(json, "newtonsoft.json");
+  assert.equal(n.downloads, 5000000000);
+  assert.equal(n.url,
+    "https://www.nuget.org/packages/Newtonsoft.Json");
+  assert.equal(parseNuGet(json, "Newtonsoft"), null);
+  assert.equal(parseNuGet({ data: [] }, "x"), null);
+  assert.equal(parseNuGet(null, "x"), null);
+});
+
+test("parseHomebrew exact-name 30d installs only, junk -> null", () => {
+  const h = parseHomebrew({ name: "wget",
+    desc: "Internet file retriever",
+    analytics: { install: { "30d": { wget: 123456,
+      "wget --HEAD": 789, "wget --build-from-source": 12 } } } });
+  assert.equal(h.installs30d, 123456);
+  assert.equal(h.url, "https://formulae.brew.sh/formula/wget");
+  const zero = parseHomebrew({ name: "wget",
+    analytics: { install: { "30d": { "wget --HEAD": 5 } } } });
+  assert.equal(zero.installs30d, 0);
+  assert.equal(parseHomebrew({ name: "wget" }), null);
+  assert.equal(parseHomebrew(null), null);
+});
+
+test("parseCodebergUser followers + following, junk -> null", () => {
+  const c = parseCodebergUser({ login: "forgejo",
+    full_name: "Forgejo", followers_count: 1200,
+    following_count: 3, html_url: "https://codeberg.org/forgejo" });
+  assert.equal(c.followers, 1200);
+  assert.equal(c.following, 3);
+  assert.equal(c.url, "https://codeberg.org/forgejo");
+  assert.equal(parseCodebergUser({ login: "x" }), null);
+  assert.equal(parseCodebergUser(null), null);
 });
