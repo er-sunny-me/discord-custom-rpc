@@ -66,3 +66,13 @@ push + live verify. Count yahan badhta rahega.
 48. CLI companion
 49. Backup auto-email
 50. Premium tier groundwork (billing research)
+
+## BLOCKER (14 Dec 22:55 IST run me mila)
+zero0.in alag Cloudflare account par hai (NS lars/michelle; nexusbot
+kinsley/simon wale account par hai jahan git deploy jata hai). Isiliye
+zero0 par purana worker (v2.35 ke aas-paas) chal raha hai — Spotify
+section, /api/health, /logo.gif, v2.38 sab zero0 par NAHI hain, sirf
+nexusbot.in wale worker par live hain. Fix X ke haath me hai: ya
+zero0.in ko usi Cloudflare account me lao (registrar par NS badlo +
+zone + custom domain), ya us account me Workers Builds git connect
+karo. Tab tak har naya update zero0 par nahi dikhega.
