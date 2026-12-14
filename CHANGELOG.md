@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.47.0 — 2026-12-15
+
+- **Hacker News karma:** real karma and submission count on your
+  status, with a profile button.
+- **PyPI downloads:** real last-week download count for your package.
+- **crates.io downloads:** real total and 90-day download counts
+  for your Rust crate.
+- **Docker Hub pulls:** real pull and star counts for your image
+  (`nginx` or `user/app`).
+- **Wikipedia edits:** real edit count and editor-since year on
+  your status.
+
 ## v2.46.0 — 2026-12-15
 
 - **Stack Overflow reputation:** real reputation and gold/silver/bronze

@@ -181,3 +181,11 @@ test("stackoverflow, npm, bluesky, devto, youtube ship in dashboard",()=>{
     /useYouTubeStatus/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("hackernews, pypi, crates, docker, wikipedia ship in dashboard",()=>{
+  for(const marker of [/Hacker News karma/,/useHackerNewsStatus/,
+    /PyPI downloads/,/usePyPiStatus/,/crates\.io downloads/,
+    /useCratesStatus/,/Docker Hub pulls/,/useDockerStatus/,
+    /Wikipedia edits/,/useWikipediaStatus/])
+    assert.match(DASHBOARD_HTML,marker);
+});

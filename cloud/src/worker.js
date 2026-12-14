@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -1240,6 +1240,95 @@ if (path === "/api/weather" && request.method === "GET") {
         const video = parseYouTubeFeed((await r.text().catch(() => "")).slice(0, 1048576));
         if (!video) return json({ error: "No videos on that channel yet." }, 404);
         return json({ video });
+      }
+
+
+      if (path === "/api/hackernews" && request.method === "GET") {
+        // Real Hacker News karma + submissions (public Firebase API).
+        const user = (url.searchParams.get("user") || "").trim();
+        if (!/^[A-Za-z0-9_.-]{2,32}$/.test(user))
+          return json({ error: "Enter a valid Hacker News username." }, 400);
+        const r = await fetch("https://hacker-news.firebaseio.com/v0/user/"
+          + encodeURIComponent(user) + ".json",
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 900, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "Hacker News lookup unavailable right now." }, 502);
+        const hackernews = parseHackerNewsUser(await r.json().catch(() => null));
+        if (!hackernews) return json({ error: "Hacker News user not found." }, 404);
+        return json({ hackernews });
+      }
+
+      if (path === "/api/pypi" && request.method === "GET") {
+        // Real last-week PyPI download count via PyPI Stats (no key).
+        const pkg = (url.searchParams.get("package") || "").trim().toLowerCase();
+        if (!/^[a-z0-9][a-z0-9._-]*$/.test(pkg) || pkg.length > 128)
+          return json({ error: "Enter a valid PyPI package name." }, 400);
+        const r = await fetch("https://pypistats.org/api/packages/"
+          + encodeURIComponent(pkg) + "/recent",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } }).catch(() => null);
+        if (r?.status === 404) return json({ error: "PyPI package not found." }, 404);
+        if (!r?.ok) return json({ error: "PyPI lookup unavailable right now." }, 502);
+        const pypi = parsePyPiDownloads(await r.json().catch(() => null));
+        if (!pypi) return json({ error: "PyPI package not found." }, 404);
+        return json({ pypi });
+      }
+
+      if (path === "/api/crates" && request.method === "GET") {
+        // Real crates.io total + recent download counts (no key;
+        // crates.io asks for a descriptive User-Agent).
+        const crate = (url.searchParams.get("crate") || "").trim();
+        if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(crate) || crate.length > 64)
+          return json({ error: "Enter a valid crates.io crate name." }, 400);
+        const r = await fetch("https://crates.io/api/v1/crates/"
+          + encodeURIComponent(crate),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } }).catch(() => null);
+        if (r?.status === 404) return json({ error: "Crate not found on crates.io." }, 404);
+        if (!r?.ok) return json({ error: "crates.io lookup unavailable right now." }, 502);
+        const crates = parseCratesIo(await r.json().catch(() => null));
+        if (!crates) return json({ error: "Crate not found on crates.io." }, 404);
+        return json({ crates });
+      }
+
+      if (path === "/api/docker" && request.method === "GET") {
+        // Real Docker Hub pull + star counts (public API, no key).
+        // Accepts "name", "namespace/name" or a hub.docker.com URL.
+        const raw = (url.searchParams.get("image") || "").trim().toLowerCase()
+          .replace(/^https?:\/\/hub\.docker\.com\/(?:r\/|_\/)?/, "")
+          .replace(/\/+$/, "");
+        const parts = raw.split("/");
+        const [ns, name] = parts.length === 1 ? ["library", parts[0]]
+          : parts.length === 2 ? parts : ["", ""];
+        const seg = /^[a-z0-9][a-z0-9._-]*$/;
+        if (!seg.test(ns) || !seg.test(name) || raw.length > 128)
+          return json({ error: "Enter a Docker Hub image (e.g. nginx or user/app)." }, 400);
+        const r = await fetch("https://hub.docker.com/v2/repositories/"
+          + encodeURIComponent(ns) + "/" + encodeURIComponent(name) + "/",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } }).catch(() => null);
+        if (r?.status === 404) return json({ error: "Docker Hub image not found." }, 404);
+        if (!r?.ok) return json({ error: "Docker Hub lookup unavailable right now." }, 502);
+        const docker = parseDockerHub(await r.json().catch(() => null));
+        if (!docker) return json({ error: "Docker Hub image not found." }, 404);
+        return json({ docker });
+      }
+
+      if (path === "/api/wikipedia" && request.method === "GET") {
+        // Real Wikipedia edit count + join year (public API, no key).
+        const user = (url.searchParams.get("user") || "").trim()
+          .replace(/^user:/i, "").replace(/_/g, " ");
+        if (!user || user.length > 85 || /[\[\]{}|<>#\/@]/.test(user))
+          return json({ error: "Enter a valid Wikipedia username." }, 400);
+        const r = await fetch("https://en.wikipedia.org/w/api.php?action=query"
+          + "&list=users&usprop=editcount|registration&format=json&ususers="
+          + encodeURIComponent(user),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "Wikipedia lookup unavailable right now." }, 502);
+        const wikipedia = parseWikipediaUser(await r.json().catch(() => null));
+        if (!wikipedia) return json({ error: "Wikipedia user not found." }, 404);
+        return json({ wikipedia });
       }
 
       if (path === "/api/city" && request.method === "GET") {

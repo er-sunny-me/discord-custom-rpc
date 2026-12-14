@@ -13,6 +13,8 @@ import {
   parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks,
   parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads,
   parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed,
+  parseHackerNewsUser, parsePyPiDownloads, parseCratesIo,
+  parseDockerHub, parseWikipediaUser,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1467,4 +1469,52 @@ test("parseYouTubeFeed channel + newest video, junk -> null", () => {
   assert.equal(v.title, "New Video & More");
   assert.equal(v.url, "https://www.youtube.com/watch?v=abcDEF123_-");
   assert.equal(parseYouTubeFeed("<feed></feed>"), null);
+});
+
+test("parseHackerNewsUser karma + submissions, not found", () => {
+  const h = parseHackerNewsUser({ id: "pg", karma: 157316,
+    submitted: [1, 2, 3] });
+  assert.equal(h.karma, 157316);
+  assert.equal(h.submissions, 3);
+  assert.equal(h.url, "https://news.ycombinator.com/user?id=pg");
+  assert.equal(parseHackerNewsUser(null), null);
+});
+
+test("parsePyPiDownloads last week + url, junk -> null", () => {
+  const p = parsePyPiDownloads({ package: "requests",
+    data: { last_day: 10, last_week: 70, last_month: 300 } });
+  assert.equal(p.last_week, 70);
+  assert.equal(p.url, "https://pypi.org/project/requests/");
+  assert.equal(parsePyPiDownloads({ package: "x" }), null);
+});
+
+test("parseCratesIo downloads + version, junk -> null", () => {
+  const c = parseCratesIo({ crate: { name: "serde", downloads: 1000,
+    recent_downloads: 400, max_version: "1.0.230",
+    description: "A framework" } });
+  assert.equal(c.downloads, 1000);
+  assert.equal(c.recent_downloads, 400);
+  assert.equal(c.url, "https://crates.io/crates/serde");
+  assert.equal(parseCratesIo({}), null);
+});
+
+test("parseDockerHub pulls + official url, junk -> null", () => {
+  const d = parseDockerHub({ namespace: "library", name: "nginx",
+    pull_count: 123456, star_count: 21448 });
+  assert.equal(d.pulls, 123456);
+  assert.equal(d.url, "https://hub.docker.com/_/nginx");
+  const u = parseDockerHub({ namespace: "me", name: "app",
+    pull_count: 5, star_count: 1 });
+  assert.equal(u.url, "https://hub.docker.com/r/me/app");
+  assert.equal(parseDockerHub({ name: "x" }), null);
+});
+
+test("parseWikipediaUser edits + since, missing -> null", () => {
+  const w = parseWikipediaUser({ query: { users: [{ name: "Jimbo Wales",
+    editcount: 15168, registration: "2001-03-27T20:47:31Z" }] } });
+  assert.equal(w.edits, 15168);
+  assert.equal(w.since, "2001");
+  assert.equal(w.url, "https://en.wikipedia.org/wiki/User:Jimbo_Wales");
+  assert.equal(parseWikipediaUser({ query: { users: [
+    { name: "Nobody", missing: "" }] } }), null);
 });

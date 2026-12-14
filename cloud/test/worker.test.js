@@ -714,3 +714,55 @@ test("StackOverflow/npm/Bluesky/DEV/YouTube lookup routes",async t=>{
   assert.equal(yt.video.title,"New Video");
   assert.equal((await get("/api/youtube?channel=@somehandle")).status,400);
 });
+
+test("HackerNews/PyPI/crates/Docker/Wikipedia lookup routes",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("10");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("hacker-news.firebaseio.com"))
+      return url.includes("/user/pg.json")
+        ? Response.json({id:"pg",karma:157316,submitted:[1,2]})
+        : Response.json(null);
+    if(url.includes("pypistats.org"))
+      return url.includes("/requests/")
+        ? Response.json({package:"requests",
+            data:{last_day:10,last_week:70,last_month:300}})
+        : Response.json({error:"not found"},{status:404});
+    if(url.includes("crates.io/api"))
+      return url.includes("/serde")
+        ? Response.json({crate:{name:"serde",downloads:1000,
+            recent_downloads:400,max_version:"1.0.230"}})
+        : Response.json({errors:[]},{status:404});
+    if(url.includes("hub.docker.com"))
+      return url.includes("/library/nginx/")
+        ? Response.json({namespace:"library",name:"nginx",
+            pull_count:123456,star_count:21448})
+        : Response.json({detail:"not found"},{status:404});
+    if(url.includes("en.wikipedia.org"))
+      return url.includes("Jimbo")
+        ? Response.json({query:{users:[{name:"Jimbo Wales",
+            editcount:15168,registration:"2001-03-27T20:47:31Z"}]}})
+        : Response.json({query:{users:[{name:"Nobody",missing:""}]}});
+    return new Response("nope",{status:404});
+  });
+  const hn=await (await get("/api/hackernews?user=pg")).json();
+  assert.equal(hn.hackernews.karma,157316);
+  assert.equal((await get("/api/hackernews?user=ghostuser99")).status,404);
+  assert.equal((await get("/api/hackernews?user=a")).status,400);
+  const py=await (await get("/api/pypi?package=requests")).json();
+  assert.equal(py.pypi.last_week,70);
+  assert.equal((await get("/api/pypi?package=nope-pkg-xyz")).status,404);
+  const cr=await (await get("/api/crates?crate=serde")).json();
+  assert.equal(cr.crates.recent_downloads,400);
+  assert.equal((await get("/api/crates?crate=bad%20name")).status,400);
+  const dk=await (await get("/api/docker?image=nginx")).json();
+  assert.equal(dk.docker.pulls,123456);
+  assert.equal(dk.docker.url,"https://hub.docker.com/_/nginx");
+  assert.equal((await get("/api/docker?image=a/b/c")).status,400);
+  const wk=await (await get("/api/wikipedia?user=Jimbo_Wales")).json();
+  assert.equal(wk.wikipedia.edits,15168);
+  assert.equal((await get("/api/wikipedia?user=Nobody")).status,404);
+});

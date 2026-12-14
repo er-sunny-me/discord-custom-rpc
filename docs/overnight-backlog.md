@@ -98,7 +98,18 @@ push + live verify. Count yahan badhta rahega.
 46. **YouTube latest video** channel RSS, thumbnail + Watch
     button, channel id or URL (v2.46.0).
 
-**Count: 46/50** (15 Dec 02:20 IST batch ke baad)
+47. **Hacker News karma** public Firebase API, real karma +
+    submissions, profile button (v2.47.0).
+48. **PyPI downloads** PyPI Stats, real last-week count (v2.47.0).
+49. **crates.io downloads** real total + 90-day counts + version
+    (v2.47.0).
+50. **Docker Hub pulls** real pull/star counts, name or user/app
+    or URL (v2.47.0).
+51. **Wikipedia edits** public API, real edit count + since year
+    (v2.47.0).
+
+**Count: 46/50 live-verified** (v2.46.0 zero0.in par 15 Dec ~03:00 IST
+verify; 47-51 v2.47.0 shipped, live verify pending deploy)
 
 ## Queue (next batches)
 
@@ -134,7 +145,7 @@ zero0.in ko usi Cloudflare account me lao (registrar par NS badlo +
 zone + custom domain), ya us account me Workers Builds git connect
 karo. Tab tak har naya update zero0 par nahi dikhega.
 
-## DEPLOY NOTE v2.46.0: push 02:23 IST, 02:48 IST tak zero0.in par
-marker nahi aaya (deploy lag, site 200 healthy purane version par).
-Agla run pehle `useYouTubeStatus` marker zero0.in par verify kare;
-marker mile tabhi 42-46 final count confirm hoga.
+## DEPLOY NOTE v2.47.0: agla run pehle `useHackerNewsStatus` marker
+zero0.in par verify kare; marker mile tabhi 47-51 final count
+(51/50) confirm hoga. v2.46.0 ka `useYouTubeStatus` marker 15 Dec
+~03:00 IST zero0.in par mil gaya — 42-46 confirm.

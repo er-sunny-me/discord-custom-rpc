@@ -1715,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.46.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.47.0" },
       });
     case "ping":
       return reply({});
@@ -2209,5 +2209,83 @@ export function parseYouTubeFeed(xml) {
     thumbnail: /^https:\/\//.test(thumb) ? thumb.slice(0, 500)
       : "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg",
     url: "https://www.youtube.com/watch?v=" + videoId,
+  };
+}
+
+/** Hacker News user JSON -> real karma + submission count, or null. */
+export function parseHackerNewsUser(json) {
+  if (!json || typeof json !== "object" || !json.id
+    || !Number.isFinite(json.karma)) return null;
+  return {
+    username: String(json.id).slice(0, 64),
+    karma: json.karma,
+    submissions: Array.isArray(json.submitted) ? json.submitted.length : 0,
+    url: "https://news.ycombinator.com/user?id="
+      + encodeURIComponent(json.id),
+  };
+}
+
+/** PyPI Stats recent-downloads JSON -> real last-week count, or null. */
+export function parsePyPiDownloads(json) {
+  const d = json?.data;
+  if (!d || typeof d !== "object" || !Number.isFinite(d.last_week)
+    || !json.package) return null;
+  return {
+    package: String(json.package).slice(0, 128),
+    last_week: d.last_week,
+    last_month: Number.isFinite(d.last_month) ? d.last_month : 0,
+    url: "https://pypi.org/project/"
+      + encodeURIComponent(json.package) + "/",
+  };
+}
+
+/** crates.io crate JSON -> real total + recent (90-day) downloads. */
+export function parseCratesIo(json) {
+  const c = json?.crate;
+  if (!c || typeof c !== "object" || !c.name
+    || !Number.isFinite(c.downloads)) return null;
+  return {
+    name: String(c.name).slice(0, 64),
+    downloads: c.downloads,
+    recent_downloads: Number.isFinite(c.recent_downloads)
+      ? c.recent_downloads : 0,
+    version: String(c.max_version || "").slice(0, 32),
+    description: String(c.description || "").slice(0, MAX_TEXT),
+    url: "https://crates.io/crates/" + encodeURIComponent(c.name),
+  };
+}
+
+/** Docker Hub repository JSON -> real pull + star counts, or null. */
+export function parseDockerHub(json) {
+  if (!json || typeof json !== "object" || !json.name
+    || !Number.isFinite(json.pull_count)) return null;
+  const ns = String(json.namespace || "library").slice(0, 64);
+  const name = String(json.name).slice(0, 64);
+  return {
+    namespace: ns,
+    name,
+    pulls: json.pull_count,
+    stars: Number.isFinite(json.star_count) ? json.star_count : 0,
+    description: String(json.description || "").slice(0, MAX_TEXT),
+    url: ns === "library"
+      ? "https://hub.docker.com/_/" + encodeURIComponent(name)
+      : "https://hub.docker.com/r/" + encodeURIComponent(ns)
+        + "/" + encodeURIComponent(name),
+  };
+}
+
+/** Wikipedia API user JSON -> real edit count + join year, or null
+ * when the account does not exist (API marks it "missing"). */
+export function parseWikipediaUser(json) {
+  const u = Array.isArray(json?.query?.users) ? json.query.users[0] : null;
+  if (!u || typeof u !== "object" || u.missing !== undefined
+    || !u.name || !Number.isFinite(u.editcount)) return null;
+  const year = /^\d{4}/.exec(u.registration || "")?.[0] || "";
+  return {
+    username: String(u.name).slice(0, 85),
+    edits: u.editcount,
+    since: year,
+    url: "https://en.wikipedia.org/wiki/User:"
+      + encodeURIComponent(String(u.name).replace(/ /g, "_")),
   };
 }

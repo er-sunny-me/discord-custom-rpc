@@ -1059,6 +1059,36 @@ function renderDashboard(){
     +'<input aria-label="YouTube latest video" id="f_yt_channel" placeholder="Channel id (UC…) or channel URL" maxlength="120" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useYouTubeStatus()">'
     +'<button type="button" class="btn ghost sm" onclick="useYouTubeStatus()">Use latest video</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Hacker News karma</span></div>'
+    +'<div class="subcard-hint">Your real Hacker News karma and submission count on your status, with a button to your profile.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Hacker News karma" id="f_hn_user" placeholder="Hacker News username" maxlength="32" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useHackerNewsStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useHackerNewsStatus()">Use my karma</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">PyPI downloads</span></div>'
+    +'<div class="subcard-hint">Real last-week download count for your PyPI package on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="PyPI downloads" id="f_pypi_pkg" placeholder="Package name (e.g. requests)" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')usePyPiStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="usePyPiStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">crates.io downloads</span></div>'
+    +'<div class="subcard-hint">Real total and recent download counts for your Rust crate on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="crates.io downloads" id="f_crate_name" placeholder="Crate name (e.g. serde)" maxlength="64" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useCratesStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useCratesStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Docker Hub pulls</span></div>'
+    +'<div class="subcard-hint">Real pull and star counts for your Docker Hub image on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Docker Hub pulls" id="f_docker_image" placeholder="Image (e.g. nginx or user/app)" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useDockerStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useDockerStatus()">Use pull count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Wikipedia edits</span></div>'
+    +'<div class="subcard-hint">Your real Wikipedia edit count and editor-since year on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Wikipedia edits" id="f_wiki_user" placeholder="Wikipedia username" maxlength="85" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useWikipediaStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useWikipediaStatus()">Use my edit count</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -2549,6 +2579,85 @@ async function useYouTubeStatus(){
     setField("f_btn1","YouTube"); setField("f_btn1u",v.url);
     markDirty(true); preview();
     toast("Latest video set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+
+async function useHackerNewsStatus(){
+  const user=($("#f_hn_user")?.value||"").trim();
+  if(!user){ toast("Enter your Hacker News username first",false); return; }
+  try{
+    const d=await api("/api/hackernews?user="+encodeURIComponent(user));
+    const h=d.hackernews;
+    setType("playing");
+    setField("f_name","Hacker News");
+    setField("f_details",h.karma.toLocaleString()+" karma");
+    setField("f_state",h.submissions.toLocaleString()+" submissions");
+    setField("f_btn1","Hacker News"); setField("f_btn1u",h.url);
+    markDirty(true); preview();
+    toast("Karma set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function usePyPiStatus(){
+  const pkg=($("#f_pypi_pkg")?.value||"").trim();
+  if(!pkg){ toast("Enter a PyPI package name first",false); return; }
+  try{
+    const d=await api("/api/pypi?package="+encodeURIComponent(pkg));
+    const p=d.pypi;
+    setType("playing");
+    setField("f_name",p.package);
+    setField("f_details",p.last_week.toLocaleString()+" downloads last week");
+    setField("f_state","on PyPI");
+    setField("f_btn1","PyPI"); setField("f_btn1u",p.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useCratesStatus(){
+  const crate=($("#f_crate_name")?.value||"").trim();
+  if(!crate){ toast("Enter a crates.io crate name first",false); return; }
+  try{
+    const d=await api("/api/crates?crate="+encodeURIComponent(crate));
+    const c=d.crates;
+    setType("playing");
+    setField("f_name",c.name);
+    setField("f_details",c.recent_downloads
+      ? c.recent_downloads.toLocaleString()+" downloads in 90 days"
+      : c.downloads.toLocaleString()+" downloads");
+    setField("f_state",(c.version?"v"+c.version+" · ":"")
+      +c.downloads.toLocaleString()+" total on crates.io");
+    setField("f_btn1","crates.io"); setField("f_btn1u",c.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useDockerStatus(){
+  const image=($("#f_docker_image")?.value||"").trim();
+  if(!image){ toast("Enter a Docker Hub image first",false); return; }
+  try{
+    const d=await api("/api/docker?image="+encodeURIComponent(image));
+    const dk=d.docker;
+    setType("playing");
+    setField("f_name",dk.namespace==="library"?dk.name:dk.namespace+"/"+dk.name);
+    setField("f_details",dk.pulls.toLocaleString()+" pulls on Docker Hub");
+    setField("f_state",dk.stars.toLocaleString()+" stars");
+    setField("f_btn1","Docker Hub"); setField("f_btn1u",dk.url);
+    markDirty(true); preview();
+    toast("Pull count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useWikipediaStatus(){
+  const user=($("#f_wiki_user")?.value||"").trim();
+  if(!user){ toast("Enter your Wikipedia username first",false); return; }
+  try{
+    const d=await api("/api/wikipedia?user="+encodeURIComponent(user));
+    const w=d.wikipedia;
+    setType("playing");
+    setField("f_name","Wikipedia");
+    setField("f_details",w.edits.toLocaleString()+" edits");
+    setField("f_state",w.since?"Editor since "+w.since:"Wikipedia editor");
+    setField("f_btn1","Wikipedia"); setField("f_btn1u",w.url);
+    markDirty(true); preview();
+    toast("Edit count set — press Start or Save",true);
   }catch(e){ toast(e.message,false); }
 }
 async function importBackupUrl(){
