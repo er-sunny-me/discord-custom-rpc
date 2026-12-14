@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -1001,6 +1001,84 @@ if (path === "/api/weather" && request.method === "GET") {
         return json({ ...place, latitude: lat, longitude: lon });
       }
 
+      if (path === "/api/twitch" && request.method === "GET") {
+        // Twitch live status via ivr.fi public API (no key needed).
+        let channel = (url.searchParams.get("channel") || "").trim();
+        const urlMatch = /twitch\.tv\/([A-Za-z0-9_]+)/.exec(channel);
+        if (urlMatch) channel = urlMatch[1];
+        if (!/^[A-Za-z0-9_]{3,25}$/.test(channel))
+          return json({ error: "Enter a Twitch channel name or URL." }, 400);
+        const r = await fetch("https://api.ivr.fi/v2/twitch/user?login="
+          + encodeURIComponent(channel.toLowerCase()),
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 60, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "Twitch lookup unavailable right now." }, 502);
+        const twitch = parseTwitchUser(await r.json().catch(() => null));
+        if (!twitch) return json({ error: "Twitch channel not found." }, 404);
+        return json({ twitch });
+      }
+
+      if (path === "/api/calendar" && request.method === "GET") {
+        // Public iCalendar (.ics) URL -> current/next real event.
+        const check = validatePublicHttpsUrl(url.searchParams.get("url"), "Calendar", 1000);
+        if (check.error || !check.url)
+          return json({ error: check.error || "Paste your public calendar (.ics) URL." }, 400);
+        const r = await fetch(check.url,
+          { headers: { "User-Agent": "Xyz-RPC" }, redirect: "follow",
+            cf: { cacheTtl: 300, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "Could not fetch that calendar URL." }, 502);
+        const text = (await r.text().catch(() => "")).slice(0, 1048576);
+        const events = parseIcalEvents(text, Date.now());
+        if (!events) return json({ error: "That URL is not an iCalendar (.ics) feed." }, 400);
+        return json({ events });
+      }
+
+      if (path === "/api/rss" && request.method === "GET") {
+        // RSS/Atom feed URL -> newest real item for the status.
+        const check = validatePublicHttpsUrl(url.searchParams.get("url"), "Feed", 1000);
+        if (check.error || !check.url)
+          return json({ error: check.error || "Paste an RSS or Atom feed URL." }, 400);
+        const r = await fetch(check.url,
+          { headers: { "User-Agent": "Xyz-RPC" }, redirect: "follow",
+            cf: { cacheTtl: 600, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "Could not fetch that feed URL." }, 502);
+        const feed = parseRssFeed((await r.text().catch(() => "")).slice(0, 1048576));
+        if (!feed || !feed.title)
+          return json({ error: "No items found in that feed." }, 404);
+        return json({ feed });
+      }
+
+      if (path === "/api/chess" && request.method === "GET") {
+        // Real Lichess / Chess.com ratings from their public APIs.
+        const site = (url.searchParams.get("site") || "lichess").trim().toLowerCase();
+        const user = (url.searchParams.get("user") || "").trim();
+        if (!/^[A-Za-z0-9_-]{2,32}$/.test(user))
+          return json({ error: "Enter a valid chess username." }, 400);
+        if (site === "lichess") {
+          const r = await fetch("https://lichess.org/api/user/" + encodeURIComponent(user),
+            { headers: { "User-Agent": "Xyz-RPC" },
+              cf: { cacheTtl: 600, cacheEverything: true } }).catch(() => null);
+          if (r?.status === 404) return json({ error: "Lichess user not found." }, 404);
+          if (!r?.ok) return json({ error: "Lichess lookup unavailable right now." }, 502);
+          const chess = parseLichessUser(await r.json().catch(() => null));
+          if (!chess || !chess.ratings.length)
+            return json({ error: "No rated games for that Lichess user yet." }, 404);
+          return json({ chess });
+        }
+        if (site === "chesscom") {
+          const r = await fetch("https://api.chess.com/pub/player/"
+            + encodeURIComponent(user.toLowerCase()) + "/stats",
+            { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+              cf: { cacheTtl: 600, cacheEverything: true } }).catch(() => null);
+          if (r?.status === 404) return json({ error: "Chess.com user not found." }, 404);
+          if (!r?.ok) return json({ error: "Chess.com lookup unavailable right now." }, 502);
+          const chess = parseChessComStats(await r.json().catch(() => null), user);
+          if (!chess) return json({ error: "No rated games for that Chess.com user yet." }, 404);
+          return json({ chess });
+        }
+        return json({ error: "Site must be lichess or chesscom." }, 400);
+      }
+
       if (path === "/api/city" && request.method === "GET") {
         // City search for the Config section (Open-Meteo geocoding, free,
         // no key). Returns timezone + coordinates with each result.
@@ -1231,8 +1309,23 @@ if (path === "/api/weather" && request.method === "GET") {
         });
       }
 
-      if (path === "/api/backup/import" && request.method === "POST") {
-        const text = await request.text().catch(() => "");
+      if ((path === "/api/backup/import" || path === "/api/backup/import-url")
+          && request.method === "POST") {
+        // import-url: fetch a hosted backup JSON (SSRF-guarded, same
+        // 256 KB cap + parseBackup validation as a file import).
+        let text;
+        if (path === "/api/backup/import-url") {
+          const input = await request.json().catch(() => null);
+          const check = validatePublicHttpsUrl(input?.url, "Backup", 1000);
+          if (check.error || !check.url)
+            return json({ error: check.error || "Paste the https URL of your backup JSON." }, 400);
+          const r = await fetch(check.url,
+            { headers: { "User-Agent": "Xyz-RPC" }, redirect: "follow" }).catch(() => null);
+          if (!r?.ok) return json({ error: "Could not fetch that backup URL." }, 502);
+          text = await r.text().catch(() => "");
+        } else {
+          text = await request.text().catch(() => "");
+        }
         if (text.length > 262144)
           return json({ error: "backup file too large (max 256 KB)" }, 413);
         let parsed;

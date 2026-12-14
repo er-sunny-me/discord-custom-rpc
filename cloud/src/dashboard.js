@@ -974,6 +974,31 @@ function renderDashboard(){
     +'<input aria-label="Steam profile" id="f_steam_profile" placeholder="Steam name, ID or profile URL" maxlength="120" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useSteamNowPlaying()">'
     +'<button type="button" class="btn ghost sm" onclick="useSteamNowPlaying()">Use Steam game</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Twitch live</span></div>'
+    +'<div class="subcard-hint">Enter a Twitch channel — if it is live right now, your status becomes Streaming with the real title, game and viewer count.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Twitch channel" id="f_twitch_channel" placeholder="Twitch channel or URL" maxlength="80" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useTwitchLive()">'
+    +'<button type="button" class="btn ghost sm" onclick="useTwitchLive()">Use Twitch stream</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Calendar status</span></div>'
+    +'<div class="subcard-hint">Paste a public iCalendar (.ics) URL — Google Calendar: Settings → your calendar → Secret/public address in iCal format. Your custom status shows the real current or next event.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Calendar iCal URL" id="f_calendar_url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" style="max-width:340px" onkeydown="if(event.key===\\'Enter\\')useCalendarStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useCalendarStatus()">Use calendar event</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">RSS latest</span></div>'
+    +'<div class="subcard-hint">Paste any RSS or Atom feed URL — the newest real item becomes your Watching status, with a Read button to the article.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="RSS feed URL" id="f_rss_url" placeholder="https://example.com/feed.xml" style="max-width:340px" onkeydown="if(event.key===\\'Enter\\')useRssStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useRssStatus()">Use latest item</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Chess rating</span></div>'
+    +'<div class="subcard-hint">Your real Lichess or Chess.com ratings on your status, with a button to your profile.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<select aria-label="Chess site" id="f_chess_site" style="max-width:140px"><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>'
+    +'<input aria-label="Chess username" id="f_chess_user" placeholder="Chess username" maxlength="32" style="max-width:220px" onkeydown="if(event.key===\\'Enter\\')useChessStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useChessStatus()">Use my ratings</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -996,6 +1021,11 @@ function renderDashboard(){
       +'<button type="button" class="btn ghost sm" onclick="document.getElementById(\\'f_backup_file\\').click()" title="Restore a backup file (replaces config + profiles)">Import backup</button>'
       +'<input type="file" id="f_backup_file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">'
       +'<span class="subcard-hint">Export includes your saved settings and all profiles. Unsaved edits and sign-in tokens are excluded.</span>'
+    +'</div>'
+    +'<div class="chips" style="margin-top:10px">'
+    +'<input aria-label="Backup JSON URL" id="f_backup_url" placeholder="https://…/xyz-rpc-backup.json" style="max-width:340px" onkeydown="if(event.key===\\'Enter\\')importBackupUrl()">'
+    +'<button type="button" class="btn ghost sm" onclick="importBackupUrl()" title="Restore a backup hosted at an https URL (replaces config + profiles)">Import from URL</button>'
+    +'<span class="subcard-hint">Host your exported backup anywhere https (GitHub gist raw, your site) and restore it from the link.</span>'
     +'</div>'
   +'</div>'
     +'<div class="subcard"><span class="subcard-title">Delete my account &amp; data</span>'
@@ -2229,6 +2259,86 @@ async function useSteamNowPlaying(){
     setField("f_state","");
     markDirty(true); preview();
     toast("Status set to "+pr.game+" — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useTwitchLive(){
+  const channel=($("#f_twitch_channel")?.value||"").trim();
+  if(!channel){ toast("Enter a Twitch channel first",false); return; }
+  try{
+    const d=await api("/api/twitch?channel="+encodeURIComponent(channel));
+    const t=d.twitch;
+    if(!t.live){ toast(t.display_name+" is not live right now",false); return; }
+    setType("streaming");
+    setField("f_name",t.game||"Twitch");
+    setField("f_details",t.title);
+    setField("f_state",t.viewers!=null?t.viewers.toLocaleString()+" watching":"Live on Twitch");
+    setField("f_stream_url",t.url);
+    if(t.avatar)setField("f_large_image",t.avatar);
+    setField("f_btn1","Twitch"); setField("f_btn1u",t.url);
+    markDirty(true); preview();
+    toast(t.display_name+" is live — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useCalendarStatus(){
+  const url=($("#f_calendar_url")?.value||"").trim();
+  if(!url){ toast("Paste your calendar (.ics) URL first",false); return; }
+  try{
+    const d=await api("/api/calendar?url="+encodeURIComponent(url));
+    const ev=d.events.current||d.events.next;
+    if(!ev){ toast("No current or upcoming event in that calendar",false); return; }
+    if(($("#f_mode")?.value||"rpc")==="rpc")setMode("both");
+    const when=d.events.current?"Now: ":"Next: ";
+    setField("f_cs_msg",when+ev.summary+(ev.location?" · "+ev.location:""));
+    setField("f_cs_emoji","📅"); setField("f_cs_emoji_id","");
+    markDirty(true); preview();
+    toast(when+ev.summary+" — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useRssStatus(){
+  const url=($("#f_rss_url")?.value||"").trim();
+  if(!url){ toast("Paste an RSS feed URL first",false); return; }
+  try{
+    const d=await api("/api/rss?url="+encodeURIComponent(url));
+    setType("watching");
+    setField("f_name",d.feed.feed_title||"RSS");
+    setField("f_details",d.feed.title);
+    setField("f_state","Latest from the feed");
+    if(d.feed.link){ setField("f_btn1","Read"); setField("f_btn1u",d.feed.link); }
+    markDirty(true); preview();
+    toast("Status set to the latest item — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useChessStatus(){
+  const user=($("#f_chess_user")?.value||"").trim();
+  const site=$("#f_chess_site")?.value||"lichess";
+  if(!user){ toast("Enter your chess username first",false); return; }
+  try{
+    const d=await api("/api/chess?site="+site+"&user="+encodeURIComponent(user));
+    const c=d.chess;
+    setType("playing");
+    setField("f_name","Chess");
+    setField("f_details",c.ratings.slice(0,3).map(r=>r.mode+" "+r.rating).join(" · "));
+    setField("f_state",c.username+" on "+c.site);
+    setField("f_btn1",c.site); setField("f_btn1u",c.url);
+    markDirty(true); preview();
+    toast("Ratings set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function importBackupUrl(){
+  const url=($("#f_backup_url")?.value||"").trim();
+  if(!url){ toast("Paste the backup JSON URL first",false); return; }
+  if(!await ask("Replace your current setup and all profiles with the backup at this URL?","Import backup"))return;
+  try{
+    clearTimeout(autoTimer);clearTimeout(retryTimer);
+    const d=await api("/api/backup/import-url",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+    cfg=d.config; me.config_version=d.config_version; me.profiles=d.profiles; me.active=d.active; me.quiet=!!d.quiet; me.last_error=d.last_error||null;
+    if(d.echoed!==undefined)me.echoed=d.echoed;
+    me.autostop_next=null;
+    loadDraft(cfg);
+    activeTab="activity";renderDashboard(); markDirty(false);
+    toast(d.applied?"Backup imported and live ✓":"Backup imported ✓",true);
+    if(d.last_error)$("#msg").textContent=d.last_error;
   }catch(e){ toast(e.message,false); }
 }
 function detectCity(){

@@ -569,3 +569,47 @@ test("MCP endpoint: token auth, initialize, get_status, 405 on GET",async t=>{
     "https://rpc.test/og/test.svg?theme=rose"),env);
   assert.match(await ogThemed.text(),/#ff9ec4/);
 });
+
+test("Twitch/calendar/RSS/chess lookup routes + backup import-url",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("7");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("api.ivr.fi"))
+      return Response.json([{login:"shroud",displayName:"shroud",
+        stream:{title:"Live now",viewersCount:100,game:{displayName:"Valorant"}}}]);
+    if(url.includes("lichess.org"))
+      return Response.json({username:"tester",perfs:{blitz:{rating:2000,games:50}}});
+    if(url.endsWith("/basic.ics"))
+      return new Response("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Standup\r\n"
+        +"DTSTART:20990101T100000Z\r\nDTEND:20990101T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR");
+    if(url.endsWith("/feed.xml"))
+      return new Response("<rss version=\"2.0\"><channel><title>Blog</title>"
+        +"<item><title>Post</title><link>https://example.com/p</link></item></channel></rss>");
+    if(url.endsWith("/backup.json"))
+      return Response.json({format:"discord-custom-rpc-backup",version:1,
+        config:{name:"Imported"},profiles:{}});
+    return new Response("nope",{status:404});
+  });
+  const tw=await (await get("/api/twitch?channel=shroud")).json();
+  assert.equal(tw.twitch.live,true);
+  assert.equal(tw.twitch.game,"Valorant");
+  assert.equal((await get("/api/twitch?channel=x")).status,400);
+  const cal=await (await get("/api/calendar?url="
+    +encodeURIComponent("https://example.com/basic.ics"))).json();
+  assert.equal(cal.events.next.summary,"Standup");
+  assert.equal((await get("/api/calendar?url="
+    +encodeURIComponent("https://127.0.0.1/basic.ics"))).status,400);
+  const rss=await (await get("/api/rss?url="
+    +encodeURIComponent("https://example.com/feed.xml"))).json();
+  assert.equal(rss.feed.title,"Post");
+  const chess=await (await get("/api/chess?site=lichess&user=tester")).json();
+  assert.equal(chess.chess.ratings[0].rating,2000);
+  const imp=await worker.fetch(new Request("https://rpc.test/api/backup/import-url",{
+    method:"POST",headers:{Cookie:api.cookie,"Content-Type":"application/json"},
+    body:JSON.stringify({url:"https://example.com/backup.json"})}),env);
+  assert.equal(imp.status,200);
+  assert.equal((await imp.json()).config.name,"Imported");
+});

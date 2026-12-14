@@ -66,19 +66,26 @@ push + live verify. Count yahan badhta rahega.
 31. **City auto-detect** opt-in geolocation -> reverse geocode,
     coordinates store nahi (v2.43.0).
 
-**Count: 31/50** (15 Dec 00:50 IST batch ke baad)
+32. **Twitch live status** ivr.fi public API, real title/game/viewers,
+    Streaming activity + Twitch button (v2.44.0).
+33. **Calendar status** public iCalendar (.ics) URL, current/next real
+    event, TZID + RRULE (daily/weekly/monthly/yearly) (v2.44.0).
+34. **RSS latest status** RSS/Atom feed URL, newest item + Read
+    button, SSRF-guarded fetch (v2.44.0).
+35. **Chess rating status** Lichess + Chess.com public APIs, real
+    ratings best-first, profile button (v2.44.0).
+36. **Profile import from JSON URL** hosted backup restore,
+    SSRF-guarded, same validation as file import (v2.44.0).
+
+**Count: 36/50** (15 Dec 01:20 IST batch ke baad)
 
 ## Queue (next batches)
 
 6. YouTube now-playing? (browser extension route research)
-7. Twitch live status
 11. Share page QR code
-13. Profile import from JSON URL
 18. Discord bot companion commands
 19. Multi-language dashboard (Hindi)
 25. Party join secret support research
-26. Streaming (Twitch) auto-detect
-27. Calendar-based schedule (Google)
 35. Coding streak placeholder
 38. Xbox / PSN status research
 40. Book reading (Goodreads research)

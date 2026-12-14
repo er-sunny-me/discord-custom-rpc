@@ -158,3 +158,10 @@ test("weather, Steam, emoji picker, avatar frame, city detect ship",()=>{
     /applyAvatarFrame/,/Detect my city/,/detectCity/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("twitch, calendar, rss, chess, backup-url ship in dashboard",()=>{
+  for(const marker of [/Twitch live/,/useTwitchLive/,/Calendar status/,
+    /useCalendarStatus/,/RSS latest/,/useRssStatus/,/Chess rating/,
+    /useChessStatus/,/Import from URL/,/importBackupUrl/])
+    assert.match(DASHBOARD_HTML,marker);
+});

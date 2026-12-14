@@ -8,6 +8,8 @@ import {
   dueScheduleEntry, nextScheduleEntry, normalizeButtonLabel, activityEchoError,
   normalizeStatusHistory, pushStatusHistory, publicShareView,
   isApiTokenFormat, devStatusView, daysUntilDate, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, badgeMarkdown, normalizeShareTheme, shareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, avatarFrameCss,
+  validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser,
+  parseChessComStats, parseIcalEvents,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1255,4 +1257,78 @@ test("parseReverseGeo + avatar frames", () => {
   assert.equal(normalizeAvatarFrame("evil{}"), "none");
   assert.match(avatarFrameCss("glow", "#63e4b1"), /box-shadow/);
   assert.equal(avatarFrameCss("none", "#fff"), "");
+});
+
+test("parseTwitchUser live vs offline, validatePublicHttpsUrl guard", () => {
+  const live = parseTwitchUser([{ login: "shroud", displayName: "shroud",
+    logo: "https://static-cdn.jtvnw.net/x.png", followers: 11282268,
+    stream: { title: "Ranked grind", viewersCount: 3544,
+      createdAt: "2026-12-14T18:33:31Z", game: { displayName: "Path of Exile 2" } } }]);
+  assert.equal(live.live, true);
+  assert.equal(live.game, "Path of Exile 2");
+  assert.equal(live.viewers, 3544);
+  assert.equal(live.url, "https://twitch.tv/shroud");
+  const off = parseTwitchUser([{ login: "shroud", stream: null }]);
+  assert.equal(off.live, false);
+  assert.equal(off.title, "");
+  assert.equal(parseTwitchUser([]), null);
+  assert.ok(validatePublicHttpsUrl("https://example.com/feed.xml", "Feed").url);
+  assert.ok(validatePublicHttpsUrl("https://10.0.0.5/x", "Feed").error);
+  assert.ok(validatePublicHttpsUrl("http://example.com/x", "Calendar").error);
+  assert.match(validateWebhookUrl("http://example.com").error, /Webhook URL/);
+});
+
+test("parseRssFeed RSS + Atom, https-only link", () => {
+  const rss = `<?xml version="1.0"?><rss version="2.0"><channel>
+    <title>Example Blog</title><link>https://example.com</link>
+    <item><title>New &amp; shiny post</title>
+    <link>https://example.com/post-1</link>
+    <pubDate>Mon, 15 Dec 2026 00:00:00 GMT</pubDate></item>
+    <item><title>Older</title><link>https://example.com/post-0</link></item>
+    </channel></rss>`;
+  const feed = parseRssFeed(rss);
+  assert.equal(feed.feed_title, "Example Blog");
+  assert.equal(feed.title, "New & shiny post");
+  assert.equal(feed.link, "https://example.com/post-1");
+  const atom = `<feed xmlns="http://www.w3.org/2005/Atom"><title>Atom Blog</title>
+    <entry><title>Entry one</title><link href="https://example.com/e1"/>
+    <published>2026-12-15T00:00:00Z</published></entry></feed>`;
+  assert.equal(parseRssFeed(atom).link, "https://example.com/e1");
+  assert.equal(parseRssFeed("<html>nope</html>"), null);
+});
+
+test("chess parsers keep only played modes, best first", () => {
+  const li = parseLichessUser({ username: "DrNykterstein", perfs: {
+    bullet: { rating: 3263, games: 9585 }, blitz: { rating: 3196, games: 614 },
+    rapid: { rating: 2500, games: 0 } } });
+  assert.deepEqual(li.ratings.map((r) => r.mode), ["Bullet", "Blitz"]);
+  assert.equal(li.url, "https://lichess.org/@/DrNykterstein");
+  const cc = parseChessComStats({
+    chess_blitz: { last: { rating: 2900 }, record: { win: 10, loss: 5, draw: 1 } },
+    chess_rapid: { last: { rating: 2800 }, record: { win: 0, loss: 0, draw: 0 } } },
+    "hikaru");
+  assert.deepEqual(cc.ratings.map((r) => r.mode), ["Blitz"]);
+  assert.equal(parseChessComStats({}, "nobody"), null);
+  assert.equal(parseLichessUser(null), null);
+});
+
+test("parseIcalEvents current/next, TZID, weekly RRULE, cancelled", () => {
+  const now = Date.UTC(2026, 11, 15, 5, 0, 0); // 10:30 IST
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0",
+    "BEGIN:VEVENT", "SUMMARY:Deep work\\, focus", "LOCATION:Home",
+    "DTSTART;TZID=Asia/Kolkata:20261215T100000",
+    "DTEND;TZID=Asia/Kolkata:20261215T120000", "END:VEVENT",
+    "BEGIN:VEVENT", "SUMMARY:Cancelled thing", "STATUS:CANCELLED",
+    "DTSTART:20261215T060000Z", "DTEND:20261215T070000Z", "END:VEVENT",
+    "BEGIN:VEVENT", "SUMMARY:Gym", "DTSTART:20261208T130000Z",
+    "DTEND:20261208T140000Z", "RRULE:FREQ=WEEKLY;BYDAY=TU", "END:VEVENT",
+    "END:VCALENDAR"].join("\r\n");
+  const events = parseIcalEvents(ics, now);
+  assert.equal(events.current.summary, "Deep work, focus");
+  assert.equal(events.current.start, "2026-12-15T04:30:00.000Z");
+  assert.equal(events.next.summary, "Gym");
+  assert.equal(events.next.start, "2026-12-15T13:00:00.000Z");
+  assert.equal(parseIcalEvents("not a calendar", now), null);
+  const empty = parseIcalEvents("BEGIN:VCALENDAR\r\nEND:VCALENDAR", now);
+  assert.deepEqual(empty, { current: null, next: null });
 });

@@ -1585,29 +1585,35 @@ export function validateCustomSlug(input) {
   return { slug };
 }
 
-/** Webhook URL: https only, no credentials, no localhost/private hosts
- * (SSRF guard — the worker POSTs to this on start/stop). */
-export function validateWebhookUrl(input) {
+/** Public https URL guard shared by webhook + user-supplied fetch URLs
+ * (calendar/RSS/backup import): https only, no credentials, no
+ * localhost/private hosts (SSRF guard — the worker fetches this). */
+export function validatePublicHttpsUrl(input, label = "URL", maxLength = 500) {
   const raw = String(input || "").trim();
   if (!raw) return { url: "" };
-  if (raw.length > 500) return { error: "Webhook URL is too long." };
+  if (raw.length > maxLength) return { error: `${label} URL is too long.` };
   let u;
   try { u = new URL(raw); } catch { return { error: "That is not a valid URL." }; }
-  if (u.protocol !== "https:") return { error: "Webhook URL must start with https://." };
-  if (u.username || u.password) return { error: "Webhook URL cannot contain a username or password." };
+  if (u.protocol !== "https:") return { error: `${label} URL must start with https://.` };
+  if (u.username || u.password) return { error: `${label} URL cannot contain a username or password.` };
   const host = u.hostname.toLowerCase();
   if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")
       || host === "0.0.0.0" || host === "::1" || host.startsWith("["))
-    return { error: "Webhook host must be a public website." };
+    return { error: `${label} host must be a public website.` };
   const ip = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
   if (ip) {
     const [a, b] = [+ip[1], +ip[2]];
     if (a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31)
         || (a === 192 && b === 168) || (a === 169 && b === 254))
-      return { error: "Webhook host must be a public website." };
+      return { error: `${label} host must be a public website.` };
   }
-  if (!host.includes(".")) return { error: "Webhook host must be a public website." };
+  if (!host.includes(".")) return { error: `${label} host must be a public website.` };
   return { url: u.toString() };
+}
+
+/** Webhook URL (worker POSTs to this on start/stop). */
+export function validateWebhookUrl(input) {
+  return validatePublicHttpsUrl(input, "Webhook");
 }
 
 /** Webhook body: event + public-safe status only, never tokens/settings. */
@@ -1709,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.43.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.44.0" },
       });
     case "ping":
       return reply({});
@@ -1798,4 +1804,222 @@ export function avatarFrameCss(frame, accent) {
       + `100%{box-shadow:0 0 0 3px #f888ad,0 0 0 5px #7cc4ff,0 0 18px #bba6ff}}`;
     default: return "";
   }
+}
+
+/** ivr.fi Twitch user JSON (public, no key) -> live stream view, or
+ * null when the channel does not exist. Offline channels keep their
+ * last title out of `live` fields so nothing fake shows as live. */
+export function parseTwitchUser(json) {
+  const u = Array.isArray(json) ? json[0] : json;
+  if (!u || typeof u !== "object" || !u.login) return null;
+  const s = u.stream && typeof u.stream === "object" ? u.stream : null;
+  return {
+    login: String(u.login).slice(0, 64),
+    display_name: String(u.displayName || u.login).slice(0, MAX_TEXT),
+    avatar: /^https:\/\//.test(u.logo || "") ? u.logo : "",
+    followers: Number.isFinite(u.followers) ? u.followers : null,
+    live: !!s,
+    title: s ? String(s.title || "").slice(0, MAX_TEXT) : "",
+    game: s ? String(s.game?.displayName || "").slice(0, MAX_TEXT) : "",
+    viewers: s && Number.isFinite(s.viewersCount) ? s.viewersCount : null,
+    started_at: s && s.createdAt ? String(s.createdAt) : "",
+    url: "https://twitch.tv/" + String(u.login).toLowerCase(),
+  };
+}
+
+function xmlText(s) {
+  return String(s || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+    .replace(/&amp;/g, "&")
+    .replace(/<[^>]+>/g, "")
+    .trim();
+}
+function xmlTag(block, name) {
+  const m = new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">").exec(block);
+  return m ? xmlText(m[1]) : "";
+}
+
+/** RSS 2.0 / Atom feed XML -> feed title + newest item, or null.
+ * Only https links survive (the link becomes a status button). */
+export function parseRssFeed(xml) {
+  const s = String(xml || "");
+  if (!/<(rss|feed|rdf)[\s>]/.test(s)) return null;
+  const item = /<item[\s>][\s\S]*?<\/item>/.exec(s)?.[0]
+    || /<entry[\s>][\s\S]*?<\/entry>/.exec(s)?.[0] || "";
+  const head = item ? s.slice(0, s.indexOf(item)) : s;
+  const feedTitle = xmlTag(head, "title").slice(0, MAX_TEXT);
+  if (!item) return feedTitle ? { feed_title: feedTitle, title: "", link: "", published: "" } : null;
+  let link = xmlTag(item, "link");
+  if (!link) link = /<link[^>]*href="([^"]+)"/.exec(item)?.[1] || "";
+  return {
+    feed_title: feedTitle,
+    title: xmlTag(item, "title").slice(0, MAX_TEXT),
+    link: /^https:\/\//.test(link) ? link.slice(0, 500) : "",
+    published: (xmlTag(item, "pubDate") || xmlTag(item, "published")
+      || xmlTag(item, "updated")).slice(0, 64),
+  };
+}
+
+/** Lichess public user JSON -> real ratings (only modes actually
+ * played), best first. Null when the user does not exist. */
+export function parseLichessUser(json) {
+  if (!json || typeof json !== "object" || !json.username) return null;
+  const modes = { bullet: "Bullet", blitz: "Blitz", rapid: "Rapid",
+    classical: "Classical", ultraBullet: "UltraBullet", chess960: "Chess960" };
+  const ratings = Object.entries(modes)
+    .map(([key, label]) => ({ mode: label,
+      rating: json.perfs?.[key]?.rating, games: json.perfs?.[key]?.games || 0 }))
+    .filter((r) => Number.isFinite(r.rating) && r.games > 0)
+    .sort((a, b) => b.rating - a.rating);
+  return { site: "Lichess", username: String(json.username).slice(0, 64),
+    ratings, url: "https://lichess.org/@/" + encodeURIComponent(json.username) };
+}
+
+/** Chess.com public stats JSON -> real ratings, best first. */
+export function parseChessComStats(json, username) {
+  if (!json || typeof json !== "object" || Array.isArray(json)) return null;
+  const modes = { chess_bullet: "Bullet", chess_blitz: "Blitz",
+    chess_rapid: "Rapid", chess_daily: "Daily" };
+  const ratings = Object.entries(modes)
+    .map(([key, label]) => {
+      const rec = json[key]?.record || {};
+      return { mode: label, rating: json[key]?.last?.rating,
+        games: (rec.win || 0) + (rec.loss || 0) + (rec.draw || 0) };
+    })
+    .filter((r) => Number.isFinite(r.rating) && r.games > 0)
+    .sort((a, b) => b.rating - a.rating);
+  if (!ratings.length) return null;
+  const user = String(username || "").slice(0, 64);
+  return { site: "Chess.com", username: user, ratings,
+    url: "https://www.chess.com/member/" + encodeURIComponent(user) };
+}
+
+// --- iCalendar (.ics) current/next event ---------------------------------
+// Handles line unfolding, DATE / DATE-TIME (UTC, floating, TZID via
+// Intl), and RRULE FREQ=DAILY/WEEKLY/MONTHLY/YEARLY with INTERVAL,
+// COUNT, UNTIL and weekly BYDAY — enough for Google/Outlook public
+// calendar feeds. Expansion is capped; unknown rules fall back to the
+// single DTSTART occurrence instead of inventing times.
+
+function icsUnescape(s) {
+  return String(s || "").replace(/\\n/gi, " ").replace(/\\,/g, ",")
+    .replace(/\\;/g, ";").replace(/\\\\/g, "\\").trim();
+}
+
+function zonedToUtcMs(y, mo, d, h, mi, sec, timeZone) {
+  const guess = Date.UTC(y, mo - 1, d, h, mi, sec);
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone,
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hourCycle: "h23" }).formatToParts(new Date(guess));
+    const p = Object.fromEntries(parts.map((x) => [x.type, +x.value]));
+    const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    return guess - (asUtc - guess);
+  } catch { return guess; }
+}
+
+function parseIcsDate(value, params) {
+  const v = String(value || "").trim();
+  let m = /^(\d{4})(\d{2})(\d{2})$/.exec(v);
+  if (m) return { ms: Date.UTC(+m[1], +m[2] - 1, +m[3]), allDay: true };
+  m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/.exec(v);
+  if (!m) return null;
+  const [, y, mo, d, h, mi, sec, z] = m;
+  if (z) return { ms: Date.UTC(+y, +mo - 1, +d, +h, +mi, +sec), allDay: false };
+  const tz = /TZID=([^;:]+)/.exec(params || "")?.[1]?.replace(/^"|"$/g, "");
+  return { ms: tz ? zonedToUtcMs(+y, +mo, +d, +h, +mi, +sec, tz)
+                   : Date.UTC(+y, +mo - 1, +d, +h, +mi, +sec),
+           allDay: false };
+}
+
+const DAY_MS = 86400000;
+function expandOccurrences(startMs, rrule, windowStart, windowEnd) {
+  if (!rrule) return [startMs];
+  const rule = Object.fromEntries(rrule.split(";").map((kv) => {
+    const i = kv.indexOf("="); return [kv.slice(0, i).toUpperCase(), kv.slice(i + 1)];
+  }));
+  const freq = rule.FREQ;
+  if (!["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(freq)) return [startMs];
+  const interval = Math.max(1, parseInt(rule.INTERVAL, 10) || 1);
+  const count = parseInt(rule.COUNT, 10) || Infinity;
+  const until = rule.UNTIL ? parseIcsDate(rule.UNTIL, "")?.ms ?? Infinity : Infinity;
+  const byday = freq === "WEEKLY" && rule.BYDAY
+    ? rule.BYDAY.split(",").map((d) => ["SU","MO","TU","WE","TH","FR","SA"].indexOf(d.trim()))
+        .filter((d) => d >= 0)
+    : null;
+  const out = [];
+  const start = new Date(startMs);
+  let produced = 0;
+  for (let step = 0; step < 600 && produced < count; step++) {
+    let bases = [];
+    if (freq === "DAILY") bases = [startMs + step * interval * DAY_MS];
+    else if (freq === "WEEKLY") {
+      const weekStart = startMs - start.getUTCDay() * DAY_MS
+        + step * interval * 7 * DAY_MS;
+      const days = byday?.length ? byday : [start.getUTCDay()];
+      bases = days.map((d) => weekStart + d * DAY_MS).sort((a, b) => a - b);
+    } else if (freq === "MONTHLY") {
+      bases = [Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + step * interval,
+        start.getUTCDate(), start.getUTCHours(), start.getUTCMinutes(), start.getUTCSeconds())];
+    } else {
+      bases = [Date.UTC(start.getUTCFullYear() + step * interval, start.getUTCMonth(),
+        start.getUTCDate(), start.getUTCHours(), start.getUTCMinutes(), start.getUTCSeconds())];
+    }
+    let pastWindow = true;
+    for (const t of bases) {
+      if (t < startMs || t > until) continue;
+      if (produced >= count) break;
+      produced++;
+      if (t <= windowEnd) pastWindow = false;
+      if (t >= windowStart && t <= windowEnd) out.push(t);
+    }
+    if (pastWindow && bases[0] > windowEnd) break;
+    if (bases[0] > until) break;
+  }
+  return out.length ? out : [startMs];
+}
+
+/** iCalendar text -> { current, next } around nowMs (either may be
+ * null). Events are { summary, location, start, end, all_day } with
+ * ISO times. Cancelled events are skipped. */
+export function parseIcalEvents(text, nowMs = Date.now()) {
+  const raw = String(text || "").replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "");
+  if (!raw.includes("BEGIN:VCALENDAR")) return null;
+  const windowStart = nowMs - 2 * DAY_MS, windowEnd = nowMs + 31 * DAY_MS;
+  const occurrences = [];
+  for (const block of raw.split("BEGIN:VEVENT").slice(1)) {
+    const body = block.split("END:VEVENT")[0];
+    const get = (name) => {
+      const m = new RegExp("^" + name + "([^:\\n]*):(.*)$", "m").exec(body);
+      return m ? { params: m[1], value: m[2].trim() } : null;
+    };
+    if (/^STATUS:CANCELLED/m.test(body)) continue;
+    const dtstart = get("DTSTART");
+    if (!dtstart) continue;
+    const start = parseIcsDate(dtstart.value, dtstart.params);
+    if (!start) continue;
+    const dtend = get("DTEND");
+    const end = dtend ? parseIcsDate(dtend.value, dtend.params) : null;
+    const duration = end && end.ms > start.ms ? end.ms - start.ms
+      : start.allDay ? DAY_MS : 3600000;
+    const summary = icsUnescape(get("SUMMARY")?.value || "").slice(0, MAX_TEXT);
+    if (!summary) continue;
+    const location = icsUnescape(get("LOCATION")?.value || "").slice(0, MAX_TEXT);
+    for (const t of expandOccurrences(start.ms, get("RRULE")?.value,
+                                       windowStart, windowEnd)) {
+      occurrences.push({ summary, location, all_day: start.allDay,
+        start: new Date(t).toISOString(),
+        end: new Date(t + duration).toISOString(), _s: t, _e: t + duration });
+    }
+  }
+  occurrences.sort((a, b) => a._s - b._s);
+  const strip = (e) => e ? { summary: e.summary, location: e.location,
+    all_day: e.all_day, start: e.start, end: e.end } : null;
+  const current = occurrences.find((e) => e._s <= nowMs && nowMs < e._e) || null;
+  const next = occurrences.find((e) => e._s > nowMs) || null;
+  return { current: strip(current), next: strip(next) };
 }
