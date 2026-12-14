@@ -23,12 +23,13 @@ const paths = {
 export const icons = Object.fromEntries(Object.entries(paths).map(([id,d])=>[id,
   `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`]));
 
-// Xyz RPC logo: the original mascot artwork (owner's choice, kept the
-// same everywhere) on a dark tile. Same artwork as assets/logo.svg.
-export const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Xyz RPC logo"><title>Xyz RPC</title><rect x="2" y="2" width="60" height="60" rx="15" fill="#171a26"/><g transform="translate(7 9) scale(1.25)"><path fill="#c4b6ff" d="M3 6Q3 1 9 5l7 5q4-1 8 0l7-5q6-4 6 1v14Q42 36 20 36T3 20Z"/><path stroke="#22183c" fill="none" stroke-width="3" stroke-linecap="round" d="M12 20v4m16-4v4m-11 2q3 4 6 0"/><path stroke="#f888ad" stroke-width="2.6" stroke-linecap="round" d="M7 26h3m20 0h3"/></g></svg>`;
+// Xyz RPC logo: lavender cat face (owner-supplied artwork, traced to
+// clean SVG shapes) on the dark tile. Same artwork as assets/logo.svg,
+// /logo.svg, /favicon.svg and every header/avatar mascot.
+export const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Xyz RPC logo"><title>Xyz RPC</title><rect width="64" height="64" rx="14" fill="#100f20"/><g transform="translate(7 10) scale(1.25)"><path fill="#c4b6ff" d="M5.5 6Q5 4 7.5 5L13 9Q20 7.5 27 9L32.5 5Q35 4 34.5 6L35 18Q35 31 20 31Q5 31 5 18Z"/><ellipse cx="12" cy="18.5" rx="1.3" ry="2.3" fill="#22183c"/><ellipse cx="28" cy="18.5" rx="1.3" ry="2.3" fill="#22183c"/><path stroke="#22183c" fill="none" stroke-width="1.7" stroke-linecap="round" d="M17.8 22Q19 23.8 20 22.4Q21 23.8 22.2 22"/><path stroke="#f2a0c4" stroke-width="2.2" stroke-linecap="round" d="M7.5 22.5h3m19 0h3"/></g></svg>`;
 export const logo = LOGO_SVG;
 
-export const mascot = `<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#c4b6ff" d="M3 6Q3 1 9 5l7 5q4-1 8 0l7-5q6-4 6 1v14Q42 36 20 36T3 20Z"/><path stroke="#22183c" fill="none" stroke-width="3" stroke-linecap="round" d="M12 20v4m16-4v4m-11 2q3 4 6 0"/><path stroke="#f888ad" stroke-width="2.6" stroke-linecap="round" d="M7 26h3m20 0h3"/></svg>`;
+export const mascot = `<svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#c4b6ff" d="M5.5 6Q5 4 7.5 5L13 9Q20 7.5 27 9L32.5 5Q35 4 34.5 6L35 18Q35 31 20 31Q5 31 5 18Z"/><ellipse cx="12" cy="18.5" rx="1.3" ry="2.3" fill="#22183c"/><ellipse cx="28" cy="18.5" rx="1.3" ry="2.3" fill="#22183c"/><path stroke="#22183c" fill="none" stroke-width="1.7" stroke-linecap="round" d="M17.8 22Q19 23.8 20 22.4Q21 23.8 22.2 22"/><path stroke="#f2a0c4" stroke-width="2.2" stroke-linecap="round" d="M7.5 22.5h3m19 0h3"/></svg>`;
 
 function landscape(){
   let seed=83;

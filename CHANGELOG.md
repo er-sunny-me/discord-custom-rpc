@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.31.1 — 2026-12-14
+
+- **New logo.** Owner-supplied lavender cat face, traced to clean SVG,
+  set everywhere: `/logo.svg`, `/favicon.svg`, header, landing avatar,
+  policy/share pages and `assets/logo.svg`.
+
 ## v2.31.0 — 2026-12-14
 
 - **Public share pages.** Opt-in (off by default) `/u/<username>` card
