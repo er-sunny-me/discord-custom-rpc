@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.33.0 — 2026-12-14
+
+- **Domain swap step 1:** nexusbot.in root now serves the Xtranslate
+  website; Xyz RPC moved to `/rpc` (landing + dashboard) until it
+  moves to zero0.in. `/xtranslate` 301-redirects to `/`. Auth/API/
+  share/policy routes unchanged, login returns to `/rpc`.
+
 ## v2.32.1 — 2026-12-14
 
 - **Real Xtranslate website** at `/xtranslate`: the full static site

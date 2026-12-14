@@ -1,6 +1,6 @@
 // Real Xtranslate website (source: Xyzz-4/xtranslate-website index.html),
-// served at /xtranslate on nexusbot.in. Design/content kept intact;
-// canonical/OG point at nexusbot.in/xtranslate.
+// served at the nexusbot.in root. Design/content kept intact;
+// canonical/OG point at nexusbot.in/.
 export const XTRANSLATE_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -10,12 +10,12 @@ export const XTRANSLATE_HTML = `<!doctype html>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <title>Xtranslate — Real-time voice translator for Windows</title>
 <meta name="description" content="Xtranslate is a lightweight real-time voice and live-caption translator for Windows. Zero-driver mode, two-way Hindi ⇄ English by default, powered by the Gemini Live API." />
-<link rel="canonical" href="https://nexusbot.in/xtranslate" />
+<link rel="canonical" href="https://nexusbot.in/" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Xtranslate" />
 <meta property="og:title" content="Xtranslate — Real-time voice translator for Windows" />
 <meta property="og:description" content="Xtranslate is a lightweight real-time voice and live-caption translator for Windows. Zero-driver mode, two-way Hindi ⇄ English by default, powered by the Gemini Live API." />
-<meta property="og:url" content="https://nexusbot.in/xtranslate" />
+<meta property="og:url" content="https://nexusbot.in/" />
 <meta property="og:image" content="https://nexusbot.in/logo.svg" />
 <meta name="twitter:card" content="summary" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />

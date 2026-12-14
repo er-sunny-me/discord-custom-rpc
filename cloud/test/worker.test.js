@@ -312,6 +312,19 @@ test("Switching from both to rpc deletes the custom session, keeps RPC",async t=
   assert.equal(me.echoed_custom,null);
 });
 
+
+test("Root is Xtranslate, /rpc is the dashboard, /xtranslate redirects", async () => {
+  const root = await worker.fetch(new Request("https://rpc.test/"), {});
+  assert.equal(root.status, 200);
+  assert.match(await root.text(), /<title>Xtranslate/);
+  const rpc = await worker.fetch(new Request("https://rpc.test/rpc"), {});
+  assert.equal(rpc.status, 200);
+  assert.match(await rpc.text(), /Xyz RPC/);
+  const old = await worker.fetch(new Request("https://rpc.test/xtranslate"), {});
+  assert.equal(old.status, 301);
+  assert.equal(old.headers.get("Location"), "https://rpc.test/");
+});
+
 test("Logo SVG is served at /logo.svg and /favicon.svg", async () => {
   for (const path of ["/logo.svg", "/favicon.svg"]) {
     const res = await worker.fetch(new Request("https://rpc.test" + path), {});

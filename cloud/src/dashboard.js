@@ -241,7 +241,7 @@ ${assistantCSS}
 ${header}
 <div class="wrap"><main id="app"><p class="loading">Loading Xyz RPC…</p></main></div>
 <footer><div class="footer-in">Xyz RPC · Free &amp; open source (GPLv3)<span class="spacer"></span>
-<a href="/xtranslate">Xtranslate</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
+<a href="/">Xtranslate</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
 <a href="https://github.com/er-sunny-me/xyz-rpc">GitHub ↗</a></div></footer>
 
 <dialog id="question" aria-labelledby="dialogTitle">
@@ -1764,7 +1764,7 @@ async function deleteAccount(){
   try{
     await api("/api/account/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:"DELETE"})});
     dirty=false; me=null; cfg=null;
-    location.href="/";
+    location.href="/rpc";
   }catch(e){ toast(e.message,false); }
 }
 async function saveProfile(){
