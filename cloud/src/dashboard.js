@@ -1545,6 +1545,23 @@ function updateThumbs(c){
   }
 }
 
+// Mirror of server normalizeButtonLabel for the live preview: Discord
+// buttons are text-only, so known names get an emoji prefix as icon.
+function previewBtnLabel(label,url){
+  const raw=String(label||"").trim();
+  const aliases={yt:"YouTube",youtube:"YouTube",github:"GitHub",gh:"GitHub",discord:"Discord",twitter:"X",x:"X",insta:"Instagram",instagram:"Instagram",twitch:"Twitch",website:"Website",site:"Website",steam:"Steam",spotify:"Spotify",linkedin:"LinkedIn",telegram:"Telegram"};
+  const emoji={YouTube:"▶️",GitHub:"🐙",Discord:"💬",X:"𝕏",Instagram:"📸",Twitch:"🟣",Website:"🌐",Steam:"🎮",Spotify:"🎵",Telegram:"✈️",LinkedIn:"💼"};
+  const key=raw.toLowerCase().replace(/[^a-z]/g,"");
+  let name=aliases[key];
+  if(!name&&(!raw||raw.length<=3||/^(link|click|click here|open|visit|go|here|profile|channel|page)$/i.test(raw))){
+    try{const h=new URL(url).hostname.toLowerCase();
+      const domains=[["youtube.com","YouTube"],["youtu.be","YouTube"],["github.com","GitHub"],["discord.com","Discord"],["discord.gg","Discord"],["twitter.com","X"],["x.com","X"],["instagram.com","Instagram"],["twitch.tv","Twitch"],["steampowered.com","Steam"],["steamcommunity.com","Steam"],["spotify.com","Spotify"],["linkedin.com","LinkedIn"],["t.me","Telegram"]];
+      for(const [d,n] of domains)if(h===d||h.endsWith("."+d)){name=n;break;}
+    }catch(e){}
+  }
+  return name?(emoji[name]+" "+name):raw;
+}
+
 function preview(){
   if(view!=="dashboard"||!document.getElementById("f_name"))return;
   const c=collect();
@@ -1601,7 +1618,7 @@ function preview(){
   $("#pv_rot").textContent=rotNote;
   tickPreviewTime(c);
 
-  const buttonsHtml=c.buttons.filter(b=>b.label&&/^https?:\\/\\//i.test(b.url)).map(b=>'<a class="pv-btn" href="'+esc(b.url||"#")+'" target="_blank" rel="noopener" title="'+esc(b.url)+'">'+esc(b.label)+"</a>").join("");
+  const buttonsHtml=c.buttons.filter(b=>b.label&&/^https?:\\/\\//i.test(b.url)).map(b=>'<a class="pv-btn" href="'+esc(b.url||"#")+'" target="_blank" rel="noopener" title="'+esc(b.url)+'">'+esc(previewBtnLabel(b.label,b.url))+"</a>").join("");
 
   if($("#pv_btns").dataset.html!==buttonsHtml){$("#pv_btns").innerHTML=buttonsHtml;$("#pv_btns").dataset.html=buttonsHtml}
   const wrap=$("#pv_imgwrap"), img=$("#pv_img"), keyEl=$("#pv_imgkey"), small=$("#pv_small");

@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.35.3 — 2026-12-14
+
+- **Button emoji icons:** Discord activity buttons are text-only (no
+  image icons), so known button names now get an emoji prefix as the
+  icon — ▶️ YouTube, 🐙 GitHub, 💬 Discord, 𝕏 X, 📸 Instagram,
+  🟣 Twitch, 🌐 Website, 🎮 Steam, 🎵 Spotify, ✈️ Telegram,
+  💼 LinkedIn. Applied everywhere labels normalize (Copilot,
+  dashboard save + preview, profiles, presence, heartbeat self-heal);
+  custom labels untouched, prefix never doubles.
+
 ## v2.35.2 — 2026-12-14
 
 - **Button label names:** "yt"/"github" style labels now normalize to

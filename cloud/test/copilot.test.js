@@ -118,14 +118,14 @@ test("Plan parser rejects invented links, unsupported actions and bad platform n
 test("Button requests parse locally without the AI model (X's exact message)",async()=>{
   const message="add button yt \nhttps://www.youtube.com/@xyzzz-ai\n\ngithub https://github.com/er-sunny-me";
   assert.deepEqual(parseButtonRequest(message,[]).patch.buttons,[
-    {label:"YouTube",url:"https://www.youtube.com/@xyzzz-ai"},
-    {label:"GitHub",url:"https://github.com/er-sunny-me"}]);
+    {label:"▶️ YouTube",url:"https://www.youtube.com/@xyzzz-ai"},
+    {label:"🐙 GitHub",url:"https://github.com/er-sunny-me"}]);
   const {request,calls}=fixture();
   const res=await request("1","chat",{message});
   assert.equal(res.status,200);
   assert.deepEqual((await res.json()).plan.patch.buttons,[
-    {label:"YouTube",url:"https://www.youtube.com/@xyzzz-ai"},
-    {label:"GitHub",url:"https://github.com/er-sunny-me"}]);
+    {label:"▶️ YouTube",url:"https://www.youtube.com/@xyzzz-ai"},
+    {label:"🐙 GitHub",url:"https://github.com/er-sunny-me"}]);
   assert.equal(calls.length,0);
   assert.equal(parseButtonRequest("GTA 5 laga do PS5 par",[]),null);
   assert.equal(parseButtonRequest("add button yt",[]),null);

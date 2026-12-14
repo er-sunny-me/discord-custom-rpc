@@ -296,10 +296,12 @@ function normalizeSchedule(input) {
 }
 
 // Proper display names for well-known button destinations. Users type
-// "yt"/"github"; Discord should show "YouTube"/"GitHub". Applied in
+// "yt"/"github"; Discord should show "YouTube"/"GitHub". Discord
+// activity buttons are text-only (no image icons), so known names also
+// get an emoji prefix as the closest thing to an icon. Applied in
 // normalizeButtons (every save/profile/rotator entry), buildActivity
 // (every presence apply + heartbeat, so old saved configs self-heal),
-// and the share view.
+// and the share view. Custom labels are never touched.
 const BUTTON_LABEL_ALIASES = {
   yt: "YouTube", youtube: "YouTube", github: "GitHub", gh: "GitHub",
   discord: "Discord", twitter: "X", x: "X", insta: "Instagram",
@@ -319,10 +321,22 @@ const BUTTON_DOMAIN_LABELS = [
   [/(^|\.)linkedin\.com$/, "LinkedIn"],
   [/(^|\.)t\.me$/, "Telegram"],
 ];
+const BUTTON_EMOJI = {
+  YouTube: "▶️", GitHub: "🐙", Discord: "💬", X: "𝕏",
+  Instagram: "📸", Twitch: "🟣", Website: "🌐", Steam: "🎮",
+  Spotify: "🎵", Telegram: "✈️", LinkedIn: "💼",
+};
+function withButtonEmoji(name) {
+  const emoji = BUTTON_EMOJI[name];
+  return emoji ? `${emoji} ${name}` : name;
+}
 export function normalizeButtonLabel(label, url = "") {
   const raw = String(label || "").trim();
+  // Key ignores emoji/punctuation, so an already-prefixed label
+  // ("▶️ YouTube") maps back to the same single-emoji label.
   const key = raw.toLowerCase().replace(/[^a-z]/g, "");
-  if (BUTTON_LABEL_ALIASES[key]) return BUTTON_LABEL_ALIASES[key];
+  if (BUTTON_LABEL_ALIASES[key])
+    return withButtonEmoji(BUTTON_LABEL_ALIASES[key]);
   // Short/generic labels ("link", "click", "go", one word <=3 chars):
   // infer the proper name from the URL domain instead.
   const generic = !raw || raw.length <= 3 ||
@@ -331,7 +345,7 @@ export function normalizeButtonLabel(label, url = "") {
     try {
       const host = new URL(url).hostname.toLowerCase();
       for (const [re, name] of BUTTON_DOMAIN_LABELS)
-        if (re.test(host)) return name;
+        if (re.test(host)) return withButtonEmoji(name);
     } catch { /* keep raw label below */ }
   }
   return raw;
