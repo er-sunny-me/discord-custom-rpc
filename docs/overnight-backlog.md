@@ -108,9 +108,22 @@ push + live verify. Count yahan badhta rahega.
 51. **Wikipedia edits** public API, real edit count + since year
     (v2.47.0).
 
-**Count: 51/50 live-verified** (v2.47.0 zero0.in par 15 Dec 02:58 IST
-verify — `useHackerNewsStatus` + Wikipedia markers, zero0/nexusbot
-dono 200, /api/health ok). Target pura; 8 baje tak sirf asli 10/10.
+52. **Mastodon latest post** @user@instance, newest real public post,
+    SSRF-guarded instance, post button (v2.48.0).
+53. **Hugging Face creator** user/org real followers + models/Spaces
+    (v2.48.0).
+54. **Firefox add-on users** AMO real daily users + weekly downloads
+    + rating, slug or URL (v2.48.0).
+55. **WordPress plugin installs** real active installs + rating,
+    slug or URL (v2.48.0).
+56. **RubyGems downloads** real total + version downloads (v2.48.0).
+
+**Count: 51/50 live-verified** (v2.47.0, 15 Dec 02:58 IST) **+ 5
+shipped pending live verify** (v2.48.0 `bee1109` push 15 Dec ~03:24
+IST, cloud 173 + python 230 tests pass; 03:30 IST tak zero0/nexusbot
+dono 200 + /api/health ok, par `useMastodonStatus` marker deploy lag
+se abhi nahi aaya — agle run me marker milte hi count 56/50 karna).
+Target pura; 8 baje tak sirf asli 10/10.
 
 ## Queue (next batches)
 
