@@ -133,3 +133,8 @@ nexusbot.in wale worker par live hain. Fix X ke haath me hai: ya
 zero0.in ko usi Cloudflare account me lao (registrar par NS badlo +
 zone + custom domain), ya us account me Workers Builds git connect
 karo. Tab tak har naya update zero0 par nahi dikhega.
+
+## DEPLOY NOTE v2.46.0: push 02:23 IST, 02:48 IST tak zero0.in par
+marker nahi aaya (deploy lag, site 200 healthy purane version par).
+Agla run pehle `useYouTubeStatus` marker zero0.in par verify kare;
+marker mile tabhi 42-46 final count confirm hoga.
