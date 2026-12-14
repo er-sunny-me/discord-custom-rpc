@@ -173,3 +173,11 @@ test("codeforces, leetcode, letterboxd, books, duolingo ship in dashboard",()=>{
     /Duolingo streak/,/useDuolingoStatus/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("stackoverflow, npm, bluesky, devto, youtube ship in dashboard",()=>{
+  for(const marker of [/Stack Overflow reputation/,/useStackOverflowStatus/,
+    /npm downloads/,/useNpmStatus/,/Bluesky latest post/,/useBlueskyStatus/,
+    /DEV latest article/,/useDevToStatus/,/YouTube latest video/,
+    /useYouTubeStatus/])
+    assert.match(DASHBOARD_HTML,marker);
+});

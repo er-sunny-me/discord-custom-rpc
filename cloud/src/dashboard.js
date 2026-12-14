@@ -1029,6 +1029,36 @@ function renderDashboard(){
     +'<input aria-label="Duolingo username" id="f_duo_user" placeholder="Duolingo username" maxlength="30" style="max-width:220px" onkeydown="if(event.key===\\'Enter\\')useDuolingoStatus()">'
     +'<button type="button" class="btn ghost sm" onclick="useDuolingoStatus()">Use my streak</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Stack Overflow reputation</span></div>'
+    +'<div class="subcard-hint">Your real Stack Overflow reputation and badges on your status. Paste your user id or profile URL.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Stack Overflow reputation" id="f_so_id" placeholder="User id or profile URL" maxlength="80" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useStackOverflowStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useStackOverflowStatus()">Use my reputation</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">npm downloads</span></div>'
+    +'<div class="subcard-hint">Real last-week download count for your npm package on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="npm downloads" id="f_npm_pkg" placeholder="Package name (e.g. react)" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useNpmStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useNpmStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Bluesky latest post</span></div>'
+    +'<div class="subcard-hint">Your newest real Bluesky post on your status, with a button to the post.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Bluesky latest post" id="f_bsky_handle" placeholder="Handle (e.g. name.bsky.social)" maxlength="64" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useBlueskyStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useBlueskyStatus()">Use latest post</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">DEV latest article</span></div>'
+    +'<div class="subcard-hint">Your newest real DEV (dev.to) article on your status, with reactions and cover art.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="DEV latest article" id="f_devto_user" placeholder="DEV username" maxlength="30" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useDevToStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useDevToStatus()">Use latest article</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">YouTube latest video</span></div>'
+    +'<div class="subcard-hint">The newest real video from your channel on your status. Paste your channel id (starts with UC) or channel URL.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="YouTube latest video" id="f_yt_channel" placeholder="Channel id (UC…) or channel URL" maxlength="120" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useYouTubeStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useYouTubeStatus()">Use latest video</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -2440,6 +2470,85 @@ async function useDuolingoStatus(){
     setField("f_btn1","Duolingo"); setField("f_btn1u",g.url);
     markDirty(true); preview();
     toast("Streak set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useStackOverflowStatus(){
+  const id=($("#f_so_id")?.value||"").trim();
+  if(!id){ toast("Enter your Stack Overflow user id or profile URL first",false); return; }
+  try{
+    const d=await api("/api/stackoverflow?id="+encodeURIComponent(id));
+    const so=d.stackoverflow;
+    setType("playing");
+    setField("f_name","Stack Overflow");
+    setField("f_details",so.reputation.toLocaleString()+" reputation");
+    setField("f_state",so.badges.gold+" gold · "+so.badges.silver+" silver · "+so.badges.bronze+" bronze");
+    if(so.avatar)setField("f_large_image",so.avatar);
+    if(so.url){ setField("f_btn1","Stack Overflow"); setField("f_btn1u",so.url); }
+    markDirty(true); preview();
+    toast("Reputation set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useNpmStatus(){
+  const pkg=($("#f_npm_pkg")?.value||"").trim();
+  if(!pkg){ toast("Enter an npm package name first",false); return; }
+  try{
+    const d=await api("/api/npm?package="+encodeURIComponent(pkg));
+    const n=d.npm;
+    setType("playing");
+    setField("f_name",n.package);
+    setField("f_details",n.downloads.toLocaleString()+" downloads last week");
+    setField("f_state","on npm");
+    setField("f_btn1","npm"); setField("f_btn1u",n.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useBlueskyStatus(){
+  const handle=($("#f_bsky_handle")?.value||"").trim();
+  if(!handle){ toast("Enter your Bluesky handle first",false); return; }
+  try{
+    const d=await api("/api/bluesky?handle="+encodeURIComponent(handle));
+    const b=d.bluesky;
+    setType("watching");
+    setField("f_name","Bluesky");
+    setField("f_details",b.text||("Latest post by "+b.name));
+    setField("f_state","@"+b.handle+(b.likes?" · "+b.likes.toLocaleString()+" likes":""));
+    if(b.avatar)setField("f_large_image",b.avatar);
+    setField("f_btn1","Bluesky"); setField("f_btn1u",b.url);
+    markDirty(true); preview();
+    toast("Latest post set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useDevToStatus(){
+  const user=($("#f_devto_user")?.value||"").trim();
+  if(!user){ toast("Enter your DEV username first",false); return; }
+  try{
+    const d=await api("/api/devto?user="+encodeURIComponent(user));
+    const a=d.article;
+    setType("watching");
+    setField("f_name",a.title);
+    setField("f_details","Reading on DEV");
+    setField("f_state",a.reactions.toLocaleString()+" reactions · "+a.comments.toLocaleString()+" comments");
+    if(a.cover){ setField("f_large_image",a.cover); setField("f_large_text",a.title); }
+    if(a.url){ setField("f_btn1","DEV"); setField("f_btn1u",a.url); }
+    markDirty(true); preview();
+    toast("Latest article set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useYouTubeStatus(){
+  const channel=($("#f_yt_channel")?.value||"").trim();
+  if(!channel){ toast("Enter your YouTube channel id or channel URL first",false); return; }
+  try{
+    const d=await api("/api/youtube?channel="+encodeURIComponent(channel));
+    const v=d.video;
+    setType("watching");
+    setField("f_name",v.title);
+    setField("f_details",v.channel?"Latest from "+v.channel:"Latest video");
+    setField("f_state","on YouTube");
+    if(v.thumbnail){ setField("f_large_image",v.thumbnail); setField("f_large_text",v.title); }
+    setField("f_btn1","YouTube"); setField("f_btn1u",v.url);
+    markDirty(true); preview();
+    toast("Latest video set — press Start or Save",true);
   }catch(e){ toast(e.message,false); }
 }
 async function importBackupUrl(){

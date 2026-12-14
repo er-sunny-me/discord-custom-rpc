@@ -88,7 +88,17 @@ push + live verify. Count yahan badhta rahega.
 41. **Duolingo streak status** public profile, real streak + top
     course XP, profile button (v2.45.0).
 
-**Count: 41/50** (15 Dec 01:50 IST batch ke baad)
+42. **Stack Overflow reputation** public API, real reputation +
+    badges, id or profile URL (v2.46.0).
+43. **npm downloads** real last-week count, scoped packages (v2.46.0).
+44. **Bluesky latest post** public AppView, reposts skipped,
+    post button (v2.46.0).
+45. **DEV latest article** dev.to public API, reactions/comments/
+    cover (v2.46.0).
+46. **YouTube latest video** channel RSS, thumbnail + Watch
+    button, channel id or URL (v2.46.0).
+
+**Count: 46/50** (15 Dec 02:20 IST batch ke baad)
 
 ## Queue (next batches)
 

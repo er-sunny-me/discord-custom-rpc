@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.46.0 — 2026-12-15
+
+- **Stack Overflow reputation:** real reputation and gold/silver/bronze
+  badges on your status (user id or profile URL).
+- **npm downloads:** real last-week download count for your package.
+- **Bluesky latest post:** newest real post (reposts skipped) with a
+  button to the post.
+- **DEV latest article:** newest dev.to article with reactions,
+  comments and cover art.
+- **YouTube latest video:** newest video from your channel (channel id
+  or URL) with thumbnail and Watch button.
+
 ## v2.45.0 — 2026-12-15
 
 - **Codeforces rating:** enter your handle — real rating, rank and max

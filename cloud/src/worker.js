@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -1154,6 +1154,92 @@ if (path === "/api/weather" && request.method === "GET") {
         const duolingo = parseDuolingoUser(await r.json().catch(() => null));
         if (!duolingo) return json({ error: "Duolingo user not found." }, 404);
         return json({ duolingo });
+      }
+
+      if (path === "/api/stackoverflow" && request.method === "GET") {
+        // Real Stack Overflow reputation + badges (public API, no key).
+        // Accepts a numeric user id or a profile URL.
+        const raw = (url.searchParams.get("id") || "").trim();
+        const id = (/^\d{1,12}$/.test(raw) ? raw
+          : /stackoverflow\.com\/users\/(\d{1,12})/.exec(raw)?.[1]) || "";
+        if (!id)
+          return json({ error: "Enter your Stack Overflow user id or profile URL." }, 400);
+        const r = await fetch("https://api.stackexchange.com/2.3/users/" + id
+          + "?site=stackoverflow",
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 900, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "Stack Overflow lookup unavailable right now." }, 502);
+        const stackoverflow = parseStackOverflowUser(await r.json().catch(() => null));
+        if (!stackoverflow) return json({ error: "Stack Overflow user not found." }, 404);
+        return json({ stackoverflow });
+      }
+
+      if (path === "/api/npm" && request.method === "GET") {
+        // Real last-week download count for an npm package (no key).
+        const pkg = (url.searchParams.get("package") || "").trim().toLowerCase();
+        if (!/^(@[a-z0-9][a-z0-9-._~]*\/)?[a-z0-9][a-z0-9-._~]*$/.test(pkg)
+          || pkg.length > 128)
+          return json({ error: "Enter a valid npm package name." }, 400);
+        const r = await fetch("https://api.npmjs.org/downloads/point/last-week/"
+          + pkg.split("/").map(encodeURIComponent).join("/"),
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 3600, cacheEverything: true } }).catch(() => null);
+        if (r?.status === 404) return json({ error: "npm package not found." }, 404);
+        if (!r?.ok) return json({ error: "npm lookup unavailable right now." }, 502);
+        const npm = parseNpmDownloads(await r.json().catch(() => null));
+        if (!npm) return json({ error: "npm package not found." }, 404);
+        return json({ npm });
+      }
+
+      if (path === "/api/bluesky" && request.method === "GET") {
+        // Newest real Bluesky post from the public AppView (no key).
+        const handle = (url.searchParams.get("handle") || "").trim()
+          .replace(/^@/, "").toLowerCase();
+        if (!/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(handle) || handle.length > 64)
+          return json({ error: "Enter a valid Bluesky handle (e.g. name.bsky.social)." }, 400);
+        const r = await fetch("https://public.api.bsky.app/xrpc/"
+          + "app.bsky.feed.getAuthorFeed?actor=" + encodeURIComponent(handle)
+          + "&limit=5&filter=posts_no_replies",
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 300, cacheEverything: true } }).catch(() => null);
+        if (r?.status === 400) return json({ error: "Bluesky handle not found." }, 404);
+        if (!r?.ok) return json({ error: "Bluesky lookup unavailable right now." }, 502);
+        const bluesky = parseBlueskyFeed(await r.json().catch(() => null));
+        if (!bluesky) return json({ error: "No posts on that Bluesky account yet." }, 404);
+        return json({ bluesky });
+      }
+
+      if (path === "/api/devto" && request.method === "GET") {
+        // Newest real DEV article for a username (public API, no key).
+        const user = (url.searchParams.get("user") || "").trim().toLowerCase();
+        if (!/^[a-z0-9_]{1,30}$/.test(user))
+          return json({ error: "Enter a valid DEV username." }, 400);
+        const r = await fetch("https://dev.to/api/articles?username="
+          + encodeURIComponent(user) + "&per_page=1",
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 900, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "DEV lookup unavailable right now." }, 502);
+        const article = parseDevToArticles(await r.json().catch(() => null));
+        if (!article) return json({ error: "No DEV articles for that username yet." }, 404);
+        return json({ article });
+      }
+
+      if (path === "/api/youtube" && request.method === "GET") {
+        // Newest real video from a channel RSS feed. Accepts the
+        // channel id (UC...) or a channel URL containing it.
+        const raw = (url.searchParams.get("channel") || "").trim();
+        const channelId = /UC[A-Za-z0-9_-]{22}/.exec(raw)?.[0] || "";
+        if (!channelId)
+          return json({ error: "Enter your YouTube channel id (starts with UC) or channel URL." }, 400);
+        const r = await fetch("https://www.youtube.com/feeds/videos.xml?channel_id="
+          + channelId,
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 900, cacheEverything: true } }).catch(() => null);
+        if (r?.status === 404) return json({ error: "YouTube channel not found." }, 404);
+        if (!r?.ok) return json({ error: "YouTube lookup unavailable right now." }, 502);
+        const video = parseYouTubeFeed((await r.text().catch(() => "")).slice(0, 1048576));
+        if (!video) return json({ error: "No videos on that channel yet." }, 404);
+        return json({ video });
       }
 
       if (path === "/api/city" && request.method === "GET") {

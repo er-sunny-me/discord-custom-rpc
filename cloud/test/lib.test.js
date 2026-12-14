@@ -11,7 +11,8 @@ import {
   validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser,
   parseChessComStats, parseIcalEvents, parseCodeforcesUser,
   parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks,
-  parseDuolingoUser,
+  parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads,
+  parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1409,4 +1410,61 @@ test("parseDuolingoUser streak + top course, not found", () => {
   assert.equal(duo.url, "https://www.duolingo.com/profile/learner");
   assert.equal(parseDuolingoUser({ users: [] }), null);
   assert.equal(parseDuolingoUser(null), null);
+});
+
+test("parseStackOverflowUser reputation + badges, not found", () => {
+  const so = parseStackOverflowUser({ items: [{ display_name: "Jon Skeet",
+    reputation: 1450000, badge_counts: { gold: 895, silver: 9327, bronze: 9366 },
+    link: "https://stackoverflow.com/users/22656/jon-skeet",
+    profile_image: "https://i.sstatic.net/x.jpg" }] });
+  assert.equal(so.reputation, 1450000);
+  assert.equal(so.badges.gold, 895);
+  assert.equal(parseStackOverflowUser({ items: [] }), null);
+  assert.equal(parseStackOverflowUser(null), null);
+});
+
+test("parseNpmDownloads real count + scoped url, not found", () => {
+  const n = parseNpmDownloads({ downloads: 12345, package: "@scope/pkg",
+    start: "2026-12-07", end: "2026-12-13" });
+  assert.equal(n.downloads, 12345);
+  assert.equal(n.url, "https://www.npmjs.com/package/%40scope/pkg");
+  assert.equal(parseNpmDownloads({ error: "not found" }), null);
+});
+
+test("parseBlueskyFeed skips reposts, builds post url", () => {
+  const b = parseBlueskyFeed({ feed: [
+    { reason: { $type: "app.bsky.feed.defs#reasonRepost" },
+      post: { uri: "at://did:plc:x/app.bsky.feed.post/aaa",
+        author: { handle: "other.bsky.social" }, record: { text: "repost" } } },
+    { post: { uri: "at://did:plc:y/app.bsky.feed.post/3labc",
+        author: { handle: "me.bsky.social", displayName: "Me",
+          avatar: "https://cdn.bsky.app/a.jpg" },
+        record: { text: "hello   world" }, likeCount: 7 } },
+  ] });
+  assert.equal(b.handle, "me.bsky.social");
+  assert.equal(b.text, "hello world");
+  assert.equal(b.url, "https://bsky.app/profile/me.bsky.social/post/3labc");
+  assert.equal(parseBlueskyFeed({ feed: [] }), null);
+});
+
+test("parseDevToArticles newest article, empty -> null", () => {
+  const a = parseDevToArticles([{ title: "Hello DEV",
+    url: "https://dev.to/me/hello-dev", public_reactions_count: 61,
+    comments_count: 18, cover_image: "https://media2.dev.to/c.png",
+    user: { username: "me" } }]);
+  assert.equal(a.reactions, 61);
+  assert.equal(a.username, "me");
+  assert.equal(parseDevToArticles([]), null);
+});
+
+test("parseYouTubeFeed channel + newest video, junk -> null", () => {
+  const xml = `<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">`
+    + `<title>My Channel</title><entry><yt:videoId>abcDEF123_-</yt:videoId>`
+    + `<title>New Video &amp; More</title><published>2026-12-14T00:00:00+00:00</published>`
+    + `<media:group><media:thumbnail url="https://i.ytimg.com/vi/abcDEF123_-/hqdefault.jpg"/></media:group></entry></feed>`;
+  const v = parseYouTubeFeed(xml);
+  assert.equal(v.channel, "My Channel");
+  assert.equal(v.title, "New Video & More");
+  assert.equal(v.url, "https://www.youtube.com/watch?v=abcDEF123_-");
+  assert.equal(parseYouTubeFeed("<feed></feed>"), null);
 });

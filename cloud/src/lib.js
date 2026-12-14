@@ -1715,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.45.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.46.0" },
       });
     case "ping":
       return reply({});
@@ -2121,5 +2121,93 @@ export function parseDuolingoUser(json) {
     course: top ? String(top.title).slice(0, 64) : "",
     course_xp: top ? top.xp : 0,
     url: "https://www.duolingo.com/profile/" + encodeURIComponent(u.username),
+  };
+}
+
+/** Stack Exchange API user JSON -> real reputation + badges, or null. */
+export function parseStackOverflowUser(json) {
+  const u = Array.isArray(json?.items) ? json.items[0] : null;
+  if (!u || typeof u !== "object" || !Number.isFinite(u.reputation)) return null;
+  const b = u.badge_counts || {};
+  return {
+    name: xmlText(String(u.display_name || "")).slice(0, 64),
+    reputation: u.reputation,
+    badges: { gold: b.gold || 0, silver: b.silver || 0, bronze: b.bronze || 0 },
+    avatar: /^https:\/\//.test(u.profile_image || "") ? u.profile_image : "",
+    url: /^https:\/\/stackoverflow\.com\/users\/\d+/.test(u.link || "")
+      ? u.link.slice(0, 500) : "",
+  };
+}
+
+/** npm downloads API JSON -> real last-week download count, or null. */
+export function parseNpmDownloads(json) {
+  if (!json || typeof json !== "object" || !Number.isFinite(json.downloads)
+    || !json.package) return null;
+  return {
+    package: String(json.package).slice(0, 128),
+    downloads: json.downloads,
+    start: /^\d{4}-\d{2}-\d{2}$/.test(json.start || "") ? json.start : "",
+    end: /^\d{4}-\d{2}-\d{2}$/.test(json.end || "") ? json.end : "",
+    url: "https://www.npmjs.com/package/" + String(json.package)
+      .split("/").map(encodeURIComponent).join("/"),
+  };
+}
+
+/** Bluesky public author feed JSON -> newest own post (reposts
+ * skipped), or null when the handle has no posts. */
+export function parseBlueskyFeed(json) {
+  const items = Array.isArray(json?.feed) ? json.feed : [];
+  const item = items.find((i) => i?.post && !i.reason) || items[0];
+  const p = item?.post;
+  if (!p || typeof p !== "object" || !p.author?.handle) return null;
+  const rkey = String(p.uri || "").split("/").pop() || "";
+  return {
+    handle: String(p.author.handle).slice(0, 64),
+    name: String(p.author.displayName || p.author.handle).slice(0, 64),
+    text: String(p.record?.text || "").replace(/\s+/g, " ").trim().slice(0, MAX_TEXT),
+    likes: Number.isFinite(p.likeCount) ? p.likeCount : 0,
+    avatar: /^https:\/\//.test(p.author.avatar || "") ? p.author.avatar : "",
+    url: /^[A-Za-z0-9]+$/.test(rkey)
+      ? "https://bsky.app/profile/" + encodeURIComponent(p.author.handle)
+        + "/post/" + rkey
+      : "https://bsky.app/profile/" + encodeURIComponent(p.author.handle),
+  };
+}
+
+/** DEV (dev.to) public articles JSON -> newest real article, or null. */
+export function parseDevToArticles(json) {
+  const a = Array.isArray(json) ? json[0] : null;
+  if (!a || typeof a !== "object" || !a.title) return null;
+  return {
+    title: String(a.title).slice(0, MAX_TEXT),
+    username: String(a.user?.username || "").slice(0, 64),
+    reactions: Number.isFinite(a.public_reactions_count)
+      ? a.public_reactions_count : 0,
+    comments: Number.isFinite(a.comments_count) ? a.comments_count : 0,
+    cover: /^https:\/\//.test(a.cover_image || "") ? a.cover_image : "",
+    url: /^https:\/\/dev\.to\//.test(a.url || "") ? a.url.slice(0, 500) : "",
+  };
+}
+
+/** YouTube channel Atom feed -> channel name + newest real video
+ * (title, thumbnail, watch link), or null when there are no videos. */
+export function parseYouTubeFeed(xml) {
+  const s = String(xml || "");
+  if (!s.includes("youtube.com/xml/schemas")) return null;
+  const entry = /<entry[\s>][\s\S]*?<\/entry>/.exec(s)?.[0] || "";
+  if (!entry) return null;
+  const head = s.slice(0, s.indexOf(entry));
+  const videoId = xmlTag(entry, "yt:videoId");
+  const title = xmlTag(entry, "title").slice(0, MAX_TEXT);
+  if (!title || !/^[A-Za-z0-9_-]{6,20}$/.test(videoId)) return null;
+  const thumb = /<media:thumbnail[^>]*url="([^"]+)"/.exec(entry)?.[1] || "";
+  return {
+    channel: xmlTag(head, "title").slice(0, 64),
+    title,
+    video_id: videoId,
+    published: xmlTag(entry, "published").slice(0, 64),
+    thumbnail: /^https:\/\//.test(thumb) ? thumb.slice(0, 500)
+      : "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg",
+    url: "https://www.youtube.com/watch?v=" + videoId,
   };
 }

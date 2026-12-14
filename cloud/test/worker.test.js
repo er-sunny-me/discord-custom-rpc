@@ -664,3 +664,53 @@ test("Codeforces/LeetCode/Letterboxd/books/Duolingo lookup routes",async t=>{
   assert.equal(duo.duolingo.streak,42);
   assert.equal(duo.duolingo.course,"Japanese");
 });
+
+test("StackOverflow/npm/Bluesky/DEV/YouTube lookup routes",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("9");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("api.stackexchange.com"))
+      return Response.json({items:[{display_name:"Jon Skeet",reputation:1450000,
+        badge_counts:{gold:895,silver:9327,bronze:9366},
+        link:"https://stackoverflow.com/users/22656/jon-skeet"}]});
+    if(url.includes("api.npmjs.org"))
+      return url.includes("last-week/react")
+        ? Response.json({downloads:293771700,package:"react",
+            start:"2026-12-07",end:"2026-12-13"})
+        : Response.json({error:"not found"},{status:404});
+    if(url.includes("public.api.bsky.app"))
+      return Response.json({feed:[{post:{
+        uri:"at://did:plc:y/app.bsky.feed.post/3labc",
+        author:{handle:"me.bsky.social",displayName:"Me"},
+        record:{text:"hello"},likeCount:7}}]});
+    if(url.includes("dev.to/api"))
+      return Response.json([{title:"Hello DEV",url:"https://dev.to/me/hello",
+        public_reactions_count:61,comments_count:18,user:{username:"me"}}]);
+    if(url.includes("youtube.com/feeds"))
+      return new Response(`<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015">`
+        +`<title>My Channel</title><entry><yt:videoId>abcDEF123_-</yt:videoId>`
+        +`<title>New Video</title></entry></feed>`);
+    return new Response("nope",{status:404});
+  });
+  const so=await (await get("/api/stackoverflow?id=22656")).json();
+  assert.equal(so.stackoverflow.reputation,1450000);
+  const soUrl=await (await get("/api/stackoverflow?id="
+    +encodeURIComponent("https://stackoverflow.com/users/22656/jon-skeet"))).json();
+  assert.equal(soUrl.stackoverflow.badges.gold,895);
+  assert.equal((await get("/api/stackoverflow?id=abc")).status,400);
+  const npm=await (await get("/api/npm?package=react")).json();
+  assert.equal(npm.npm.downloads,293771700);
+  assert.equal((await get("/api/npm?package=Nope%20Pkg")).status,400);
+  const bsky=await (await get("/api/bluesky?handle=me.bsky.social")).json();
+  assert.equal(bsky.bluesky.text,"hello");
+  assert.equal((await get("/api/bluesky?handle=bad")).status,400);
+  const dev=await (await get("/api/devto?user=me")).json();
+  assert.equal(dev.article.title,"Hello DEV");
+  const yt=await (await get("/api/youtube?channel=UC"
+    +"A".repeat(22))).json();
+  assert.equal(yt.video.title,"New Video");
+  assert.equal((await get("/api/youtube?channel=@somehandle")).status,400);
+});
