@@ -2,7 +2,7 @@
 // Terms, About, robots.txt and sitemap.xml. Server-rendered, no JS,
 // same dark theme as the dashboard. Everything user-supplied is escaped.
 import { mascot } from "./art.js";
-import { normalizeShareTheme, shareTheme } from "./lib.js";
+import { normalizeShareTheme, shareTheme, normalizeAvatarFrame, avatarFrameCss } from "./lib.js";
 import { XTRANSLATE_HTML } from "./xtranslate-site.js";
 
 export const esc = (s) => String(s ?? "")
@@ -120,7 +120,7 @@ function elapsed(startedAt, nowMs) {
 }
 
 /** Public share card for one opted-in user (view from lib.publicShareView). */
-export function sharePage(view, origin, path, nowMs = Date.now(), theme = "lavender") {
+export function sharePage(view, origin, path, nowMs = Date.now(), theme = "lavender", frame = "none") {
   const a = view.activity;
   const statusLine = a
     ? `${TYPE_LABEL[a.type] || "Playing"} ${a.name}${a.details ? " — " + a.details : ""}`
@@ -150,9 +150,10 @@ export function sharePage(view, origin, path, nowMs = Date.now(), theme = "laven
   const slug = path.replace(/^\/u\//, "");
   const themeName = normalizeShareTheme(theme);
   const t = shareTheme(themeName);
-  const themeCss = themeName === "lavender" ? ""
+  const themeCss = (themeName === "lavender" ? ""
     : `:root{--accent:${t.accent};--accent-hover:${t.accentHover}}`
-      + `.card .banner{background:linear-gradient(120deg,${t.banner[0]},${t.banner[1]} 55%,${t.banner[2]})}`;
+      + `.card .banner{background:linear-gradient(120deg,${t.banner[0]},${t.banner[1]} 55%,${t.banner[2]})}`)
+    + avatarFrameCss(normalizeAvatarFrame(frame), t.accent);
   return html(page({ themeCss,
     title, description, origin, path,
     // Dynamic OG card (name + activity + live dot); 404s when sharing
@@ -296,7 +297,7 @@ export function sitemapXml(origin) {
 /** Iframe-friendly embed card (/embed/<slug>). Same opt-in gate and
  * real data as the share page, compact layout, and the ONLY route that
  * allows framing (frame-ancestors *; no X-Frame-Options DENY). */
-export function embedPage(view, origin, slug, nowMs = Date.now(), theme = "lavender") {
+export function embedPage(view, origin, slug, nowMs = Date.now(), theme = "lavender", frame = "none") {
   const a = view.activity;
   const avatar = view.avatar
     ? `<img class="avatar" src="${esc(view.avatar)}" alt="">`
@@ -324,6 +325,7 @@ export function embedPage(view, origin, slug, nowMs = Date.now(), theme = "laven
 .meta{color:#b5bac1;font-size:12.5px;margin-top:3px}
 .meta .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#80848e;margin-right:5px}
 .meta.on{color:#63e4b1}.meta.on .dot{background:#23a55a}
+${avatarFrameCss(normalizeAvatarFrame(frame), t.accent)}
 </style></head><body>
 <a class="card" href="${esc(origin)}/u/${esc(slug)}" target="_blank" rel="noopener" aria-label="${esc(view.display_name)} on Discord: ${esc(line)}">
   <span class="avatar-wrap">${avatar}<span class="presence${view.live ? " on" : ""}"></span></span>

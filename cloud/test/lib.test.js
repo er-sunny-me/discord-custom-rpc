@@ -7,7 +7,7 @@ import {
   parseHHMM, parseSpotifyNowPlaying, spotifyActivity, isQuietTime, nextQuietTransition, autostopDeadline,
   dueScheduleEntry, nextScheduleEntry, normalizeButtonLabel, activityEchoError,
   normalizeStatusHistory, pushStatusHistory, publicShareView,
-  isApiTokenFormat, devStatusView, daysUntilDate, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, badgeMarkdown, normalizeShareTheme, shareTheme, mcpHandle,
+  isApiTokenFormat, devStatusView, daysUntilDate, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, badgeMarkdown, normalizeShareTheme, shareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, avatarFrameCss,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1221,4 +1221,38 @@ test("mcpHandle: initialize, tools/list, tools/call, errors, notification", () =
     method: "notifications/initialized" }, view), { status: 202, body: null });
   assert.deepEqual(mcpHandle({ jsonrpc: "2.0", id: 6, method: "ping" }, view)
     .body.result, {});
+});
+
+test("parseWeatherNow shapes real Open-Meteo current data", () => {
+  assert.deepEqual(parseWeatherNow({ current: { temperature_2m: 31.6,
+    weather_code: 1, wind_speed_10m: 12.4, is_day: 1 } }),
+    { label: "Partly cloudy", temp_c: 32, wind_kmh: 12, is_day: true });
+  assert.equal(parseWeatherNow({ current: { weather_code: 1 } }), null);
+  assert.equal(parseWeatherNow(null), null);
+});
+
+test("parseSteamProfileXml reads in-game public profile, rejects junk", () => {
+  const xml = `<profile><steamID><![CDATA[Tester]]></steamID>
+    <onlineState>in-game</onlineState><stateMessage><![CDATA[In-Game<br/>Counter-Strike 2]]></stateMessage>
+    <privacyState>public</privacyState>
+    <avatarFull><![CDATA[https://avatars.steamstatic.com/x_full.jpg]]></avatarFull>
+    <inGameInfo><gameName><![CDATA[Counter-Strike 2]]></gameName>
+    <gameLink><![CDATA[https://store.steampowered.com/app/730]]></gameLink></inGameInfo></profile>`;
+  const r = parseSteamProfileXml(xml);
+  assert.equal(r.in_game, true);
+  assert.equal(r.game, "Counter-Strike 2");
+  assert.equal(r.game_url, "https://store.steampowered.com/app/730");
+  assert.equal(parseSteamProfileXml("<html>nope</html>"), null);
+  const priv = parseSteamProfileXml("<profile><steamID>X</steamID><privacyState>private</privacyState></profile>");
+  assert.equal(priv.in_game, false);
+});
+
+test("parseReverseGeo + avatar frames", () => {
+  assert.deepEqual(parseReverseGeo({ city: "Delhi", countryName: "India" }),
+    { city: "Delhi", country: "India", timezone: "" });
+  assert.equal(parseReverseGeo({}), null);
+  assert.equal(normalizeAvatarFrame("RAINBOW"), "rainbow");
+  assert.equal(normalizeAvatarFrame("evil{}"), "none");
+  assert.match(avatarFrameCss("glow", "#63e4b1"), /box-shadow/);
+  assert.equal(avatarFrameCss("none", "#fff"), "");
 });

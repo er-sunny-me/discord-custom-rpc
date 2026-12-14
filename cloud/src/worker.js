@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -633,7 +633,7 @@ export default {
         const slug = shareMatch[1].toLowerCase();
         const view = await resolveShareView(env, slug);
         if (!view) return shareNotFoundPage(url.origin, path);
-        return sharePage(view, url.origin, "/u/" + slug, Date.now(), normalizeShareTheme(url.searchParams.get("theme")));
+        return sharePage(view, url.origin, "/u/" + slug, Date.now(), normalizeShareTheme(url.searchParams.get("theme")), normalizeAvatarFrame(url.searchParams.get("frame")));
       }
       // Embed widget: same opt-in card, iframe-friendly (frame-ancestors
       // * on this route only). Unknown/opted-out slugs get a frameable 404.
@@ -642,7 +642,7 @@ export default {
         const slug = embedMatch[1].toLowerCase();
         const view = await resolveShareView(env, slug);
         if (!view) return embedNotFoundPage();
-        return embedPage(view, url.origin, slug, Date.now(), normalizeShareTheme(url.searchParams.get("theme")));
+        return embedPage(view, url.origin, slug, Date.now(), normalizeShareTheme(url.searchParams.get("theme")), normalizeAvatarFrame(url.searchParams.get("frame")));
       }
       // Dynamic OG image for the share page; sharing off = 404.
       const ogMatch = /^\/og\/([A-Za-z0-9._-]{2,32})\.svg$/.exec(path);
@@ -944,6 +944,61 @@ export default {
         const activity = parseGitHubActivity(await r.json().catch(() => null));
         if (!activity) return json({ error: "No recent public coding activity for that user." }, 404);
         return json({ user, activity });
+      }
+
+if (path === "/api/weather" && request.method === "GET") {
+        // Real current weather for a city (Open-Meteo geocode + forecast,
+        // free, no key) — powers the Weather status card.
+        const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
+        if (q.length < 2) return json({ error: "Type a city name first." }, 400);
+        const g = await fetch("https://geocoding-api.open-meteo.com/v1/search?name="
+          + encodeURIComponent(q) + "&count=1&language=en&format=json",
+          { cf: { cacheTtl: 86400, cacheEverything: true } }).catch(() => null);
+        const place = (await g?.json().catch(() => null))?.results?.[0];
+        if (!place) return json({ error: "City not found." }, 404);
+        const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + place.latitude
+          + "&longitude=" + place.longitude
+          + "&current=temperature_2m,weather_code,wind_speed_10m,is_day",
+          { cf: { cacheTtl: 900, cacheEverything: true } }).catch(() => null);
+        const weather = parseWeatherNow(await r?.json().catch(() => null));
+        if (!weather) return json({ error: "Weather unavailable right now." }, 502);
+        return json({ city: place.name, country: place.country || "",
+          timezone: place.timezone || "", latitude: place.latitude,
+          longitude: place.longitude, weather });
+      }
+
+      if (path === "/api/steam" && request.method === "GET") {
+        // Steam now-playing from the public profile XML (no API key).
+        // Accepts a vanity name, a 17-digit SteamID64, or a profile URL.
+        let who = (url.searchParams.get("profile") || "").trim();
+        const urlMatch = /steamcommunity\.com\/(id|profiles)\/([A-Za-z0-9_-]+)/.exec(who);
+        if (urlMatch) who = urlMatch[2];
+        if (!/^[A-Za-z0-9_-]{2,64}$/.test(who))
+          return json({ error: "Enter a Steam vanity name, SteamID64 or profile URL." }, 400);
+        const kind = /^\d{17}$/.test(who) ? "profiles" : "id";
+        const r = await fetch("https://steamcommunity.com/" + kind + "/" + who + "/?xml=1",
+          { headers: { "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 120, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "Steam lookup unavailable right now." }, 502);
+        const profile = parseSteamProfileXml(await r.text().catch(() => ""));
+        if (!profile) return json({ error: "Steam profile not found." }, 404);
+        return json({ profile });
+      }
+
+      if (path === "/api/reverse" && request.method === "GET") {
+        // Opt-in browser geolocation -> city (BigDataCloud free reverse
+        // geocode, no key). Coordinates are used once, never stored.
+        const lat = Number(url.searchParams.get("lat"));
+        const lon = Number(url.searchParams.get("lon"));
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)
+            || Math.abs(lat) > 90 || Math.abs(lon) > 180)
+          return json({ error: "Valid coordinates required." }, 400);
+        const r = await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude="
+          + lat + "&longitude=" + lon + "&localityLanguage=en",
+          { cf: { cacheTtl: 86400, cacheEverything: true } }).catch(() => null);
+        const place = parseReverseGeo(await r?.json().catch(() => null));
+        if (!place) return json({ error: "Could not work out your city." }, 502);
+        return json({ ...place, latitude: lat, longitude: lon });
       }
 
       if (path === "/api/city" && request.method === "GET") {

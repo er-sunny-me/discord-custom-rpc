@@ -56,36 +56,40 @@ push + live verify. Count yahan badhta rahega.
 26. **Copilot quick commands** party/quiet/autostop/countdown/timer
     local parser, no AI quota (v2.42.0).
 
-**Count: 26/50** (15 Dec 00:20 IST batch ke baad)
+27. **Weather status** real city weather (Open-Meteo) custom status
+    live placeholders ke saath (v2.43.0).
+28. **Steam now-playing** public profile XML, real in-game game
+    status me (v2.43.0).
+29. **Emoji picker** custom status emoji grid (v2.43.0).
+30. **Avatar frame presets** ?frame=ring/glow/rainbow/gold share +
+    embed, dashboard picker (v2.43.0).
+31. **City auto-detect** opt-in geolocation -> reverse geocode,
+    coordinates store nahi (v2.43.0).
+
+**Count: 31/50** (15 Dec 00:50 IST batch ke baad)
 
 ## Queue (next batches)
 
 6. YouTube now-playing? (browser extension route research)
 7. Twitch live status
-8. Last.fm scrobble status
-9. Weather auto-status profile
 11. Share page QR code
 13. Profile import from JSON URL
 18. Discord bot companion commands
 19. Multi-language dashboard (Hindi)
-21. Animated avatar frame presets
-24. Custom emoji picker
 25. Party join secret support research
 26. Streaming (Twitch) auto-detect
 27. Calendar-based schedule (Google)
 35. Coding streak placeholder
-37. Steam now-playing
 38. Xbox / PSN status research
 40. Book reading (Goodreads research)
 41. Fitness step status research
-42. Location city auto (opt-in)
 49. Backup auto-email
 50. Premium tier groundwork (billing research)
 
-## DEPLOY NOTE (15 Dec 00:35 IST): v2.42.0 nexusbot.in worker par live
-(/mcp 405 verify), zero0.in abhi v2.41 par hai (/mcp 404, theme marker
-nahi) — zero0 build lag/miss lagta hai. Agla run pehle zero0 par
-v2.42 markers verify kare; dono site 200 hain, kuch toota nahi.
+## DEPLOY NOTE: v2.42.0 zero0.in par bhi live verify ho gaya
+(15 Dec 00:50 IST, /mcp 405 + health 200). Deploy lag ~15-30 min ho
+sakta hai — push ke baad 5 min tak retry karo, phir agle run me
+verify note chhodo.
 
 ## BLOCKER UPDATE (15 Dec 00:15 IST): zero0.in par naya deploy pahunch
 gaya hai — /api/health, /logo.gif aur Spotify markers live mile.

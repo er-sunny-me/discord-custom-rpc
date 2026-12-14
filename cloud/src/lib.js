@@ -1709,7 +1709,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.42.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.43.0" },
       });
     case "ping":
       return reply({});
@@ -1732,5 +1732,70 @@ export function mcpHandle(body, statusView) {
     }
     default:
       return fail(-32601, "Method not found: " + body.method);
+  }
+}
+
+/** Open-Meteo forecast current block -> plain weather, or null. */
+export function parseWeatherNow(json) {
+  const c = json?.current;
+  if (!c || typeof c.temperature_2m !== "number") return null;
+  const label = weatherLabel(c.weather_code);
+  if (!label) return null;
+  return { label, temp_c: Math.round(c.temperature_2m),
+    wind_kmh: typeof c.wind_speed_10m === "number" ? Math.round(c.wind_speed_10m) : null,
+    is_day: c.is_day === 1 };
+}
+
+/** Steam Community public profile XML (?xml=1, no API key) -> plain
+ * object. Private profiles return privacyState != 3 and no game. */
+export function parseSteamProfileXml(xml) {
+  const s = String(xml || "");
+  if (!s.includes("<profile>")) return null;
+  const tag = (name) => {
+    const m = new RegExp("<" + name + ">(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</" + name + ">").exec(s);
+    return m ? m[1].trim() : "";
+  };
+  const gameName = tag("gameName");
+  const gameLink = tag("gameLink");
+  return {
+    name: tag("steamID").slice(0, MAX_TEXT),
+    avatar: /^https:\/\//.test(tag("avatarFull")) ? tag("avatarFull") : "",
+    online_state: tag("onlineState"),
+    state_message: tag("stateMessage").replace(/<[^>]+>/g, "").slice(0, MAX_TEXT),
+    privacy: tag("privacyState"),
+    in_game: !!gameName,
+    game: gameName.slice(0, MAX_TEXT),
+    game_url: /^https:\/\/store\.steampowered\.com\//.test(gameLink) ? gameLink : "",
+  };
+}
+
+/** BigDataCloud reverse-geocode JSON -> place fields, or null. */
+export function parseReverseGeo(json) {
+  if (!json || typeof json !== "object") return null;
+  const city = String(json.city || json.locality || "").trim();
+  if (!city) return null;
+  return { city: city.slice(0, 80),
+    country: String(json.countryName || "").slice(0, 80),
+    timezone: "" };
+}
+
+/** Avatar frame presets for share/embed cards (?frame=...). CSS only,
+ * unknown values fall back to none so a typed value can never inject. */
+export const AVATAR_FRAMES = ["none", "ring", "glow", "rainbow", "gold"];
+export function normalizeAvatarFrame(value) {
+  const f = String(value || "").trim().toLowerCase();
+  return AVATAR_FRAMES.includes(f) ? f : "none";
+}
+export function avatarFrameCss(frame, accent) {
+  switch (normalizeAvatarFrame(frame)) {
+    case "ring": return `.avatar{box-shadow:0 0 0 3px ${accent}}`;
+    case "glow": return `.avatar{box-shadow:0 0 0 3px ${accent},0 0 22px ${accent}}`;
+    case "gold": return `.avatar{box-shadow:0 0 0 3px #f5c542,0 0 18px #f5c54288}`;
+    case "rainbow": return `.avatar{box-shadow:0 0 0 3px #f888ad,0 0 0 5px #7cc4ff,0 0 18px #bba6ff}`
+      + `@media (prefers-reduced-motion:no-preference){.avatar{animation:xyzframe 3s linear infinite}}`
+      + `@keyframes xyzframe{0%{box-shadow:0 0 0 3px #f888ad,0 0 0 5px #7cc4ff,0 0 18px #bba6ff}`
+      + `50%{box-shadow:0 0 0 3px #63e4b1,0 0 0 5px #ffc46b,0 0 18px #63e4b1}`
+      + `100%{box-shadow:0 0 0 3px #f888ad,0 0 0 5px #7cc4ff,0 0 18px #bba6ff}}`;
+    default: return "";
   }
 }

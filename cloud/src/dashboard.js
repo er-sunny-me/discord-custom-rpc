@@ -734,6 +734,9 @@ function renderDashboard(){
       +field("f_cs_emoji","Emoji (paste any emoji)",cfg.custom_status?.emoji_name||"","🔥",0,{clearable:true})
       +field("f_cs_emoji_id","Discord custom emoji ID (optional)",cfg.custom_status?.emoji_id||"","1234567890",0,{clearable:true})
     +'</div>'
+    +'<div class="field"><label><span>Pick an emoji</span></label><div class="chips" role="group" aria-label="Emoji picker">'
+      +EMOJI_PICKER.map(e=>'<button type="button" class="chip" aria-label="Use emoji '+e+'" onclick="pickEmoji(\\''+e+'\\')">'+e+'</button>').join("")
+    +'</div></div>'
     +'<div class="field"><label><span>Insert real-time placeholder</span></label><div class="chips">'
       +PLACEHOLDERS.map(x=>'<button type="button" class="chip" onclick="insertToken(\\''+esc(x[0])+'\\',\\'f_cs_msg\\')">+ '+esc(x[0])+'</button>').join("")
     +'</div></div>'
@@ -911,6 +914,8 @@ function renderDashboard(){
     +'</div>'
     +'<div class="subcard-hint" style="margin-top:12px">Share card theme — link, embed and README badge all follow it:</div>'
     +shareThemePickerHTML()
+    +'<div class="subcard-hint" style="margin-top:12px">Avatar frame on your share card and embed:</div>'
+    +avatarFramePickerHTML()
     +'<div class="subcard-hint" style="margin-top:12px">Embed this card on your website or blog (works only while sharing is on):</div>'
     +'<div class="chips" style="margin-top:8px">'
     +'<input aria-label="Embed code" id="f_embed_code" readonly value="'+esc(embedSnippet())+'" style="max-width:340px">'
@@ -957,6 +962,18 @@ function renderDashboard(){
     +'<input aria-label="GitHub username" id="f_github_user" placeholder="GitHub username" maxlength="39" style="max-width:220px" onkeydown="if(event.key===\\'Enter\\')useGitHubActivity()">'
     +'<button type="button" class="btn ghost sm" onclick="useGitHubActivity()">Use latest activity</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Weather status</span></div>'
+    +'<div class="subcard-hint">Real current weather for your city as a custom status. It uses live placeholders, so it stays correct by itself.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="City for weather status" id="f_weather_city" placeholder="City (e.g. Delhi)" maxlength="80" style="max-width:220px" onkeydown="if(event.key===\\'Enter\\')useWeatherStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useWeatherStatus()">Use weather status</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Steam now playing</span></div>'
+    +'<div class="subcard-hint">Enter a public Steam profile — if it is in a game right now, that real game goes on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Steam profile" id="f_steam_profile" placeholder="Steam name, ID or profile URL" maxlength="120" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useSteamNowPlaying()">'
+    +'<button type="button" class="btn ghost sm" onclick="useSteamNowPlaying()">Use Steam game</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -995,6 +1012,7 @@ function renderDashboard(){
         +'<input aria-label="Search cities" id="f_city_q" placeholder="Search city (Delhi, Mumbai, London, Tokyo…)" autocomplete="off" oninput="citySearch()"></div>'
         +'<div id="city_status" class="lib-status">'+(place?.city?esc(place.city)+", "+esc(place.country)+" · "+esc(place.timezone):place?.timezone?"Using your browser timezone ("+esc(place.timezone)+") — search a city for {weather}/{temp}/{city}.":"No city set — {time} uses UTC and weather stays blank.")+'</div>'
         +'<div id="city_grid" class="chips" style="margin-top:8px"></div>'
+        +'<div class="chips" style="margin-top:8px"><button type="button" class="btn ghost sm" onclick="detectCity()">Detect my city</button><span class="subcard-hint" style="align-self:center">Uses your browser location once, only if you allow it. Coordinates are not stored.</span></div>'
         +'<div class="chips" style="margin-top:8px"><span class="subcard-hint" style="align-self:center">Quick cities:</span>'
           +[["Delhi","India","Asia/Kolkata",28.6139,77.2090],["Mumbai","India","Asia/Kolkata",19.0760,72.8777],["London","United Kingdom","Europe/London",51.5072,-0.1276],["New York","United States","America/New_York",40.7128,-74.0060],["Tokyo","Japan","Asia/Tokyo",35.6762,139.6503]].map(q=>'<button type="button" class="chip" onclick="setQuickCity(\\''+q[0]+'\\',\\''+q[1]+'\\',\\''+q[2]+'\\','+q[3]+','+q[4]+')">'+q[0]+'</button>').join("")
         +'</div>'
@@ -2064,7 +2082,26 @@ function shareTheme(){
   try{const t=localStorage.getItem("xyz_share_theme");
     return SHARE_THEMES.some(x=>x[0]===t)?t:"lavender"}catch{return "lavender"}
 }
-function shareThemeQuery(){const t=shareTheme();return t==="lavender"?"":"?theme="+t}
+function avatarFrame(){try{const f=localStorage.getItem("xyz_avatar_frame");
+  return AVATAR_FRAMES.some(x=>x[0]===f)?f:"none"}catch{return "none"}}
+function shareThemeQuery(){const t=shareTheme(),f=avatarFrame(),q=[];
+  if(t!=="lavender")q.push("theme="+t); if(f!=="none")q.push("frame="+f);
+  return q.length?"?"+q.join("&"):""}
+const AVATAR_FRAMES=[["none","None"],["ring","Ring"],["glow","Glow"],["rainbow","Rainbow"],["gold","Gold"]];
+function avatarFramePickerHTML(){
+  const cur=avatarFrame();
+  return '<div class="accent-row" role="group" aria-label="Avatar frame">'
+    +AVATAR_FRAMES.map(x=>'<button type="button" class="accent-swatch" data-avatar-frame="'+x[0]
+      +'" aria-pressed="'+(x[0]===cur)+'" onclick="applyAvatarFrame(\\''+x[0]+'\\')">'+x[1]+'</button>').join("")+'</div>';
+}
+function applyAvatarFrame(f){
+  const pick=AVATAR_FRAMES.some(x=>x[0]===f)?f:"none";
+  try{localStorage.setItem("xyz_avatar_frame",pick)}catch{}
+  document.querySelectorAll("[data-avatar-frame]").forEach(b=>
+    b.setAttribute("aria-pressed",String(b.dataset.avatarFrame===pick)));
+  refreshShareLinks();
+  toast("Avatar frame: "+pick+" — copy the updated link",true);
+}
 function shareHref(){return (me?.share_path||"")+shareThemeQuery()}
 function shareThemePickerHTML(){
   const cur=shareTheme();
@@ -2160,6 +2197,55 @@ async function useGitHubActivity(){
     markDirty(true); preview();
     toast("Status set from "+d.activity.repo+" — press Start or Save",true);
   }catch(e){ toast(e.message,false); }
+}
+const EMOJI_PICKER=["🔥","🎮","🎧","💻","🌙","☀️","❄️","🌧️","⚡","❤️","😴","📚","☕","🚀","🎯","🏆","👑","💎","🌸","🐱"];
+function pickEmoji(e){
+  setField("f_cs_emoji",e); setField("f_cs_emoji_id","");
+  markDirty(true); preview();
+}
+async function useWeatherStatus(){
+  const q=($("#f_weather_city")?.value||"").trim()||place?.city||"";
+  if(!q){ toast("Type a city first",false); return; }
+  try{
+    const d=await api("/api/weather?q="+encodeURIComponent(q));
+    place={city:d.city,country:d.country,timezone:d.timezone,latitude:d.latitude,longitude:d.longitude};
+    if(($("#f_mode")?.value||"rpc")==="rpc")setMode("both");
+    setField("f_cs_msg","{weather}, {temp} in {city}");
+    setField("f_cs_emoji",d.weather.is_day?"☀️":"🌙"); setField("f_cs_emoji_id","");
+    markDirty(true); preview();
+    toast(d.city+" now: "+d.weather.label+", "+d.weather.temp_c+"°C — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useSteamNowPlaying(){
+  const who=($("#f_steam_profile")?.value||"").trim();
+  if(!who){ toast("Enter a Steam profile first",false); return; }
+  try{
+    const d=await api("/api/steam?profile="+encodeURIComponent(who));
+    const pr=d.profile;
+    if(!pr.in_game){ toast(pr.name+" is not in a game right now"+(pr.privacy!=="public"?" (profile is "+pr.privacy+")":""),false); return; }
+    setType("playing");
+    setField("f_name",pr.game);
+    setField("f_details","Playing on Steam");
+    setField("f_state","");
+    markDirty(true); preview();
+    toast("Status set to "+pr.game+" — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+function detectCity(){
+  if(!navigator.geolocation){ toast("Your browser does not support location",false); return; }
+  toast("Asking your browser for location…",true);
+  navigator.geolocation.getCurrentPosition(async(pos)=>{
+    try{
+      const d=await api("/api/reverse?lat="+pos.coords.latitude+"&lon="+pos.coords.longitude);
+      place={city:d.city,country:d.country,
+        timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC",
+        latitude:d.latitude,longitude:d.longitude};
+      const st=$("#city_status"); if(st)st.textContent=d.city+", "+d.country+" · "+place.timezone;
+      markDirty(true); preview();
+      toast("City set to "+d.city+" — press Save",true);
+    }catch(e){ toast(e.message,false); }
+  },()=>toast("Location was not allowed — search your city instead",false),
+  {timeout:10000,maximumAge:600000});
 }
 async function generateApiToken(){
   if(me.api_token?.exists && !await ask("Generate a new token? The old token stops working at once.","Regenerate"))return;

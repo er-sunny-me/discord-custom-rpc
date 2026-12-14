@@ -151,3 +151,10 @@ test("slug, webhook, AniList, GitHub and badge ship in dashboard",()=>{
   for(const marker of [/Custom link name/,/Save link name/,/GitHub README badge/,/Webhook/,/Send test/,/Watching anime \(AniList\)/,/Coding on GitHub/,/saveShareSlug/,/searchAniList/,/useGitHubActivity/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("weather, Steam, emoji picker, avatar frame, city detect ship",()=>{
+  for(const marker of [/Weather status/,/useWeatherStatus/,/Steam now playing/,
+    /useSteamNowPlaying/,/Pick an emoji/,/pickEmoji/,/Avatar frame/,
+    /applyAvatarFrame/,/Detect my city/,/detectCity/])
+    assert.match(DASHBOARD_HTML,marker);
+});
