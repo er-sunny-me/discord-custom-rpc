@@ -13,6 +13,7 @@ import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, rec
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
+import { logoGifBytes } from "./art-gif.js";
 import { base64, copilot, limitedBytes } from "./copilot.js";
 export { CopilotQuota } from "./quota.js";
 
@@ -517,6 +518,10 @@ export default {
         return sharePage(view, url.origin, "/u/" + slug);
       }
     }
+
+    if (path === "/logo.gif" && request.method === "GET")
+      return new Response(logoGifBytes(), { headers: { "Content-Type": "image/gif",
+        "Cache-Control": "public, max-age=86400" } });
 
     if ((path === "/logo.svg" || path === "/favicon.svg") && request.method === "GET")
       return new Response(LOGO_SVG, { headers: { "Content-Type": "image/svg+xml",

@@ -345,6 +345,15 @@ test("Logo SVG is served at /logo.svg and /favicon.svg", async () => {
   }
 });
 
+test("Animated cat GIF is served at /logo.gif", async () => {
+  const res = await worker.fetch(new Request("https://rpc.test/logo.gif"), {});
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("Content-Type"), /image\/gif/);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  assert.equal(String.fromCharCode(...bytes.slice(0, 6)), "GIF89a");
+  assert.ok(bytes.length > 10000 && bytes.length < 300000);
+});
+
 test("Share page: opt-in publishes /u/<username>, opt-out 404s, no secrets",async t=>{
   const {login,env,db}=fixture(t);
   const api=await login("123456789");

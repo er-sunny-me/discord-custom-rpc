@@ -727,8 +727,9 @@ function renderDashboard(){
           +field("f_large_image","Large image URL or key",cfg.large_image,"https://… or asset_key",0,{clearable:true,thumb:true})
           +field("f_large_text","Large image hover text",cfg.large_text,"Hover tooltip",128,{clearable:true})
         +'</div>'
+        +'<div class="chips" style="margin:4px 0 10px"><button type="button" class="chip" onclick="useCatGif()">Use animated cat GIF</button><span class="subcard-hint" style="align-self:center">GIF links animate on Discord — paste any https://…gif above.</span></div>'
         +'<div class="field-row">'
-          +field("f_small_image","Small corner badge URL or key",cfg.small_image,"Optional badge icon",0,{clearable:true,thumb:true})
+          +field("f_small_image","Small corner badge URL or key",cfg.small_image,"Optional badge icon (GIF works too)",0,{clearable:true,thumb:true})
           +field("f_small_text","Small badge hover text",cfg.small_text,"Optional tooltip",128,{clearable:true})
         +'</div>'
 
@@ -1304,6 +1305,7 @@ async function pickApp(name,domain,type,hint,btnLbl,btnUrl){
   else toast(name+" selected",true);
 }
 
+function useCatGif(){ setField("f_large_image",location.origin+"/logo.gif"); markDirty(true); preview(); }
 async function preset(name){
   const p=PRESETS[name]; if(!p)return;
   switchTab("activity");

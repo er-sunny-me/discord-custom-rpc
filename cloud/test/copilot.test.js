@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {CopilotQuota} from "../src/quota.js";
 import {copilot} from "../src/copilot.js";
-import {parsePlan,parseButtonRequest} from "../src/plan.js";
+import {parsePlan,parseButtonRequest,parseGifRequest} from "../src/plan.js";
 
 function fixture(){
   const calls=[],stores=new Map();
@@ -129,4 +129,17 @@ test("Button requests parse locally without the AI model (X's exact message)",as
   assert.equal(calls.length,0);
   assert.equal(parseButtonRequest("GTA 5 laga do PS5 par",[]),null);
   assert.equal(parseButtonRequest("add button yt",[]),null);
+});
+
+test("GIF requests parse locally without the AI model",async()=>{
+  assert.deepEqual(parseGifRequest("gif laga do https://example.com/cat.gif").patch,
+    {large_image:"https://example.com/cat.gif"});
+  assert.deepEqual(parseGifRequest("badge me gif https://example.com/b.gif").patch,
+    {small_image:"https://example.com/b.gif"});
+  assert.equal(parseGifRequest("gif laga do",[]),null);
+  const {request,calls}=fixture();
+  const res=await request("1","chat",{message:"icon hata ke gif laga do https://zero0.in/logo.gif"});
+  assert.equal(res.status,200);
+  assert.deepEqual((await res.json()).plan.patch,{large_image:"https://zero0.in/logo.gif"});
+  assert.equal(calls.length,0);
 });

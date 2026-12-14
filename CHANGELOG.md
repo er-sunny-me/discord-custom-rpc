@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.36.0 — 2026-12-14
+
+- **Animated GIF artwork:** large/small image accept .gif URLs and
+  animate on Discord + dashboard preview. New animated lavender cat
+  logo (bounce + blink loop) at `/logo.gif` (asset `assets/logo.gif`),
+  one-tap "Use animated cat GIF" in dashboard Images, and Copilot
+  understands "gif laga do <url>" / "badge me gif <url>" locally
+  without an AI call.
+
 ## v2.35.4 — 2026-12-14
 
 - **Button emoji removed:** button labels are plain proper names again

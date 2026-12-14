@@ -1,4 +1,4 @@
-import {system,clean,parsePlan,parseButtonRequest} from "./plan.js";
+import {system,clean,parsePlan,parseButtonRequest,parseGifRequest} from "./plan.js";
 import {normalizeConfig,validateConfig} from "./lib.js";
 
 const chatModel="@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -72,7 +72,7 @@ export async function copilot(request,env,id,record,path){
   // Fast path: clear button requests are parsed locally — instant, and
   // they don't burn AI quota or wait on the 70B model.
   if(!quota&&!voice&&!image){
-    const plan=parseButtonRequest(payload.message,payload.buttons);
+    const plan=parseButtonRequest(payload.message,payload.buttons)||parseGifRequest(payload.message);
     if(plan)return json({plan});
   }
   let usage;
