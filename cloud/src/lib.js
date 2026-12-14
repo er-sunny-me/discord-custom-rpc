@@ -1571,3 +1571,92 @@ export function daysUntilDate(isoDate, nowMs = Date.now()) {
     return null;
   return Math.round((target - today) / 86400000);
 }
+
+/** Custom share slug: lowercase, 2-32 chars, starts alphanumeric.
+ * Reserved words can never be claimed (routes / brand). */
+export const RESERVED_SLUGS = new Set(["admin","api","auth","about","privacy","terms","rpc","u","embed","og","logo","health","xyz","xyzrpc","discord","support","help","login","logout","settings","dashboard","home","index","www","zero0","nexusbot","xtranslate"]);
+export function validateCustomSlug(input) {
+  const slug = String(input || "").trim().toLowerCase();
+  if (!slug) return { slug: "" };
+  if (!/^[a-z0-9][a-z0-9._-]{1,31}$/.test(slug) || slug.endsWith(".") || slug.endsWith("-"))
+    return { error: "Slug must be 2-32 chars: letters, numbers, dot, dash or underscore, starting with a letter or number." };
+  if (/^\d+$/.test(slug)) return { error: "Slug cannot be only numbers." };
+  if (RESERVED_SLUGS.has(slug)) return { error: "That slug is reserved — pick another." };
+  return { slug };
+}
+
+/** Webhook URL: https only, no credentials, no localhost/private hosts
+ * (SSRF guard — the worker POSTs to this on start/stop). */
+export function validateWebhookUrl(input) {
+  const raw = String(input || "").trim();
+  if (!raw) return { url: "" };
+  if (raw.length > 500) return { error: "Webhook URL is too long." };
+  let u;
+  try { u = new URL(raw); } catch { return { error: "That is not a valid URL." }; }
+  if (u.protocol !== "https:") return { error: "Webhook URL must start with https://." };
+  if (u.username || u.password) return { error: "Webhook URL cannot contain a username or password." };
+  const host = u.hostname.toLowerCase();
+  if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")
+      || host === "0.0.0.0" || host === "::1" || host.startsWith("["))
+    return { error: "Webhook host must be a public website." };
+  const ip = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
+  if (ip) {
+    const [a, b] = [+ip[1], +ip[2]];
+    if (a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31)
+        || (a === 192 && b === 168) || (a === 169 && b === 254))
+      return { error: "Webhook host must be a public website." };
+  }
+  if (!host.includes(".")) return { error: "Webhook host must be a public website." };
+  return { url: u.toString() };
+}
+
+/** Webhook body: event + public-safe status only, never tokens/settings. */
+export function webhookPayload(event, record, nowMs = Date.now()) {
+  return {
+    event: String(event || "test"),
+    at: new Date(nowMs).toISOString(),
+    username: String(record?.profile?.username || ""),
+    active: !!record?.active,
+    activity: record?.config?.mode === "custom"
+      ? String(record?.config?.custom_status?.message || "Custom status").slice(0, MAX_TEXT)
+      : String(record?.config?.name || "Xyz RPC").slice(0, MAX_TEXT),
+    source: "xyz-rpc",
+  };
+}
+
+/** AniList GraphQL Page.media -> plain list (real data only). */
+export function parseAniListMedia(json) {
+  const media = json?.data?.Page?.media;
+  if (!Array.isArray(media)) return [];
+  return media.filter((m) => m && m.id).slice(0, 8).map((m) => ({
+    id: m.id,
+    title: String(m.title?.english || m.title?.romaji || "").slice(0, MAX_TEXT),
+    cover: /^https:\/\//.test(m.coverImage?.large || "") ? m.coverImage.large : "",
+    episodes: Number(m.episodes) || 0,
+    format: String(m.format || ""),
+    url: /^https:\/\/anilist\.co\//.test(m.siteUrl || "") ? m.siteUrl : "",
+  })).filter((m) => m.title);
+}
+
+/** GitHub public events -> latest coding activity, or null. */
+export function parseGitHubActivity(events) {
+  if (!Array.isArray(events)) return null;
+  const interesting = { PushEvent: "Pushed code", CreateEvent: "Created", PullRequestEvent: "Pull request", IssuesEvent: "Issue", ReleaseEvent: "Released" };
+  for (const e of events) {
+    if (!e || !(e.type in interesting)) continue;
+    const repo = String(e.repo?.name || "");
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) continue;
+    return { repo, action: interesting[e.type],
+      at: String(e.created_at || ""),
+      url: "https://github.com/" + repo };
+  }
+  return null;
+}
+
+/** README badge markdown pointing at the live OG card + share page. */
+export function badgeMarkdown(origin, slug) {
+  const base = String(origin || "").replace(/\/$/, "");
+  const s = String(slug || "");
+  if (!base || !s) return "";
+  return `[![My Discord status](${base}/og/${s}.svg)](${base}/u/${s})`;
+}

@@ -7,7 +7,7 @@ import {
   parseHHMM, parseSpotifyNowPlaying, spotifyActivity, isQuietTime, nextQuietTransition, autostopDeadline,
   dueScheduleEntry, nextScheduleEntry, normalizeButtonLabel, activityEchoError,
   normalizeStatusHistory, pushStatusHistory, publicShareView,
-  isApiTokenFormat, devStatusView, daysUntilDate,
+  isApiTokenFormat, devStatusView, daysUntilDate, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, badgeMarkdown,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1156,4 +1156,35 @@ test("daysUntilDate computes real whole days and rejects bad dates", () => {
   assert.equal(daysUntilDate("2027-02-31", dec14), null);
   assert.equal(daysUntilDate("04/04/2027", dec14), null);
   assert.equal(daysUntilDate("", dec14), null);
+});
+
+test("custom slug validation + reserved words", () => {
+  assert.deepEqual(validateCustomSlug(" X-Cool "), { slug: "x-cool" });
+  assert.deepEqual(validateCustomSlug(""), { slug: "" });
+  assert.ok(validateCustomSlug("admin").error);
+  assert.ok(validateCustomSlug("12345").error);
+  assert.ok(validateCustomSlug("-bad").error);
+  assert.ok(validateCustomSlug("a").error);
+});
+test("webhook URL validation blocks SSRF hosts", () => {
+  assert.ok(validateWebhookUrl("https://discord.com/api/webhooks/1/x").url);
+  assert.ok(validateWebhookUrl("http://example.com").error);
+  assert.ok(validateWebhookUrl("https://127.0.0.1/hook").error);
+  assert.ok(validateWebhookUrl("https://192.168.1.1/hook").error);
+  assert.ok(validateWebhookUrl("https://user:pass@example.com").error);
+  assert.deepEqual(validateWebhookUrl(""), { url: "" });
+  const body = webhookPayload("started", { profile: { username: "x" }, active: true, config: { name: "Game" } }, 0);
+  assert.equal(body.event, "started"); assert.equal(body.activity, "Game");
+  assert.ok(!JSON.stringify(body).includes("token"));
+});
+test("AniList + GitHub parsers use real fields only", () => {
+  const a = parseAniListMedia({ data: { Page: { media: [
+    { id: 1, title: { english: "Frieren" }, coverImage: { large: "https://cdn.example/x.jpg" }, episodes: 28, format: "TV", siteUrl: "https://anilist.co/anime/1" },
+    { id: 2, title: {}, coverImage: { large: "http://bad" } }] } } });
+  assert.equal(a.length, 1); assert.equal(a[0].title, "Frieren"); assert.equal(a[0].episodes, 28);
+  const g = parseGitHubActivity([{ type: "WatchEvent", repo: { name: "a/b" } },
+    { type: "PushEvent", repo: { name: "er-sunny-me/xyz-rpc" }, created_at: "2026-12-15T00:00:00Z" }]);
+  assert.equal(g.repo, "er-sunny-me/xyz-rpc"); assert.equal(g.action, "Pushed code");
+  assert.equal(parseGitHubActivity([]), null);
+  assert.equal(badgeMarkdown("https://zero0.in/", "x"), "[![My Discord status](https://zero0.in/og/x.svg)](https://zero0.in/u/x)");
 });

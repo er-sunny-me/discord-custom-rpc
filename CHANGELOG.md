@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.41.0 — 2026-12-15
+
+- **Custom share slug:** claim `/u/your-name` in Profiles → Public
+  share page (unique, reserved words blocked; username link keeps
+  working, clearing restores it). Works for share, embed and OG.
+- **Webhook:** save an https URL (Discord webhooks work) and get a
+  POST on status start/stop — event, time, username, activity only.
+  Test ping button included; private/local hosts are rejected.
+- **Watching anime (AniList):** search AniList from the dashboard and
+  fill a Watching status with the show's real cover art and episodes.
+- **Coding on GitHub:** enter a GitHub username and the status fills
+  from the latest real public activity (repo + action).
+- **README badge:** copyable markdown badge pointing at your live OG
+  card, for GitHub profile READMEs.
+
 ## v2.40.0 — 2026-12-14
 
 - **Embed widget:** `/embed/<name>` is an iframe-friendly status card

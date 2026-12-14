@@ -907,6 +907,16 @@ function renderDashboard(){
     +'<div class="chips" style="margin-top:8px">'
     +'<input aria-label="Embed code" id="f_embed_code" readonly value="'+esc(embedSnippet())+'" style="max-width:340px">'
     +'<button type="button" class="btn ghost sm" onclick="copyEmbedCode()">Copy embed code</button>'
+    +'</div>'
+    +'<div class="subcard-hint" style="margin-top:12px">Custom link name (optional) — your page becomes /u/your-name. Leave empty to use your Discord username.</div>'
+    +'<div class="chips" style="margin-top:8px">'
+    +'<input aria-label="Custom share slug" id="f_share_slug" placeholder="your-name" maxlength="32" value="'+esc(me.share_slug||"")+'" style="max-width:220px">'
+    +'<button type="button" class="btn ghost sm" onclick="saveShareSlug()">Save link name</button>'
+    +'</div>'
+    +'<div class="subcard-hint" style="margin-top:12px">GitHub README badge — live status card image for your profile README:</div>'
+    +'<div class="chips" style="margin-top:8px">'
+    +'<input aria-label="README badge markdown" id="f_badge_code" readonly value="'+esc(badgeSnippet())+'" style="max-width:340px">'
+    +'<button type="button" class="btn ghost sm" onclick="copyBadgeCode()">Copy badge</button>'
     +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Developer API</span></div>'
     +'<div class="subcard-hint">Read your own live status as JSON: <code>GET /api/v1/status</code> with header <code>Authorization: Bearer YOUR_TOKEN</code>. The token is shown once — only its hash is stored. Generating a new one revokes the old.</div>'
@@ -919,6 +929,25 @@ function renderDashboard(){
     +'<input aria-label="Your API token" id="f_api_token" readonly value="" style="max-width:340px">'
     +'<button type="button" class="btn ghost sm" onclick="copyApiToken()">Copy token</button>'
     +'<span class="subcard-hint" style="align-self:center">Save it now — it will not be shown again.</span>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Webhook</span></div>'
+    +'<div class="subcard-hint">Get a POST to your https URL when your status starts or stops (Discord webhook URLs work). Only the event, time, username and activity name are sent.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Webhook URL" id="f_webhook_url" placeholder="https://discord.com/api/webhooks/…" value="'+esc(me.webhook_url||"")+'" style="max-width:340px">'
+    +'<button type="button" class="btn ghost sm" onclick="saveWebhook()">Save webhook</button>'
+    +'<button type="button" class="btn ghost sm" onclick="testWebhook()">Send test</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Watching anime (AniList)</span></div>'
+    +'<div class="subcard-hint">Search AniList and put the show on your status as Watching, with its real cover art.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Search anime" id="f_anilist_q" placeholder="Anime name (e.g. Frieren)" maxlength="80" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')searchAniList()">'
+    +'<button type="button" class="btn ghost sm" onclick="searchAniList()">Search</button>'
+    +'</div><div class="chips" id="anilist_results" style="margin-top:10px"></div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Coding on GitHub</span></div>'
+    +'<div class="subcard-hint">Enter a GitHub username — your status shows the real repo from the latest public activity.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="GitHub username" id="f_github_user" placeholder="GitHub username" maxlength="39" style="max-width:220px" onkeydown="if(event.key===\\'Enter\\')useGitHubActivity()">'
+    +'<button type="button" class="btn ghost sm" onclick="useGitHubActivity()">Use latest activity</button>'
     +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
@@ -2030,6 +2059,74 @@ function embedSnippet(){
 async function copyEmbedCode(){
   try{ await navigator.clipboard.writeText(embedSnippet()); toast("Embed code copied",true); }
   catch{ const el=$("#f_embed_code"); if(el){el.select();document.execCommand("copy");} toast("Embed code copied",true); }
+}
+function badgeSnippet(){
+  const slug=String(me?.share_path||"").replace(/^\\/u\\//,"");
+  return "[![My Discord status]("+location.origin+"/og/"+slug+".svg)]("+location.origin+"/u/"+slug+")";
+}
+async function copyBadgeCode(){
+  try{ await navigator.clipboard.writeText(badgeSnippet()); toast("README badge copied",true); }
+  catch{ const el=$("#f_badge_code"); if(el){el.select();document.execCommand("copy");} toast("README badge copied",true); }
+}
+async function saveShareSlug(){
+  const slug=($("#f_share_slug")?.value||"").trim().toLowerCase();
+  try{
+    const d=await api("/api/share",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug})});
+    me.share_slug=d.share_slug; me.share_path=d.share_path; me.config_version=d.config_version;
+    const link=$("#f_share_link"); if(link)link.value=location.origin+d.share_path;
+    const embed=$("#f_embed_code"); if(embed)embed.value=embedSnippet();
+    const badge=$("#f_badge_code"); if(badge)badge.value=badgeSnippet();
+    toast(slug?"Your link is now "+location.origin+d.share_path:"Link name cleared — username link is back",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function saveWebhook(){
+  const url=($("#f_webhook_url")?.value||"").trim();
+  try{
+    const d=await api("/api/webhook",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+    me.webhook_url=d.webhook_url; me.config_version=d.config_version;
+    toast(url?"Webhook saved — it fires on start and stop":"Webhook removed",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function testWebhook(){
+  try{ await api("/api/webhook/test",{method:"POST"}); toast("Test ping sent ✓",true); }
+  catch(e){ toast(e.message,false); }
+}
+let anilistHits=[];
+async function searchAniList(){
+  const q=($("#f_anilist_q")?.value||"").trim();
+  const box=$("#anilist_results");
+  if(q.length<2){ toast("Type an anime name first",false); return; }
+  if(box)box.innerHTML='<span class="subcard-hint">Searching AniList…</span>';
+  try{
+    const d=await api("/api/anilist?q="+encodeURIComponent(q));
+    anilistHits=d.results||[];
+    if(box)box.innerHTML=anilistHits.length?anilistHits.map((m,i)=>
+      '<button type="button" class="chip" onclick="useAniList('+i+')" title="Put this on your status">'+esc(m.title)+(m.episodes?" · "+m.episodes+" ep":"")+'</button>').join("")
+      :'<span class="subcard-hint">No anime found for that name.</span>';
+  }catch(e){ if(box)box.innerHTML=""; toast(e.message,false); }
+}
+function useAniList(i){
+  const m=anilistHits[i]; if(!m)return;
+  setType("watching");
+  setField("f_name",m.title);
+  setField("f_details","Watching anime");
+  setField("f_state",m.episodes?m.episodes+" episodes":"");
+  if(m.cover){ setField("f_large_image",m.cover); setField("f_large_text",m.title); }
+  markDirty(true); preview();
+  toast('Status set to Watching '+m.title+' — press Start or Save',true);
+}
+async function useGitHubActivity(){
+  const user=($("#f_github_user")?.value||"").trim();
+  if(!user){ toast("Enter a GitHub username first",false); return; }
+  try{
+    const d=await api("/api/github?user="+encodeURIComponent(user));
+    setType("playing");
+    setField("f_name","Visual Studio Code");
+    setField("f_details","Coding "+d.activity.repo);
+    setField("f_state",d.activity.action+" on GitHub");
+    markDirty(true); preview();
+    toast("Status set from "+d.activity.repo+" — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
 }
 async function generateApiToken(){
   if(me.api_token?.exists && !await ask("Generate a new token? The old token stops working at once.","Regenerate"))return;

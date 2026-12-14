@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -391,6 +391,7 @@ async function startPresence(env, id, record) {
   record.last_error = scheduleError;
   pushStatusHistory(record, "started");
   await saveUser(env, id, record, prevActive);
+  await fireWebhook(record, "started");
   return json({ ok: true, active: true, quiet: !!record.quiet,
     config: record.config, config_version: record.config_updated_at,
     started_at: record.started_at, last_error: record.last_error,
@@ -533,8 +534,24 @@ async function resolveShareView(env, slug) {
   const ownerId = /^\d{5,}$/.test(slug) ? slug : await env.RPC_KV.get("share:" + slug);
   const record = ownerId ? await loadUser(env, ownerId).catch(() => null) : null;
   const view = record ? publicShareView(record) : null;
-  if (!view || (!/^\d{5,}$/.test(slug) && shareSlug(view.username) !== slug)) return null;
+  if (!view) return null;
+  if (!/^\d{5,}$/.test(slug) && shareSlug(view.username) !== slug
+      && record.custom_slug !== slug) return null;
   return view;
+}
+
+// Best-effort webhook POST on start/stop (owner-set https URL, validated
+// public host). Never blocks or fails the status change itself.
+async function fireWebhook(record, event) {
+  const url = record?.webhook_url;
+  if (!url || validateWebhookUrl(url).error) return false;
+  try {
+    const r = await fetch(url, { method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": "Xyz-RPC-Webhook" },
+      body: JSON.stringify(webhookPayload(event, record)),
+      signal: AbortSignal.timeout(5000) });
+    return r.ok;
+  } catch { return false; }
 }
 
 export default {
@@ -596,7 +613,7 @@ export default {
       // Public share card. Opt-in only (default OFF): unknown names and
       // opted-out users get the same friendly 404, so the route never
       // reveals who has an account here.
-      const shareMatch = /^\/u\/([A-Za-z0-9._]{2,32})$/.exec(path);
+      const shareMatch = /^\/u\/([A-Za-z0-9._-]{2,32})$/.exec(path);
       if (shareMatch) {
         const slug = shareMatch[1].toLowerCase();
         const view = await resolveShareView(env, slug);
@@ -605,7 +622,7 @@ export default {
       }
       // Embed widget: same opt-in card, iframe-friendly (frame-ancestors
       // * on this route only). Unknown/opted-out slugs get a frameable 404.
-      const embedMatch = /^\/embed\/([A-Za-z0-9._]{2,32})$/.exec(path);
+      const embedMatch = /^\/embed\/([A-Za-z0-9._-]{2,32})$/.exec(path);
       if (embedMatch) {
         const slug = embedMatch[1].toLowerCase();
         const view = await resolveShareView(env, slug);
@@ -613,7 +630,7 @@ export default {
         return embedPage(view, url.origin, slug);
       }
       // Dynamic OG image for the share page; sharing off = 404.
-      const ogMatch = /^\/og\/([A-Za-z0-9._]{2,32})\.svg$/.exec(path);
+      const ogMatch = /^\/og\/([A-Za-z0-9._-]{2,32})\.svg$/.exec(path);
       if (ogMatch) {
         const view = await resolveShareView(env, ogMatch[1].toLowerCase());
         if (!view) return json({ error: "not found" }, 404);
@@ -685,6 +702,7 @@ export default {
             && (await env.RPC_KV.get("share:" + oldSlug)) === me.id)
           await env.RPC_KV.delete("share:" + oldSlug);
         if (slug) await env.RPC_KV.put("share:" + slug, me.id);
+        if (record.custom_slug) await env.RPC_KV.put("share:" + record.custom_slug, me.id);
       }
       const cookie = me.id + "." + (await sign(env.SESSION_SECRET, me.id));
       return new Response(null, {
@@ -865,6 +883,32 @@ export default {
         return json({ error: "source and id required" }, 400);
       }
 
+      if (path === "/api/anilist" && request.method === "GET") {
+        const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
+        if (q.length < 2) return json({ results: [] });
+        const r = await fetch("https://graphql.anilist.co", { method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ query: "query($s:String){Page(perPage:8){media(search:$s,type:ANIME,sort:SEARCH_MATCH){id title{english romaji} coverImage{large} episodes format siteUrl}}}",
+            variables: { s: q } }),
+          cf: { cacheTtl: 3600, cacheEverything: true } }).catch(() => null);
+        if (!r?.ok) return json({ error: "AniList search unavailable" }, 502);
+        return json({ results: parseAniListMedia(await r.json().catch(() => null)) });
+      }
+
+      if (path === "/api/github" && request.method === "GET") {
+        const user = (url.searchParams.get("user") || "").trim();
+        if (!/^[A-Za-z0-9-]{1,39}$/.test(user))
+          return json({ error: "Enter a valid GitHub username." }, 400);
+        const r = await fetch("https://api.github.com/users/" + user + "/events/public?per_page=20",
+          { headers: { "Accept": "application/vnd.github+json", "User-Agent": "Xyz-RPC" },
+            cf: { cacheTtl: 600, cacheEverything: true } }).catch(() => null);
+        if (r?.status === 404) return json({ error: "GitHub user not found." }, 404);
+        if (!r?.ok) return json({ error: "GitHub lookup unavailable right now." }, 502);
+        const activity = parseGitHubActivity(await r.json().catch(() => null));
+        if (!activity) return json({ error: "No recent public coding activity for that user." }, 404);
+        return json({ user, activity });
+      }
+
       if (path === "/api/city" && request.method === "GET") {
         // City search for the Config section (Open-Meteo geocoding, free,
         // no key). Returns timezone + coordinates with each result.
@@ -895,7 +939,11 @@ export default {
                       api_token: { exists: !!record.api_token?.hash,
                         created_at: record.api_token?.created_at || null },
                       share_enabled: !!record.share_enabled,
-                      share_path: shareSlug(record.profile?.username)
+                      share_slug: record.custom_slug || "",
+                      webhook_url: record.webhook_url || "",
+                      share_path: record.custom_slug
+                        ? "/u/" + record.custom_slug
+                        : shareSlug(record.profile?.username)
                         ? "/u/" + shareSlug(record.profile.username) : "/u/" + id,
                       is_owner: !!env.OWNER_DISCORD_ID
                         && id === String(env.OWNER_DISCORD_ID),
@@ -1123,20 +1171,56 @@ export default {
       // it off removes the index entry so the page 404s immediately.
       if (path === "/api/share" && request.method === "POST") {
         const input = await request.json().catch(() => null);
-        if (!input || typeof input.enabled !== "boolean")
-          return json({ error: "Expected { enabled: true|false }." }, 400);
-        const slug = shareSlug(record.profile?.username);
-        record.share_enabled = input.enabled;
+        if (!input || (typeof input.enabled !== "boolean" && typeof input.slug !== "string"))
+          return json({ error: "Expected { enabled: true|false } or { slug }." }, 400);
+        const userSlug = shareSlug(record.profile?.username);
+        const oldCustom = record.custom_slug || "";
+        if (typeof input.slug === "string") {
+          const v = validateCustomSlug(input.slug);
+          if (v.error) return json({ error: v.error }, 400);
+          if (v.slug && v.slug !== userSlug) {
+            const owner = await env.RPC_KV.get("share:" + v.slug);
+            if (owner && owner !== id)
+              return json({ error: "That slug is already taken — pick another." }, 409);
+          }
+          record.custom_slug = v.slug;
+        }
+        if (typeof input.enabled === "boolean") record.share_enabled = input.enabled;
         record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
         await saveUser(env, id, record, !!record.active);
-        if (slug) {
-          if (input.enabled) await env.RPC_KV.put("share:" + slug, id);
-          else if ((await env.RPC_KV.get("share:" + slug)) === id)
-            await env.RPC_KV.delete("share:" + slug);
+        const slugs = [...new Set([userSlug, record.custom_slug].filter(Boolean))];
+        if (oldCustom && oldCustom !== record.custom_slug
+            && (await env.RPC_KV.get("share:" + oldCustom)) === id)
+          await env.RPC_KV.delete("share:" + oldCustom);
+        for (const s of slugs) {
+          if (record.share_enabled) await env.RPC_KV.put("share:" + s, id);
+          else if ((await env.RPC_KV.get("share:" + s)) === id)
+            await env.RPC_KV.delete("share:" + s);
         }
-        return json({ ok: true, share_enabled: record.share_enabled,
-                      share_path: slug ? "/u/" + slug : "/u/" + id,
+        const main = record.custom_slug || userSlug;
+        return json({ ok: true, share_enabled: !!record.share_enabled,
+                      share_slug: record.custom_slug || "",
+                      share_path: main ? "/u/" + main : "/u/" + id,
                       config_version: record.config_updated_at });
+      }
+
+      // Webhook: save/clear the owner's https URL, or send a test ping.
+      if (path === "/api/webhook" && request.method === "POST") {
+        const input = await request.json().catch(() => null);
+        const v = validateWebhookUrl(input?.url);
+        if (v.error) return json({ error: v.error }, 400);
+        record.webhook_url = v.url;
+        record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
+        await saveUser(env, id, record, !!record.active);
+        return json({ ok: true, webhook_url: record.webhook_url,
+                      config_version: record.config_updated_at });
+      }
+      if (path === "/api/webhook/test" && request.method === "POST") {
+        if (!record.webhook_url)
+          return json({ error: "Save a webhook URL first." }, 400);
+        const ok = await fireWebhook(record, "test");
+        return json({ ok, error: ok ? undefined : "Webhook did not accept the test ping." },
+                    ok ? 200 : 502);
       }
 
       // Developer API token: generate (plain shown once, hash stored in
@@ -1176,9 +1260,10 @@ export default {
             await deleteHeadlessSession(record);
           }
         } catch { /* data deletion proceeds even if Discord is unreachable */ }
-        const slug = shareSlug(record.profile?.username);
-        if (slug && (await env.RPC_KV.get("share:" + slug).catch(() => null)) === id)
-          await env.RPC_KV.delete("share:" + slug);
+        for (const slug of [shareSlug(record.profile?.username), record.custom_slug]) {
+          if (slug && (await env.RPC_KV.get("share:" + slug).catch(() => null)) === id)
+            await env.RPC_KV.delete("share:" + slug);
+        }
         if (record.api_token?.hash)
           await env.RPC_KV.delete("apitoken:" + record.api_token.hash);
         await env.RPC_KV.delete("active:" + id);
@@ -1218,6 +1303,7 @@ export default {
         record.last_error = null;
         if (prevActive) pushStatusHistory(record, "stopped");
         await saveUser(env, id, record, prevActive);
+        if (prevActive) await fireWebhook(record, "stopped");
         return json({ ok: true, active: false, config_version: record.config_updated_at });
       }
 

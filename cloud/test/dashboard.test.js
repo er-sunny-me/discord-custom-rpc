@@ -146,3 +146,8 @@ test("Birthday/exam countdown math is real (local days, invalid rejected)",()=>{
   assert.match(DASHBOARD_HTML,/Fill countdown/);
   assert.match(DASHBOARD_HTML,/nothing starts until you Save/);
 });
+
+test("slug, webhook, AniList, GitHub and badge ship in dashboard",()=>{
+  for(const marker of [/Custom link name/,/Save link name/,/GitHub README badge/,/Webhook/,/Send test/,/Watching anime \(AniList\)/,/Coding on GitHub/,/saveShareSlug/,/searchAniList/,/useGitHubActivity/])
+    assert.match(DASHBOARD_HTML,marker);
+});

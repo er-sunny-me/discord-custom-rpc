@@ -38,7 +38,14 @@ push + live verify. Count yahan badhta rahega.
 16. **Birthday/Exam countdown preset** date-picker, real days compute,
     fields only (v2.40.0).
 
-**Count: 16/50** (14 Dec 23:50 IST run ke baad)
+17. **Custom share slug** /u/your-name unique+reserved check, username
+    link bhi chalta hai (v2.41.0).
+18. **Webhook on start/stop** https-only SSRF guard, test ping (v2.41.0).
+19. **AniList watching** search + real cover/episodes fill (v2.41.0).
+20. **GitHub coding status** latest public activity repo fill (v2.41.0).
+21. **README badge markdown** live OG card badge copy (v2.41.0).
+
+**Count: 21/50** (15 Dec 00:16 IST batch ke baad)
 
 ## Queue (next batches)
 
@@ -48,7 +55,6 @@ push + live verify. Count yahan badhta rahega.
 9. Weather auto-status profile
 11. Share page QR code
 13. Profile import from JSON URL
-17. Webhook on status change
 18. Discord bot companion commands
 19. Multi-language dashboard (Hindi)
 21. Animated avatar frame presets
@@ -57,19 +63,21 @@ push + live verify. Count yahan badhta rahega.
 26. Streaming (Twitch) auto-detect
 27. Calendar-based schedule (Google)
 35. Coding streak placeholder
-36. GitHub contribution status
 37. Steam now-playing
 38. Xbox / PSN status research
-39. Anime watching (AniList)
 40. Book reading (Goodreads research)
 41. Fitness step status research
 42. Location city auto (opt-in)
-43. Share page custom slug
 44. Share page themes
 47. MCP server for agents
 48. CLI companion
 49. Backup auto-email
 50. Premium tier groundwork (billing research)
+
+## BLOCKER UPDATE (15 Dec 00:15 IST): zero0.in par naya deploy pahunch
+gaya hai — /api/health, /logo.gif aur Spotify markers live mile.
+Neeche wala purana blocker note history ke liye hai; har batch me
+zero0 live verify phir bhi zaroor karo.
 
 ## BLOCKER (14 Dec 22:55 IST run me mila)
 zero0.in alag Cloudflare account par hai (NS lars/michelle; nexusbot
