@@ -1014,6 +1014,10 @@ export default {
           if (!record.active) continue;
         }
         before = recordSnapshot(record);
+        // Self-heal old saved configs (e.g. button labels "yt"/"github")
+        // on heartbeat — no user action needed; recordChanged persists.
+        record.config = normalizeConfig(record.config);
+        if (record.profiles) record.profiles = normalizeProfiles(record.profiles);
         // Profile schedule: switch first, so the new profile's own
         // quiet hours govern whether it shows or stays hidden.
         const scheduleChanged = applyDueSchedule(record);

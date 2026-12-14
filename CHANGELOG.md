@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.35.2 — 2026-12-14
+
+- **Button label names:** "yt"/"github" style labels now normalize to
+  proper names (YouTube, GitHub, Discord, X, Instagram, Twitch, Website)
+  everywhere — Copilot, dashboard save, profiles, presence apply and the
+  heartbeat, so old saved configs self-heal without user action. Generic
+  labels infer the name from the URL domain; custom labels stay untouched.
+
 ## v2.35.1 — 2026-12-14
 
 - **Copilot button fix:** "add button yt <url> github <url>" now parses

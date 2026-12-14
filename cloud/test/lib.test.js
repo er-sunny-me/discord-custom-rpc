@@ -5,7 +5,7 @@ import {
   pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, buildActivities, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
   parseHHMM, isQuietTime, nextQuietTransition, autostopDeadline,
-  dueScheduleEntry, nextScheduleEntry,
+  dueScheduleEntry, nextScheduleEntry, normalizeButtonLabel, activityEchoError,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1023,4 +1023,37 @@ test("both mode survives backup round-trip; snapshot/merge keep custom token", (
     { config_updated_at: 2, config: {} });
   assert.equal(merged.configWasNewer, true);
   assert.equal(merged.record.session_token_custom, "b");
+});
+
+test("button labels normalize to proper names everywhere", () => {
+  assert.equal(normalizeButtonLabel("yt", "https://www.youtube.com/@xyzzz-ai"), "YouTube");
+  assert.equal(normalizeButtonLabel("github", "https://github.com/er-sunny-me"), "GitHub");
+  assert.equal(normalizeButtonLabel("discord"), "Discord");
+  assert.equal(normalizeButtonLabel("twitter"), "X");
+  assert.equal(normalizeButtonLabel("x"), "X");
+  assert.equal(normalizeButtonLabel("insta"), "Instagram");
+  assert.equal(normalizeButtonLabel("twitch"), "Twitch");
+  assert.equal(normalizeButtonLabel("site"), "Website");
+  // Generic/short label: infer from URL domain.
+  assert.equal(normalizeButtonLabel("link", "https://youtu.be/abc"), "YouTube");
+  assert.equal(normalizeButtonLabel("", "https://www.twitch.tv/x"), "Twitch");
+  // Custom proper labels stay untouched.
+  assert.equal(normalizeButtonLabel("My Channel", "https://youtube.com/@x"), "My Channel");
+  assert.equal(normalizeButtonLabel("View GitHub", "https://github.com"), "View GitHub");
+  // Old saved config self-heals through normalizeConfig (dashboard save,
+  // profiles, heartbeat) and buildActivity (presence apply).
+  const cfg = normalizeConfig({ buttons: [
+    { label: "yt", url: "https://www.youtube.com/@xyzzz-ai" },
+    { label: "github", url: "https://github.com/er-sunny-me" }] });
+  assert.deepEqual(cfg.buttons.map((b) => b.label), ["YouTube", "GitHub"]);
+  const raw = { ...normalizeConfig({}), buttons: [
+    { label: "yt", url: "https://www.youtube.com/@xyzzz-ai" }] };
+  assert.equal(buildActivity(raw, "123", NOW, NOW).buttons[0].label, "YouTube");
+  // Echo check catches Discord keeping old labels.
+  const sent = { name: "Xyz RPC", details: "", state: "",
+    buttons: [{ label: "YouTube", url: "https://youtube.com" }] };
+  assert.match(activityEchoError(sent, { activities: [
+    { name: "Xyz RPC", buttons: ["yt"] }] }), /old button labels/);
+  assert.equal(activityEchoError(sent, { activities: [
+    { name: "Xyz RPC", buttons: ["YouTube"] }] }), null);
 });

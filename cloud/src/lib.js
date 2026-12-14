@@ -295,10 +295,52 @@ function normalizeSchedule(input) {
   });
 }
 
+// Proper display names for well-known button destinations. Users type
+// "yt"/"github"; Discord should show "YouTube"/"GitHub". Applied in
+// normalizeButtons (every save/profile/rotator entry), buildActivity
+// (every presence apply + heartbeat, so old saved configs self-heal),
+// and the share view.
+const BUTTON_LABEL_ALIASES = {
+  yt: "YouTube", youtube: "YouTube", github: "GitHub", gh: "GitHub",
+  discord: "Discord", twitter: "X", x: "X", insta: "Instagram",
+  instagram: "Instagram", twitch: "Twitch", website: "Website",
+  site: "Website", steam: "Steam", spotify: "Spotify",
+  linkedin: "LinkedIn", telegram: "Telegram",
+};
+const BUTTON_DOMAIN_LABELS = [
+  [/(^|\.)youtube\.com$|(^|\.)youtu\.be$/, "YouTube"],
+  [/(^|\.)github\.com$/, "GitHub"],
+  [/(^|\.)discord\.(com|gg)$/, "Discord"],
+  [/(^|\.)(twitter|x)\.com$/, "X"],
+  [/(^|\.)instagram\.com$/, "Instagram"],
+  [/(^|\.)twitch\.tv$/, "Twitch"],
+  [/(^|\.)steam(powered|community)\.com$/, "Steam"],
+  [/(^|\.)spotify\.com$/, "Spotify"],
+  [/(^|\.)linkedin\.com$/, "LinkedIn"],
+  [/(^|\.)t\.me$/, "Telegram"],
+];
+export function normalizeButtonLabel(label, url = "") {
+  const raw = String(label || "").trim();
+  const key = raw.toLowerCase().replace(/[^a-z]/g, "");
+  if (BUTTON_LABEL_ALIASES[key]) return BUTTON_LABEL_ALIASES[key];
+  // Short/generic labels ("link", "click", "go", one word <=3 chars):
+  // infer the proper name from the URL domain instead.
+  const generic = !raw || raw.length <= 3 ||
+    /^(link|click|click here|open|visit|go|here|profile|channel|page)$/i.test(raw);
+  if (generic) {
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      for (const [re, name] of BUTTON_DOMAIN_LABELS)
+        if (re.test(host)) return name;
+    } catch { /* keep raw label below */ }
+  }
+  return raw;
+}
+
 function normalizeButtons(buttons) {
   if (!Array.isArray(buttons)) return [];
   return buttons.slice(0, 2).map((b) => ({
-    label: String(b?.label || ""), url: String(b?.url || ""),
+    label: normalizeButtonLabel(b?.label, b?.url), url: String(b?.url || ""),
   }));
 }
 
@@ -1042,7 +1084,7 @@ export function buildActivity(cfg, applicationId, startedAtMs, nowMs, ctx = {}) 
   if (cfg.buttons?.length) {
     // REST /users/@me/headless-sessions expects [{label, url}] objects (verified live:
     // passing strings triggers 400 MODEL_TYPE_CONVERT: Expected an object/dictionary).
-    activity.buttons = cfg.buttons.map((b) => ({ label: b.label, url: b.url }));
+    activity.buttons = cfg.buttons.map((b) => ({ label: normalizeButtonLabel(b.label, b.url), url: b.url }));
   }
   // Party size shows as "(35 of 50)" under the state line. Headless
   // sessions want an object here (live-verified 13 Dec 2026: the gateway
@@ -1201,6 +1243,12 @@ export function activityEchoError(sent, data) {
     return `Discord kept the old details instead of "${sent.details || ""}" — press Start again to force a fresh session.`;
   if ((echoed.state || "") !== (sent.state || ""))
     return `Discord kept the old state instead of "${sent.state || ""}" — press Start again to force a fresh session.`;
+  const echoedLabels = (echoed.buttons || []).map((b) =>
+    typeof b === "string" ? b : b?.label).filter(Boolean);
+  const sentLabels = (sent.buttons || []).map((b) => b.label);
+  if (echoedLabels.length && sentLabels.length &&
+      echoedLabels.join("|") !== sentLabels.join("|"))
+    return `Discord kept the old button labels (${echoedLabels.join(", ")}) instead of "${sentLabels.join(", ")}" — press Start again to force a fresh session.`;
   return null;
 }
 
@@ -1385,7 +1433,7 @@ export function publicShareView(record, nowMs = Date.now()) {
       small_image: https(echo?.assets?.small_image) || https(config.small_image),
       party: partyOf(echo?.party) || partyOf({ current_size: config.party_current, max_size: config.party_max }),
       buttons: (config.buttons || []).filter((b) => https(b.url))
-        .map((b) => ({ label: String(b.label).slice(0, MAX_BUTTON_LABEL), url: b.url })),
+        .map((b) => ({ label: normalizeButtonLabel(b.label, b.url).slice(0, MAX_BUTTON_LABEL), url: b.url })),
     } : null,
     custom_status: customMsg || customEmoji
       ? { message: String(customMsg).slice(0, MAX_TEXT), emoji: String(customEmoji).slice(0, 64) } : null,
