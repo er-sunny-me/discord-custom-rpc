@@ -6,6 +6,7 @@ import {
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
   parseHHMM, parseSpotifyNowPlaying, spotifyActivity, isQuietTime, nextQuietTransition, autostopDeadline,
   dueScheduleEntry, nextScheduleEntry, normalizeButtonLabel, activityEchoError,
+  normalizeStatusHistory, pushStatusHistory, publicShareView,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1092,4 +1093,31 @@ test("spotify: config normalizes + validates fallback", () => {
     { enabled: true, fallback: "hide", show_button: false });
   assert.equal(normalizeConfig({ spotify: { fallback: "bogus" } }).spotify.fallback, "keep");
   assert.ok(validateConfig(normalizeConfig({ spotify: { fallback: "hide" } })).length === 0);
+});
+
+test("status history keeps last 20 real events and rejects junk", () => {
+  const record = { config: normalizeConfig({ name: "Minecraft" }), history: "junk" };
+  pushStatusHistory(record, "started", 1000);
+  pushStatusHistory(record, "bogus", 2000);
+  pushStatusHistory(record, "applied", 3000);
+  assert.deepEqual(record.history, [
+    { at: 3000, action: "applied", name: "Minecraft" },
+    { at: 1000, action: "started", name: "Minecraft" },
+  ]);
+  for (let i = 0; i < 30; i++) pushStatusHistory(record, "stopped", 4000 + i);
+  assert.equal(record.history.length, 20);
+  assert.equal(record.history[0].at, 4029);
+  assert.deepEqual(normalizeStatusHistory([{ at: "x", action: "started" },
+    { at: 5, action: "nope" }, null]), []);
+});
+
+test("status history never leaks into the public share view", () => {
+  const record = { share_enabled: true, active: true, started_at: NOW,
+    profile: { id: "123", username: "someone", global_name: "Someone" },
+    config: normalizeConfig({ name: "Minecraft" }),
+    history: [{ at: NOW, action: "started", name: "Secret Game" }] };
+  const view = publicShareView(record, NOW);
+  assert.ok(view);
+  assert.equal("history" in view, false);
+  assert.equal(JSON.stringify(view).includes("Secret Game"), false);
 });

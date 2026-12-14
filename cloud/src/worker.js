@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, parseSpotifyNowPlaying, spotifyActivity } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -389,6 +389,7 @@ async function startPresence(env, id, record) {
                 retryAfter ? 429 : record.last_error === LOGIN_EXPIRED ? 401 : 502);
   }
   record.last_error = scheduleError;
+  pushStatusHistory(record, "started");
   await saveUser(env, id, record, prevActive);
   return json({ ok: true, active: true, quiet: !!record.quiet,
     config: record.config, config_version: record.config_updated_at,
@@ -841,6 +842,7 @@ export default {
                       spotify: { configured: spotifyConfigured(env),
                         connected: !!record.spotify?.access_token,
                         connected_at: record.spotify?.connected_at || null },
+                      history: normalizeStatusHistory(record.history),
                       echoed: echoedOf(record), echoed_custom: record.last_echo_custom || null });
 
       if (path === "/api/admin/stats" && request.method === "GET") {
@@ -892,6 +894,7 @@ export default {
                         retry_after: retryAfter, last_error: merged.last_error || null,
                         echoed: echoedOf(merged), echoed_custom: merged.last_echo_custom || null });
         }
+        if (applied) pushStatusHistory(record, "applied");
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, config: cfg, config_version: record.config_updated_at, applied, active: !!record.active, quiet: !!record.quiet,
                       autostop_next: record.active
@@ -1126,6 +1129,7 @@ export default {
         record.active = false;
         record.quiet = false;
         record.last_error = null;
+        if (prevActive) pushStatusHistory(record, "stopped");
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, active: false, config_version: record.config_updated_at });
       }

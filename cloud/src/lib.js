@@ -1498,3 +1498,27 @@ export function spotifyActivity(track, applicationId, showButton = true) {
     activity.buttons = [{ label: "Listen on Spotify", url: track.url }];
   return activity;
 }
+
+/** Status history (private, owner-only): last 20 start/stop/apply events
+ * on the user record. Never part of the public share view. */
+export const MAX_HISTORY = 20;
+export const HISTORY_ACTIONS = ["started", "stopped", "applied"];
+export function normalizeStatusHistory(input) {
+  if (!Array.isArray(input)) return [];
+  return input
+    .filter((h) => h && HISTORY_ACTIONS.includes(h.action)
+      && Number.isFinite(Number(h.at)) && Number(h.at) > 0)
+    .map((h) => ({ at: Number(h.at), action: h.action,
+                   name: String(h.name || "").slice(0, MAX_TEXT) }))
+    .slice(0, MAX_HISTORY);
+}
+export function pushStatusHistory(record, action, nowMs = Date.now()) {
+  if (!record || !HISTORY_ACTIONS.includes(action)) return record;
+  const name = record.config?.mode === "custom"
+    ? String(record.config?.custom_status?.message || "Custom status")
+    : String(record.config?.name || "Xyz RPC");
+  record.history = [{ at: nowMs, action, name: name.slice(0, MAX_TEXT) },
+                    ...normalizeStatusHistory(record.history)]
+    .slice(0, MAX_HISTORY);
+  return record;
+}

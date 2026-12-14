@@ -19,37 +19,36 @@ push + live verify. Count yahan badhta rahega.
    (v2.38.0).
 7. **Mobile PWA install** manifest + network-only SW (v2.38.0).
 8. **Recently used games** last 8, browser-local (v2.38.0).
+9. **Theme picker** accent colors Mint/Lavender/Sky/Rose/Amber,
+   browser-local (v2.39.0).
+10. **Game library favorites** star toggle + Favorites row/filter,
+    browser-local (v2.39.0).
+11. **Countdown + focus presets** New Year (real days), Focus 25m,
+    Study, AFK, Sleep — fields only, no auto-start (v2.39.0).
+12. **Status history** last 20 start/stop/apply, private, /api/me +
+    dashboard Recent activity (v2.39.0).
 
-**Count: 8/50** (14 Dec 22:50 IST run ke baad)
+**Count: 12/50** (14 Dec 23:20 IST run ke baad)
 
 ## Queue (next batches)
 
-5. Status history / uptime stats
 6. YouTube now-playing? (browser extension route research)
 7. Twitch live status
 8. Last.fm scrobble status
 9. Weather auto-status profile
-10. Countdown event presets
 11. Share page QR code
 12. OG image generator for share page
 13. Profile import from JSON URL
 17. Webhook on status change
 18. Discord bot companion commands
 19. Multi-language dashboard (Hindi)
-20. Theme picker (accent colors)
 21. Animated avatar frame presets
-22. Game library favorites
 24. Custom emoji picker
 25. Party join secret support research
 26. Streaming (Twitch) auto-detect
 27. Calendar-based schedule (Google)
-28. Focus mode (pomodoro status)
-29. Study/work timer presets
-30. AFK auto status
-31. Sleep schedule presets
 32. Birthday countdown preset
 33. Exam countdown preset
-34. New Year / festival presets
 35. Coding streak placeholder
 36. GitHub contribution status
 37. Steam now-playing

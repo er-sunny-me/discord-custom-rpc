@@ -101,6 +101,26 @@ a{color:#93a1ff;text-decoration:none} a:hover{text-decoration:underline}
 .lib-src{font-size:10px;font-weight:600;color:var(--faint);background:var(--panel-2);border:1px solid var(--line);
   border-radius:999px;padding:0 6px;line-height:1.6}
 .lib-status{color:var(--faint);font-size:12.5px;margin-top:8px}
+html[data-accent="mint"]{--accent:#1f9d74;--accent-hover:#25b987;--accent-soft:rgba(31,157,116,.16);--bg-glow:rgba(31,157,116,.12)}
+html[data-accent="lavender"]{--accent:#8b6fe8;--accent-hover:#9d84f0;--accent-soft:rgba(139,111,232,.16);--bg-glow:rgba(139,111,232,.12)}
+html[data-accent="sky"]{--accent:#2b7fd4;--accent-hover:#3f93e8;--accent-soft:rgba(43,127,212,.16);--bg-glow:rgba(43,127,212,.12)}
+html[data-accent="rose"]{--accent:#d44d7d;--accent-hover:#e46392;--accent-soft:rgba(212,77,125,.16);--bg-glow:rgba(212,77,125,.12)}
+html[data-accent="amber"]{--accent:#c47f16;--accent-hover:#dd9426;--accent-soft:rgba(196,127,22,.16);--bg-glow:rgba(196,127,22,.12)}
+.accent-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.accent-swatch{display:inline-flex;align-items:center;gap:7px;background:var(--panel-3);border:1px solid var(--line);
+  color:var(--text);border-radius:999px;padding:6px 12px 6px 7px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.accent-swatch i{width:16px;height:16px;border-radius:50%;flex:none}
+.accent-swatch[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.lib-wrap{position:relative;display:flex}
+.lib-wrap .lib-card{flex:1}
+.fav-btn{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:8px;border:1px solid transparent;
+  background:transparent;color:var(--faint);cursor:pointer;font-size:15px;line-height:1;padding:0;z-index:1}
+.fav-btn:hover{color:var(--warn);background:var(--panel-2)}
+.fav-btn[aria-pressed="true"]{color:var(--warn)}
+.hist-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:7px}
+.hist-list li{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;font-size:13px;color:var(--muted)}
+.hist-list b{color:var(--text);font-weight:600}
+.hist-list time{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums}
 .lib-status:empty{display:none}
 
 /* ---------- form fields ---------- */
@@ -716,9 +736,11 @@ function renderDashboard(){
     +'</div>'
     +'<div id="sec_games" class="sec-pane"><div class="subcard">'
     +'<div class="subcard-head"><span class="subcard-title">Games</span></div>'
+        +favoriteGamesHTML()
         +recentGamesHTML()
         +'<div class="search-wrap"><svg class="search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>'
         +'<input aria-label="Search games" id="f_game_q" placeholder="Search 100,000+ games (ELDEN RING, Valorant, GTA V…)" autocomplete="off" oninput="gameSearch()"></div>'
+        +'<div class="chips" style="margin-top:10px"><button type="button" id="fav_only" class="chip" aria-pressed="false" onclick="toggleFavOnly()">Favorites only</button></div>'
         +'<div id="lib_status" class="lib-status">Loading popular games…</div>'
         +'<div id="lib_grid" class="lib-grid"></div>'
 
@@ -732,6 +754,9 @@ function renderDashboard(){
         +'<div class="chips" style="margin-top:8px"><span class="subcard-hint" style="align-self:center;margin-right:2px">Presets:</span>'
           +Object.keys(PRESETS).map(n=>'<button type="button" class="chip" onclick="preset(\\''+n+'\\')">'+n+'</button>').join("")
         +'</div>'
+        +'<div class="chips" style="margin-top:10px"><span class="subcard-hint" style="align-self:center;margin-right:2px">Quick status:</span>'
+          +[["newyear","New Year countdown"],["focus","Focus 25m"],["study","Study"],["afk","AFK"],["sleep","Sleep"]].map(q=>'<button type="button" class="chip" onclick="quickPreset(\\''+q[0]+'\\')">'+q[1]+'</button>').join("")
+        +'</div><div class="subcard-hint" style="margin-top:8px">Quick status fills the activity fields only — nothing starts until you Save &amp; Apply.</div>'
       +'</div>'
 
     +'</div>'
@@ -881,7 +906,15 @@ function renderDashboard(){
     +'</div>'
 
     +'</div></div>'
-    +'<div id="sec_backup" class="sec-pane"><div class="subcard"><span class="subcard-title">Configuration file</span>'
+    +'<div id="sec_backup" class="sec-pane">'
+    +'<div class="subcard"><span class="subcard-title">Appearance</span>'
+    +'<div class="subcard-hint" style="margin-top:6px">Dashboard accent color. Saved in this browser only.</div>'
+    +accentPickerHTML()
+    +'</div>'
+    +'<div class="subcard"><span class="subcard-title">Recent activity</span>'
+    +'<div class="subcard-hint" style="margin-top:6px">Your last status starts, stops and applies. Only you can see this.</div>'
+    +historyHTML()
+    +'</div><div class="subcard"><span class="subcard-title">Configuration file</span>'
     +'<div class="chips" style="margin-top:10px">'
       +'<button type="button" class="btn ghost sm" onclick="exportBackup()" title="Download config + all profiles as one JSON file">Export backup</button>'
       +'<button type="button" class="btn ghost sm" onclick="document.getElementById(\\'f_backup_file\\').click()" title="Restore a backup file (replaces config + profiles)">Import backup</button>'
@@ -1158,14 +1191,16 @@ async function loadGames(q){
   if(!grid)return;
   status.textContent=q?"Searching…":"";
   try{
-    const d=await api("/api/games?q="+encodeURIComponent(q));
+    const d=favOnly?{games:favoriteGames()}:await api("/api/games?q="+encodeURIComponent(q));
     if(seq!==gameSeq)return;
     const games=d.games||[];
-    status.textContent=games.length?"":"No game found for that search.";
+    status.textContent=games.length?"":favOnly?"No favorites yet — tap the star on any game to add one.":"No game found for that search.";
     const cur=($("#f_name")?.value||"").toLowerCase();
-    grid.innerHTML=games.map(g=>'<button type="button" class="lib-card'+(g.name.toLowerCase()===cur?" picked":"")+'" onclick="pickGame(this)" data-name="'+esc(g.name)+'" data-icon="'+esc(g.icon)+'" data-id="'+esc(g.id||"")+'" data-source="'+esc(g.source||"")+'">'
+    grid.innerHTML=games.map(g=>{const fav=isFavorite(g.name);
+      return '<div class="lib-wrap"><button type="button" class="lib-card'+(g.name.toLowerCase()===cur?" picked":"")+'" onclick="pickGame(this)" data-name="'+esc(g.name)+'" data-icon="'+esc(g.icon)+'" data-id="'+esc(g.id||"")+'" data-source="'+esc(g.source||"")+'">'
       +'<img src="'+esc(g.icon)+'" alt="" loading="lazy"><span>'+esc(g.name)+'</span>'
-      +'<span class="lib-src">'+(g.source==="steam"?"Steam":"Discord")+'</span></button>').join("");
+      +'<span class="lib-src">'+(g.source==="steam"?"Steam":"Discord")+'</span></button>'
+      +'<button type="button" class="fav-btn" aria-pressed="'+fav+'" aria-label="'+(fav?"Remove ":"Add ")+esc(g.name)+(fav?" from favorites":" to favorites")+'" onclick="toggleFavorite(this)" data-name="'+esc(g.name)+'" data-icon="'+esc(g.icon)+'" data-id="'+esc(g.id||"")+'" data-source="'+esc(g.source||"")+'">'+(fav?"\u2605":"\u2606")+'</button></div>'}).join("");
   }catch(e){ if(seq===gameSeq)status.textContent="Game library unavailable — "+e.message; }
 }
 
@@ -1264,6 +1299,104 @@ function recentGamesHTML(){
 function pickRecent(i){
   const g=recentGames()[i];if(!g)return;
   pickGame({dataset:{name:g.name,icon:g.icon||"",id:g.id||"",source:g.source||""}});
+}
+const ACCENTS=[["mint","Mint","#25b987"],["lavender","Lavender","#9d84f0"],["sky","Sky","#3f93e8"],["rose","Rose","#e46392"],["amber","Amber","#dd9426"]];
+function currentAccent(){
+  try{const a=localStorage.getItem("xyz_accent");
+    return ACCENTS.some(x=>x[0]===a)?a:"mint"}catch{return "mint"}
+}
+function applyAccent(a){
+  const pick=ACCENTS.some(x=>x[0]===a)?a:"mint";
+  if(document.documentElement)document.documentElement.dataset.accent=pick;
+  try{localStorage.setItem("xyz_accent",pick)}catch{}
+  document.querySelectorAll(".accent-swatch").forEach(b=>
+    b.setAttribute("aria-pressed",String(b.dataset.accent===pick)));
+}
+function accentPickerHTML(){
+  const cur=currentAccent();
+  return '<div class="accent-row" role="group" aria-label="Dashboard accent color">'
+    +ACCENTS.map(x=>'<button type="button" class="accent-swatch" data-accent="'+x[0]
+      +'" aria-pressed="'+(x[0]===cur)+'" aria-label="'+x[1]+' accent" onclick="applyAccent(\\''+x[0]+'\\')">'
+      +'<i style="background:'+x[2]+'"></i>'+x[1]+'</button>').join("")+'</div>';
+}
+function favoriteGames(){
+  try{const r=JSON.parse(localStorage.getItem("xyz_favorite_games")||"[]");
+    return Array.isArray(r)?r.filter(g=>g&&g.name).slice(0,24):[]}catch{return[]}
+}
+function isFavorite(name){
+  return favoriteGames().some(g=>g.name.toLowerCase()===String(name||"").toLowerCase());
+}
+function toggleFavorite(btn){
+  const g={name:btn.dataset.name,icon:btn.dataset.icon||"",id:btn.dataset.id||"",source:btn.dataset.source||""};
+  const on=isFavorite(g.name);
+  const list=on?favoriteGames().filter(x=>x.name.toLowerCase()!==g.name.toLowerCase())
+    :[g,...favoriteGames()].slice(0,24);
+  try{localStorage.setItem("xyz_favorite_games",JSON.stringify(list))}catch{}
+  btn.setAttribute("aria-pressed",String(!on));
+  btn.textContent=!on?"\u2605":"\u2606";
+  btn.setAttribute("aria-label",(!on?"Remove ":"Add ")+g.name+(!on?" from favorites":" to favorites"));
+  const box=$("#favorite_games");if(box)box.outerHTML=favoriteGamesHTML();
+  if(favOnly)loadGames("");
+  toast(g.name+(!on?" added to favorites":" removed from favorites"),true);
+}
+function favoriteGamesHTML(){
+  const list=favoriteGames();
+  if(!list.length)return '<div id="favorite_games"></div>';
+  return '<div id="favorite_games" style="margin-bottom:10px"><div class="subcard-hint" style="margin-bottom:6px">Favorites</div><div class="chips">'
+    +list.map((g,i)=>'<button type="button" class="chip" onclick="pickFavorite('+i+')">'
+      +(g.icon?'<img src="'+esc(g.icon)+'" alt="" loading="lazy">':"")+esc(g.name)+'</button>').join("")
+    +'</div></div>';
+}
+function pickFavorite(i){
+  const g=favoriteGames()[i];if(!g)return;
+  pickGame({dataset:{name:g.name,icon:g.icon||"",id:g.id||"",source:g.source||""}});
+}
+let favOnly=false;
+function toggleFavOnly(){
+  favOnly=!favOnly;
+  const b=$("#fav_only");if(b)b.setAttribute("aria-pressed",String(favOnly));
+  loadGames(favOnly?"":($("#f_game_q")?.value||""));
+}
+function daysToNewYear(now){
+  const d=now?new Date(now):new Date();
+  const target=new Date(d.getFullYear()+1,0,1);
+  return {days:Math.ceil((target-d)/86400000),year:target.getFullYear()};
+}
+const QUICK_PRESETS={
+  newyear:()=>{const n=daysToNewYear();return{name:"New Year "+n.year,type:"playing",
+    details:n.days+(n.days===1?" day":" days")+" to go",state:"Counting down to January 1, "+n.year}},
+  focus:()=>({name:"Focus",type:"playing",details:"Deep focus session",state:"25 minute focus block",countdown:25}),
+  study:()=>({name:"Studying",type:"playing",details:"Study session",state:"No distractions",countdown:50}),
+  afk:()=>({name:"AFK",type:"playing",details:"Away from keyboard",state:"Back soon"}),
+  sleep:()=>({name:"Sleeping",type:"playing",details:"Resting",state:"Back in the morning"})
+};
+function quickPreset(key){
+  const make=QUICK_PRESETS[key];if(!make)return;
+  const p=make();
+  switchTab("activity");
+  setMode("rpc");
+  setType(p.type||"playing");
+  setField("f_name",p.name);
+  setField("f_details",p.details||"");
+  setField("f_state",p.state||"");
+  if(p.countdown){
+    setField("f_timer","countdown");
+    setField("f_countdown",String(p.countdown));
+    const w=$("#countdown_wrap");if(w)w.classList.remove("hidden");
+  }
+  lastAuto={details:"",state:"",small_image:lastAuto.small_image,small_text:lastAuto.small_text};
+  gameSuggest=null;renderGameSuggest();
+  markDirty(true);
+  preview();
+  toast(p.name+" preset loaded — Save & Apply when ready",true);
+}
+function historyHTML(){
+  const list=Array.isArray(me?.history)?me.history:[];
+  if(!list.length)return '<p class="subcard-hint" style="margin-top:8px">No activity yet. Start your status and it will show up here.</p>';
+  const label={started:"Started",stopped:"Stopped",applied:"Applied"};
+  return '<ul class="hist-list">'+list.map(h=>'<li><b>'+esc(label[h.action]||h.action)+'</b>'
+    +'<span>'+esc(h.name||"")+'</span>'
+    +'<time datetime="'+esc(new Date(h.at).toISOString())+'">'+esc(new Date(h.at).toLocaleString())+'</time></li>').join("")+'</ul>';
 }
 async function loadAdminStats(){
   const box=$("#adminStats");if(!box)return;
@@ -2036,6 +2169,7 @@ async function togglePower(){
   }
 }
 ${assistantScript}
+applyAccent(currentAccent());
 if(typeof navigator!=="undefined"&&"serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
 boot();
 </script></body></html>`;

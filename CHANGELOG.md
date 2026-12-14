@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.39.0 — 2026-12-14
+
+- **Theme picker:** dashboard accent colors (Mint default, Lavender,
+  Sky, Rose, Amber) in Backups → Appearance, saved in your browser,
+  applied through CSS variables with accessible pressed states.
+- **Game library favorites:** star any game card to favorite it
+  (browser-local, up to 24), a Favorites row above the library and a
+  "Favorites only" filter.
+- **Countdown + focus quick presets:** New Year countdown (real
+  computed days to January 1), Focus 25m, Study, AFK and Sleep fill
+  the activity fields (focus/study also set the countdown timer) —
+  nothing starts until you Save & Apply.
+- **Status history:** your last 20 status starts, stops and applies
+  (time + activity name) under Backups → Recent activity. Private to
+  your account — never on the public share page.
+
 ## v2.38.0 — 2026-12-14
 
 - **Admin stats (owner-only):** `GET /api/admin/stats` returns real KV

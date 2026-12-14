@@ -78,3 +78,50 @@ test("Dashboard ships PWA hooks, shortcuts and recent games",()=>{
   assert.match(DASHBOARD_HTML,/Recently used/);
   assert.match(DASHBOARD_HTML,/adminStats/);
 });
+
+test("Theme picker, favorites, quick presets and history ship in dashboard",()=>{
+  assert.match(DASHBOARD_HTML,/xyz_accent/);
+  assert.match(DASHBOARD_HTML,/data-accent="mint"/);
+  assert.match(DASHBOARD_HTML,/aria-label="Dashboard accent color"/);
+  assert.match(DASHBOARD_HTML,/xyz_favorite_games/);
+  assert.match(DASHBOARD_HTML,/Favorites only/);
+  assert.match(DASHBOARD_HTML,/New Year countdown/);
+  assert.match(DASHBOARD_HTML,/Focus 25m/);
+  assert.match(DASHBOARD_HTML,/Recent activity/);
+  assert.match(DASHBOARD_HTML,/Only you can see this/);
+});
+
+test("Quick preset math is real and favorites/accent persist locally",()=>{
+  const source=DASHBOARD_HTML.match(/<script>([\s\S]*)<\/script>/)[1].split("\nboot();")[0];
+  const store=new Map();
+  const context={setInterval(){},setTimeout(){return 0},clearTimeout(){},window:{addEventListener(){}},
+    localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
+    document:{addEventListener(){},querySelectorAll(){return[]},
+      querySelector(){return{textContent:"",className:""}},
+      documentElement:{dataset:{}},
+      getElementById(){return{value:""}}}};
+  const out=JSON.parse(vm.runInNewContext(source+`
+    applyAccent("rose");
+    const accentAfter=localStorage.getItem("xyz_accent");
+    applyAccent("not-a-color");
+    const accentFallback=localStorage.getItem("xyz_accent");
+    const dec14=daysToNewYear(new Date(2026,11,14,12,0,0).getTime());
+    const dec31=daysToNewYear(new Date(2026,11,31,12,0,0).getTime());
+    const jan1=daysToNewYear(new Date(2027,0,1,0,0,0).getTime());
+    toggleFavorite({dataset:{name:"Minecraft",icon:"i.png",id:"1",source:"discord"},
+      setAttribute(){},textContent:""});
+    const favOn=isFavorite("minecraft");
+    toggleFavorite({dataset:{name:"Minecraft",icon:"i.png",id:"1",source:"discord"},
+      setAttribute(){},textContent:""});
+    JSON.stringify({accentAfter,accentFallback,dec14,dec31,jan1,favOn,
+      favOff:isFavorite("Minecraft"),focus:QUICK_PRESETS.focus(),afk:QUICK_PRESETS.afk()})`,context));
+  assert.equal(out.accentAfter,"rose");
+  assert.equal(out.accentFallback,"mint");
+  assert.deepEqual(out.dec14,{days:18,year:2027});
+  assert.deepEqual(out.dec31,{days:1,year:2027});
+  assert.deepEqual(out.jan1,{days:365,year:2028});
+  assert.equal(out.favOn,true);
+  assert.equal(out.favOff,false);
+  assert.equal(out.focus.countdown,25);
+  assert.equal(out.afk.name,"AFK");
+});
