@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.31.0 — 2026-12-14
+
+- **Public share pages.** Opt-in (off by default) `/u/<username>` card
+  showing your live status — game/custom status, artwork, platform,
+  party — with Discord/Twitter embed tags and a "Make your own free
+  status" call to action. Toggle + copy link in Dashboard → Profiles.
+  Unknown or opted-out links get the same friendly 404; tokens and
+  settings never appear on the card.
+- **Privacy, Terms and About pages** (`/privacy`, `/terms`, `/about`)
+  plus `robots.txt` and `sitemap.xml`; footer links on every page.
+- **Delete my account & data** (Dashboard → Backups): stops the status
+  and erases settings, profiles, share page and stored sign-in.
+- Footer license line corrected to GPLv3.
+
 ## v2.30.2 — 2026-12-13
 
 - `/logo.svg`, `/favicon.svg` and `assets/logo.svg` now carry the same

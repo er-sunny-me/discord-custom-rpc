@@ -236,7 +236,8 @@ ${assistantCSS}
 </style></head><body>
 ${header}
 <div class="wrap"><main id="app"><p class="loading">Loading Xyz RPC…</p></main></div>
-<footer><div class="footer-in">Xyz RPC · Open source under MIT<span class="spacer"></span>
+<footer><div class="footer-in">Xyz RPC · Free &amp; open source (GPLv3)<span class="spacer"></span>
+<a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
 <a href="https://github.com/er-sunny-me/xyz-rpc">GitHub ↗</a></div></footer>
 
 <dialog id="question" aria-labelledby="dialogTitle">
@@ -827,7 +828,16 @@ function renderDashboard(){
         +'<div id="quiet_next" class="subcard-hint" style="margin:12px 0"></div>'
 
     +'</div></div>'
-    +'<div id="sec_profiles" class="sec-pane"><div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
+    +'<div id="sec_profiles" class="sec-pane">'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Public share page</span>'
+    +'<label class="switch-lbl"><input type="checkbox" id="chk_share" '+(me.share_enabled?"checked":"")+' onchange="toggleShare(this.checked)"> Share my status</label></div>'
+    +'<div class="subcard-hint">Off by default. When on, anyone with your link sees your status card — never your settings or tokens. Turn it off and the page stops working at once.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Your share link" id="f_share_link" readonly value="'+esc(location.origin+(me.share_path||""))+'" style="max-width:340px">'
+    +'<button type="button" class="btn ghost sm" onclick="copyShareLink()">Copy link</button>'
+    +'<a class="btn ghost sm" style="text-decoration:none" href="'+esc(me.share_path||"#")+'" target="_blank" rel="noopener">Preview ↗</a>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
       +'<input aria-label="Profile name" id="f_profile_name" placeholder="Profile name (e.g. Work)" maxlength="40" style="max-width:220px">'
@@ -843,6 +853,11 @@ function renderDashboard(){
       +'<span class="subcard-hint">Export includes your saved settings and all profiles. Unsaved edits and sign-in tokens are excluded.</span>'
     +'</div>'
   +'</div>'
+    +'<div class="subcard"><span class="subcard-title">Delete my account &amp; data</span>'
+    +'<div class="chips" style="margin-top:10px">'
+      +'<button type="button" class="btn stop sm" onclick="deleteAccount()">Delete everything</button>'
+      +'<span class="subcard-hint">Stops your status and permanently deletes your settings, profiles, share page and stored sign-in. This cannot be undone — export a backup first if you may return.</span>'
+    +'</div></div>'
 
     +'</div>'
     +'<div id="sec_place" class="sec-pane">'
@@ -1722,6 +1737,32 @@ function profileChipsHtml(){
     +'</span>').join("");
 }
 function renderProfileChips(){ const el=$("#profile_chips"); if(el)el.innerHTML=profileChipsHtml(); }
+async function toggleShare(enabled){
+  const box=$("#chk_share");
+  try{
+    const d=await api("/api/share",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled})});
+    me.share_enabled=d.share_enabled; me.share_path=d.share_path; me.config_version=d.config_version;
+    const link=$("#f_share_link"); if(link)link.value=location.origin+d.share_path;
+    toast(enabled?"Share page is ON — copy your link and send it":"Share page is OFF — the link no longer works",true);
+  }catch(e){
+    if(box)box.checked=!enabled;
+    toast(e.message,false);
+  }
+}
+async function copyShareLink(){
+  const link=location.origin+(me.share_path||"");
+  try{ await navigator.clipboard.writeText(link); toast("Share link copied",true); }
+  catch{ const el=$("#f_share_link"); if(el){el.select();document.execCommand("copy");} toast("Share link copied",true); }
+}
+async function deleteAccount(){
+  if(!await ask("Delete your account and all data? Your status stops and this cannot be undone.","Continue"))return;
+  if(!await ask("Last check — really delete everything?","Delete everything"))return;
+  try{
+    await api("/api/account/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:"DELETE"})});
+    dirty=false; me=null; cfg=null;
+    location.href="/";
+  }catch(e){ toast(e.message,false); }
+}
 async function saveProfile(){
   const name=($("#f_profile_name")?.value||"").trim();
   if(!name){ toast("Name the profile first",false); return; }

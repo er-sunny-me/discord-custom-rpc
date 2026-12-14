@@ -320,3 +320,60 @@ test("Logo SVG is served at /logo.svg and /favicon.svg", async () => {
     assert.match(await res.text(), /<svg[^>]*viewBox="0 0 64 64"/);
   }
 });
+
+test("Share page: opt-in publishes /u/<username>, opt-out 404s, no secrets",async t=>{
+  const {login,env,db}=fixture(t);
+  const api=await login("123456789");
+  await api("start",{name:"ELDEN RING",details:"Boss fight"});
+  const get=(p)=>worker.fetch(new Request("https://rpc.test"+p),env);
+  // Default OFF: username and id links both 404.
+  assert.equal((await get("/u/test")).status,404);
+  assert.equal((await get("/u/123456789")).status,404);
+  const me=await (await api("me")).json();
+  assert.equal(me.share_enabled,false);
+  assert.equal(me.share_path,"/u/test");
+  // Opt in.
+  const on=await (await api("share",{enabled:true})).json();
+  assert.equal(on.share_enabled,true);
+  assert.equal(db.get("share:test"),"123456789");
+  const page=await get("/u/test");
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.match(html,/ELDEN RING/);
+  assert.match(html,/Make your own free status/);
+  assert.ok(!html.includes("access-123456789")&&!html.includes("refresh-123456789"));
+  assert.equal((await get("/u/123456789")).status,200);
+  assert.equal((await get("/u/someone-else")).status,404);
+  // Opt out: index gone, page 404s at once.
+  await api("share",{enabled:false});
+  assert.equal(db.has("share:test"),false);
+  assert.equal((await get("/u/test")).status,404);
+  assert.equal((await api("share",{enabled:"yes"})).status,400);
+});
+
+test("Policy pages, robots and sitemap serve without login",async t=>{
+  const {env}=fixture(t);
+  const get=(p)=>worker.fetch(new Request("https://rpc.test"+p),env);
+  for(const p of ["/privacy","/terms","/about"]){
+    const res=await get(p);
+    assert.equal(res.status,200,p);
+    assert.match(await res.text(),/Xyz RPC/);
+  }
+  assert.match(await (await get("/robots.txt")).text(),/Sitemap: https:\/\/rpc\.test\/sitemap\.xml/);
+  assert.match(await (await get("/sitemap.xml")).text(),/rpc\.test\/privacy/);
+});
+
+test("Delete account erases record, active marker and share index",async t=>{
+  const {login,env,db}=fixture(t);
+  const api=await login("42");
+  await api("start",{name:"ELDEN RING"});
+  await api("share",{enabled:true});
+  assert.ok(db.has("user:42")&&db.has("active:42")&&db.has("share:test"));
+  assert.equal((await api("account/delete",{confirm:"no"})).status,400);
+  assert.ok(db.has("user:42"));
+  const res=await api("account/delete",{confirm:"DELETE"});
+  assert.equal(res.status,200);
+  assert.ok(!db.has("user:42")&&!db.has("active:42")&&!db.has("share:test"));
+  assert.equal((await worker.fetch(new Request("https://rpc.test/u/test"),env)).status,404);
+  assert.equal((await api("me")).status,401);
+});

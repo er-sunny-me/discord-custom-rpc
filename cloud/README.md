@@ -65,6 +65,16 @@ redirect URI (step 1.3), then **Login with Discord → edit → Start 24/7**.
 Local dev: copy `.dev.vars.example` to `.dev.vars`, fill it in,
 `wrangler dev` (add `http://localhost:8787/auth/callback` as a redirect URI).
 
+## Share page & policy pages
+
+Dashboard → **Profiles → Public share page** (off by default) publishes
+`/u/<discord-username>`: a public card of your live status with embed
+tags and a "Make your own free status" button. Only the status card is
+public — never tokens or settings — and turning it off 404s the page at
+once. `/privacy`, `/terms`, `/about`, `/robots.txt` and `/sitemap.xml`
+are served too. **Backups → Delete my account & data** erases a user's
+record, share page and stored sign-in.
+
 ## RPC Copilot
 
 Open **Copilot** from the cloud dashboard. Try “GTA 5 laga do PS5 par”,

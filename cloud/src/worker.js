@@ -9,8 +9,9 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
+import { sharePage, shareNotFoundPage, privacyPage, termsPage, aboutPage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
 import { base64, copilot, limitedBytes } from "./copilot.js";
 export { CopilotQuota } from "./quota.js";
@@ -479,6 +480,28 @@ export default {
 
     if (path === "/") return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
+    if (request.method === "GET") {
+      if (path === "/privacy") return privacyPage(url.origin);
+      if (path === "/terms") return termsPage(url.origin);
+      if (path === "/about") return aboutPage(url.origin);
+      if (path === "/robots.txt") return robotsTxt(url.origin);
+      if (path === "/sitemap.xml") return sitemapXml(url.origin);
+      // Public share card. Opt-in only (default OFF): unknown names and
+      // opted-out users get the same friendly 404, so the route never
+      // reveals who has an account here.
+      const shareMatch = /^\/u\/([A-Za-z0-9._]{2,32})$/.exec(path);
+      if (shareMatch) {
+        const slug = shareMatch[1].toLowerCase();
+        let ownerId = /^\d{5,}$/.test(slug) ? slug : await env.RPC_KV.get("share:" + slug);
+        const record = ownerId ? await loadUser(env, ownerId).catch(() => null) : null;
+        const view = record ? publicShareView(record) : null;
+        // A username link must still belong to that username.
+        if (!view || (!/^\d{5,}$/.test(slug) && shareSlug(view.username) !== slug))
+          return shareNotFoundPage(url.origin, path);
+        return sharePage(view, url.origin, "/u/" + slug);
+      }
+    }
+
     if ((path === "/logo.svg" || path === "/favicon.svg") && request.method === "GET")
       return new Response(LOGO_SVG, { headers: { "Content-Type": "image/svg+xml",
         "Cache-Control": "public, max-age=86400" } });
@@ -523,6 +546,7 @@ export default {
       const me = await meRes.json();
       const existing = await loadUser(env, me.id);
       const record = existing || { config: normalizeConfig({}), active: false, started_at: 0, session_token: null };
+      const oldSlug = shareSlug(existing?.profile?.username);
       record.profile = { id: me.id, username: me.username, avatar: me.avatar,
         global_name: me.global_name || null, banner: me.banner || null,
         accent_color: me.accent_color ?? null };
@@ -531,6 +555,14 @@ export default {
         expires_at: Date.now() + t.expires_in * 1000,
       };
       await saveUser(env, me.id, record, !!record.active);
+      // Keep the public share index pointing at the current username.
+      if (record.share_enabled) {
+        const slug = shareSlug(me.username);
+        if (oldSlug && oldSlug !== slug
+            && (await env.RPC_KV.get("share:" + oldSlug)) === me.id)
+          await env.RPC_KV.delete("share:" + oldSlug);
+        if (slug) await env.RPC_KV.put("share:" + slug, me.id);
+      }
       const cookie = me.id + "." + (await sign(env.SESSION_SECRET, me.id));
       return new Response(null, {
         status: 302,
@@ -667,6 +699,9 @@ export default {
                         : null,
                       next_scheduled_switch: nextScheduleEntry(record.config, Date.now()),
                       profiles: Object.keys(normalizeProfiles(record.profiles)),
+                      share_enabled: !!record.share_enabled,
+                      share_path: shareSlug(record.profile?.username)
+                        ? "/u/" + shareSlug(record.profile.username) : "/u/" + id,
                       echoed: echoedOf(record), echoed_custom: record.last_echo_custom || null });
 
       const starting = path === "/api/start" && request.method === "POST";
@@ -861,6 +896,50 @@ export default {
       }
 
       if (starting) return startPresence(env, id, record);
+
+      // Public share page opt-in (default OFF). Turning it on publishes
+      // /u/<username> (status card only — see publicShareView); turning
+      // it off removes the index entry so the page 404s immediately.
+      if (path === "/api/share" && request.method === "POST") {
+        const input = await request.json().catch(() => null);
+        if (!input || typeof input.enabled !== "boolean")
+          return json({ error: "Expected { enabled: true|false }." }, 400);
+        const slug = shareSlug(record.profile?.username);
+        record.share_enabled = input.enabled;
+        record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
+        await saveUser(env, id, record, !!record.active);
+        if (slug) {
+          if (input.enabled) await env.RPC_KV.put("share:" + slug, id);
+          else if ((await env.RPC_KV.get("share:" + slug)) === id)
+            await env.RPC_KV.delete("share:" + slug);
+        }
+        return json({ ok: true, share_enabled: record.share_enabled,
+                      share_path: slug ? "/u/" + slug : "/u/" + id,
+                      config_version: record.config_updated_at });
+      }
+
+      // Delete-my-data: stop the status (best effort), then erase the
+      // record, active marker and share index. Requires typed confirm.
+      if (path === "/api/account/delete" && request.method === "POST") {
+        const input = await request.json().catch(() => null);
+        if (input?.confirm !== "DELETE")
+          return json({ error: 'Type DELETE to confirm account deletion.' }, 400);
+        try {
+          if (hasSession(record)) {
+            await ensureFreshToken(env, id, record).catch(() => {});
+            await deleteHeadlessSession(record);
+          }
+        } catch { /* data deletion proceeds even if Discord is unreachable */ }
+        const slug = shareSlug(record.profile?.username);
+        if (slug && (await env.RPC_KV.get("share:" + slug).catch(() => null)) === id)
+          await env.RPC_KV.delete("share:" + slug);
+        await env.RPC_KV.delete("active:" + id);
+        await env.RPC_KV.delete("user:" + id);
+        return new Response(JSON.stringify({ ok: true, deleted: true }), {
+          headers: { "Content-Type": "application/json", "Cache-Control": "no-store",
+                     "Set-Cookie": "rpc_session=; Path=/; HttpOnly; Secure; Max-Age=0" },
+        });
+      }
 
       if (path === "/api/stop" && request.method === "POST") {
         const prevActive = !!record.active;

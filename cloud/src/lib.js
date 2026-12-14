@@ -1108,6 +1108,7 @@ export function recordSnapshot(record) {
     ] : null,
     last_error: record.last_error ?? null,
     quiet: !!record.quiet,
+    share_enabled: !!record.share_enabled,
     schedule_fired: record.schedule_fired ?? null,
     tokens: record.tokens ?? null,
   });
@@ -1331,4 +1332,68 @@ export function parseRetryAfter(bodyText, headerVal = null) {
   } catch {}
   const h = Number(headerVal);
   return Number.isFinite(h) && h > 0 ? h : null;
+}
+
+/**
+ * Public share-page view of a user record — or null when the user has
+ * not opted in (share is OFF by default). Whitelist only: profile name/
+ * avatar and the status card the user already shows on Discord. Tokens,
+ * session handles, saved profiles, schedule, quiet hours and place
+ * coordinates never leave through here. When live, Discord's own echo
+ * is the truth; otherwise the saved config (placeholders filled, weather
+ * blank rather than faked) is shown as "not live right now".
+ */
+export function publicShareView(record, nowMs = Date.now()) {
+  if (!record?.share_enabled || !record.profile?.id) return null;
+  const cfg = normalizeConfig(record.config || {});
+  const { config } = pickRotatorEntry(cfg, record.started_at || nowMs, nowMs);
+  const ctx = { timezone: config.place?.timezone || "",
+                city: config.place?.city || "", country: config.place?.country || "",
+                weather: "", temp: "" };
+  const fill = (t) => fillPlaceholders(t || "", nowMs, record.started_at || nowMs, ctx);
+  const echo = record.active && !record.quiet ? record.last_echo : null;
+  const echoCustom = record.active && !record.quiet ? record.last_echo_custom : null;
+  const https = (v) => (typeof v === "string" && /^https:\/\//.test(v) ? v : "");
+  const partyOf = (p) => {
+    const cur = Number(p?.current_size ?? p?.size?.[0] ?? 0);
+    const max = Number(p?.max_size ?? p?.size?.[1] ?? 0);
+    return max > 0 ? { current: Math.min(cur, max), max } : null;
+  };
+  const typeName = Object.keys(ACTIVITY_TYPES)
+    .find((k) => ACTIVITY_TYPES[k] === (echo?.type ?? ACTIVITY_TYPES[config.type])) || "playing";
+  const showRpc = config.mode !== "custom";
+  const customMsg = echoCustom?.state || (config.mode !== "rpc" ? fill(config.custom_status?.message) : "");
+  const customEmoji = echoCustom?.emoji?.name || (config.mode !== "rpc" ? config.custom_status?.emoji_name || "" : "");
+  return {
+    username: String(record.profile.username || ""),
+    display_name: String(record.profile.global_name || record.profile.username || ""),
+    avatar: record.profile.avatar
+      ? `https://cdn.discordapp.com/avatars/${record.profile.id}/${record.profile.avatar}.png?size=256` : "",
+    banner: record.profile.banner
+      ? `https://cdn.discordapp.com/banners/${record.profile.id}/${record.profile.banner}.png?size=1024` : "",
+    live: !!(record.active && !record.quiet),
+    quiet: !!(record.active && record.quiet),
+    started_at: record.active ? record.started_at || 0 : 0,
+    activity: showRpc ? {
+      type: typeName,
+      name: String(echo?.name || fill(config.name) || "Xyz RPC").slice(0, MAX_TEXT),
+      details: String(echo?.details || fill(config.details) || "").slice(0, MAX_TEXT),
+      state: String(echo?.state || fill(config.state) || "").slice(0, MAX_TEXT),
+      platform: PLATFORMS[config.platform] || "Desktop",
+      large_image: https(echo?.assets?.large_image) || https(config.large_image),
+      large_text: String(echo?.assets?.large_text || config.large_text || "").slice(0, MAX_TEXT),
+      small_image: https(echo?.assets?.small_image) || https(config.small_image),
+      party: partyOf(echo?.party) || partyOf({ current_size: config.party_current, max_size: config.party_max }),
+      buttons: (config.buttons || []).filter((b) => https(b.url))
+        .map((b) => ({ label: String(b.label).slice(0, MAX_BUTTON_LABEL), url: b.url })),
+    } : null,
+    custom_status: customMsg || customEmoji
+      ? { message: String(customMsg).slice(0, MAX_TEXT), emoji: String(customEmoji).slice(0, 64) } : null,
+  };
+}
+
+/** Share slug for a Discord username (lowercase, URL-safe) or "" if unusable. */
+export function shareSlug(username) {
+  const s = String(username || "").trim().toLowerCase();
+  return /^[a-z0-9._]{2,32}$/.test(s) ? s : "";
 }
