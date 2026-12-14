@@ -2,6 +2,7 @@
 // Terms, About, robots.txt and sitemap.xml. Server-rendered, no JS,
 // same dark theme as the dashboard. Everything user-supplied is escaped.
 import { mascot } from "./art.js";
+import { XTRANSLATE_HTML } from "./xtranslate-site.js";
 
 export const esc = (s) => String(s ?? "")
   .replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -256,26 +257,9 @@ export function aboutPage(origin) {
 }
 
 export function xtranslatePage(origin) {
-  return html(page({
-    title: "Xtranslate — Real-time voice translator for Windows",
-    description: "Xtranslate is a lightweight real-time voice and live-caption translator for Windows, built in Rust and powered by the Gemini Live API. Free and open source.",
-    origin, path: "/xtranslate",
-    body: `<h1>Speak your language.<br>They hear theirs.</h1>
-<p>Xtranslate is a lightweight <strong>real-time voice and live-caption translator for Windows</strong>. Talk into your mic and hear the translation spoken back — or read it as live captions on screen. Built in <strong>Rust</strong>, powered by the <strong>Gemini Live API</strong>, and small enough to forget it's running.</p>
-<h2>What it does</h2>
-<ul>
-<li><strong>Listen mode</strong> — live captions for whatever you hear: videos, calls, streams.</li>
-<li><strong>Speak mode</strong> — your voice, translated and spoken aloud in the other language.</li>
-<li><strong>Two-way mode</strong> — both directions at once, Hindi ⇄ English by default, many more language pairs available.</li>
-<li><strong>Zero-driver mode</strong> — works without virtual audio cables; VB-CABLE is optional if you want to route the translated voice into other apps.</li>
-<li><strong>Your own key</strong> — bring your free Google Gemini API key. Your audio goes straight to Google; there is no developer backend in between and no telemetry.</li>
-</ul>
-<h2>Coming to the Microsoft Store</h2>
-<p>Xtranslate 1.0 is currently in <strong>Microsoft Store certification</strong>. Once it passes, it will be a one-click install with automatic updates. Until then, you can build it from source or grab the code on GitHub.</p>
-<p><a class="cta" href="https://github.com/er-sunny-me/x-live-Translator">Get Xtranslate on GitHub →</a></p>
-<h2>Free and open source</h2>
-<p>Xtranslate is free and open source under GPLv3 — use it, change it, share it, keep your version open. Questions or feedback: <a href="mailto:hello@nexusbot.in">hello@nexusbot.in</a>. How your data is handled: <a href="/privacy">Privacy Policy</a>.</p>`,
-  }));
+  return new Response(XTRANSLATE_HTML, {
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" },
+  });
 }
 
 export function robotsTxt(origin) {

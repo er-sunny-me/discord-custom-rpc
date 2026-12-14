@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.32.1 — 2026-12-14
+
+- **Real Xtranslate website** at `/xtranslate`: the full static site
+  from Xyzz-4/xtranslate-website replaces the placeholder landing
+  page, design/content intact, canonical/OG pointing at
+  nexusbot.in/xtranslate.
+
 ## v2.32.0 — 2026-12-14
 
 - **Xtranslate landing page** at `/xtranslate` (real-time voice /

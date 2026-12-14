@@ -98,13 +98,13 @@ test("dashboard has share toggle, copy link, delete and footer links", () => {
   assert.ok(!DASHBOARD_HTML.includes("Open source under MIT"));
 });
 
-test("xtranslate landing page is honest and linked", async () => {
+test("xtranslate page is the real website on nexusbot", async () => {
   const page = await xtranslatePage("https://nexusbot.in").text();
-  assert.match(page, /Xtranslate/);
+  assert.match(page, /<title>Xtranslate — Real-time voice translator for Windows<\/title>/);
   assert.match(page, /Gemini Live/);
-  assert.match(page, /Microsoft Store certification/);
   assert.match(page, /github\.com\/er-sunny-me\/x-live-Translator/);
-  assert.match(page, /hello@nexusbot\.in/);
-  assert.match(page, /href="\/privacy"/);
+  assert.match(page, /rel="canonical" href="https:\/\/nexusbot\.in\/xtranslate"/);
+  assert.match(page, /property="og:url" content="https:\/\/nexusbot\.in\/xtranslate"/);
+  assert.ok(!page.includes("zero0.in"));
   assert.match(DASHBOARD_HTML, /href="\/xtranslate"/);
 });
