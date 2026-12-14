@@ -68,3 +68,13 @@ test("Copilot game change replaces name/artwork/lines even when plan drops game"
   assert.equal(byPatch.details,"Playing Survival");
   assert.equal(byPatch.buttons[0].label,"Minecraft.net");
 });
+
+test("Dashboard ships PWA hooks, shortcuts and recent games",()=>{
+  assert.match(DASHBOARD_HTML,/rel="manifest" href="\/manifest\.webmanifest"/);
+  assert.match(DASHBOARD_HTML,/name="theme-color"/);
+  assert.match(DASHBOARD_HTML,/serviceWorker.*register\("\/sw\.js"\)/);
+  assert.match(DASHBOARD_HTML,/Ctrl\+S save/);
+  assert.match(DASHBOARD_HTML,/xyz_recent_games/);
+  assert.match(DASHBOARD_HTML,/Recently used/);
+  assert.match(DASHBOARD_HTML,/adminStats/);
+});

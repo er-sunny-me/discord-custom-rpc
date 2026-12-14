@@ -7,6 +7,9 @@ export const DASHBOARD_HTML = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Xyz RPC — 24/7 Discord Rich Presence</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b0d12">
+<link rel="apple-touch-icon" href="/logo.gif">
 <meta property="og:title" content="Xyz RPC — 24/7 Discord Rich Presence">
 <meta property="og:description" content="Your status, your world. Free 24/7 Discord Rich Presence, even when your PC is off.">
 <meta property="og:image" content="/logo.svg">
@@ -242,7 +245,7 @@ ${header}
 <div class="wrap"><main id="app"><p class="loading">Loading Xyz RPC…</p></main></div>
 <footer><div class="footer-in">Xyz RPC · Free &amp; open source (GPLv3)<span class="spacer"></span>
 <a href="https://nexusbot.in/">Xtranslate</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
-<a href="https://github.com/er-sunny-me/xyz-rpc">GitHub ↗</a></div></footer>
+<a href="https://github.com/er-sunny-me/xyz-rpc">GitHub ↗</a><span>Ctrl+S save · Ctrl+Enter start/stop · Alt+1–9 tabs</span></div></footer>
 
 <dialog id="question" aria-labelledby="dialogTitle">
   <form method="dialog">
@@ -604,7 +607,17 @@ function toggleMenu(force){
   $("#mobileNav").setAttribute("aria-expanded",open);
 }
 document.addEventListener("click",e=>{if(!e.target.closest("#mobileNav,#sections"))toggleMenu(false)});
-document.addEventListener("keydown",e=>{if(e.key==="Escape")toggleMenu(false)});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){toggleMenu(false);return}
+  if(!me||view!=="dashboard"||$("#question").open)return;
+  const mod=e.ctrlKey||e.metaKey;
+  if(mod&&e.key.toLowerCase()==="s"){e.preventDefault();save();return}
+  if(mod&&e.key==="Enter"&&e.target.id!=="aiPrompt"){e.preventDefault();togglePower();return}
+  if(e.altKey&&/^[1-9]$/.test(e.key)){
+    const keys=Object.keys(sections),tab=keys[Number(e.key)-1];
+    if(tab){e.preventDefault();switchTab(tab)}
+  }
+});
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
 function field(id,label,val,ph,max,opts={}){
   const count=max?'<span class="count" id="c_'+id+'"></span>':"";
@@ -629,6 +642,7 @@ function renderDashboard(){
   +'<section class="panel"><button id="mobilePreview" class="icon-btn" onclick="document.querySelector(&quot;.preview-col&quot;).scrollIntoView({block:&quot;center&quot;})">'+icons.eye+' Preview</button>'
   +'<h1 id="sectionTitle"></h1><p id="subtitle"></p>'
   +'<div class="banner-note banner-info hidden" id="quietNotice">Quiet hours are active. Your presence will return automatically.</div>'
+  +(me.is_owner?'<div class="banner-note banner-info" id="adminStats">Loading admin stats…</div>':"")
   +'<div id="msg" role="alert" class="err">'+esc(me.last_error||"")+'</div>'
   +${JSON.stringify(assistantHTML)}
     +'<div id="sec_activity" class="sec-pane">'
@@ -702,6 +716,7 @@ function renderDashboard(){
     +'</div>'
     +'<div id="sec_games" class="sec-pane"><div class="subcard">'
     +'<div class="subcard-head"><span class="subcard-title">Games</span></div>'
+        +recentGamesHTML()
         +'<div class="search-wrap"><svg class="search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>'
         +'<input aria-label="Search games" id="f_game_q" placeholder="Search 100,000+ games (ELDEN RING, Valorant, GTA V…)" autocomplete="off" oninput="gameSearch()"></div>'
         +'<div id="lib_status" class="lib-status">Loading popular games…</div>'
@@ -950,6 +965,7 @@ function renderDashboard(){
   updateQuietNext();
   updateAutostopNext();
   aiInit();
+  if(me.is_owner)loadAdminStats();
   switchTab(activeTab);
   preview();
 
@@ -1226,8 +1242,40 @@ function clearButtons(){
   onEdit();
 }
 
+function recentGames(){
+  try{const r=JSON.parse(localStorage.getItem("xyz_recent_games")||"[]");
+    return Array.isArray(r)?r.filter(g=>g&&g.name).slice(0,8):[]}catch{return[]}
+}
+function rememberGame(g){
+  try{
+    const list=[g,...recentGames().filter(x=>x.name.toLowerCase()!==g.name.toLowerCase())].slice(0,8);
+    localStorage.setItem("xyz_recent_games",JSON.stringify(list));
+  }catch{}
+  const box=$("#recent_games");if(box)box.outerHTML=recentGamesHTML();
+}
+function recentGamesHTML(){
+  const list=recentGames();
+  if(!list.length)return '<div id="recent_games"></div>';
+  return '<div id="recent_games" style="margin-bottom:10px"><div class="subcard-hint" style="margin-bottom:6px">Recently used</div><div class="chips">'
+    +list.map((g,i)=>'<button type="button" class="chip" onclick="pickRecent('+i+')">'
+      +(g.icon?'<img src="'+esc(g.icon)+'" alt="" loading="lazy">':"")+esc(g.name)+'</button>').join("")
+    +'</div></div>';
+}
+function pickRecent(i){
+  const g=recentGames()[i];if(!g)return;
+  pickGame({dataset:{name:g.name,icon:g.icon||"",id:g.id||"",source:g.source||""}});
+}
+async function loadAdminStats(){
+  const box=$("#adminStats");if(!box)return;
+  try{
+    const d=await api("/api/admin/stats");
+    box.textContent="Admin: "+d.users+" users · "+d.active+" live now · "
+      +d.share_pages+" share pages · Spotify "+(d.spotify_configured?"configured":"not configured");
+  }catch{box.textContent="Admin stats unavailable."}
+}
 async function pickGame(el){
   const name=el.dataset.name, icon=el.dataset.icon, src=el.dataset.source, gid=el.dataset.id;
+  rememberGame({name,icon,id:gid,source:src});
   document.querySelectorAll(".lib-card").forEach(c=>c.classList.toggle("picked",c===el));
   switchTab("activity");
   setMode("rpc");
@@ -1988,5 +2036,6 @@ async function togglePower(){
   }
 }
 ${assistantScript}
+if(typeof navigator!=="undefined"&&"serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
 boot();
 </script></body></html>`;

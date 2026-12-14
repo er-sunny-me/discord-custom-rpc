@@ -12,10 +12,18 @@ push + live verify. Count yahan badhta rahega.
    `https://zero0.in/auth/spotify/callback`).
 2. **Health endpoint** `/api/health` (v2.37.0).
 3. **Security headers** dashboard par (v2.37.0).
+4. **Admin user count** owner-only `/api/admin/stats` (v2.38.0) —
+   owner ko `OWNER_DISCORD_ID` var lagana hai.
+5. **Copilot Spotify commands** local parser (v2.38.0).
+6. **Dashboard keyboard shortcuts** Ctrl+S / Ctrl+Enter / Alt+1-9
+   (v2.38.0).
+7. **Mobile PWA install** manifest + network-only SW (v2.38.0).
+8. **Recently used games** last 8, browser-local (v2.38.0).
+
+**Count: 8/50** (14 Dec 22:50 IST run ke baad)
 
 ## Queue (next batches)
 
-4. Admin user count (owner-only)
 5. Status history / uptime stats
 6. YouTube now-playing? (browser extension route research)
 7. Twitch live status
@@ -25,16 +33,12 @@ push + live verify. Count yahan badhta rahega.
 11. Share page QR code
 12. OG image generator for share page
 13. Profile import from JSON URL
-14. Copilot: spotify commands
-15. Dashboard keyboard shortcuts
-16. Mobile PWA install
 17. Webhook on status change
 18. Discord bot companion commands
 19. Multi-language dashboard (Hindi)
 20. Theme picker (accent colors)
 21. Animated avatar frame presets
 22. Game library favorites
-23. Recently used games
 24. Custom emoji picker
 25. Party join secret support research
 26. Streaming (Twitch) auto-detect

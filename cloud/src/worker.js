@@ -545,6 +545,25 @@ export default {
       if (path !== "/") return Response.redirect(url.origin + "/", 301);
       return new Response(DASHBOARD_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS } });
     }
+    if (path === "/manifest.webmanifest" && request.method === "GET")
+      return new Response(JSON.stringify({
+        name: "Xyz RPC", short_name: "Xyz RPC",
+        description: "Free 24/7 Discord Rich Presence, even when your PC is off.",
+        start_url: "/", scope: "/", display: "standalone",
+        background_color: "#0b0d12", theme_color: "#0b0d12",
+        icons: [
+          { src: "/logo.gif", sizes: "256x256", type: "image/gif", purpose: "any" },
+          { src: "/logo.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+        ],
+      }), { headers: { "Content-Type": "application/manifest+json",
+        "Cache-Control": "public, max-age=86400" } });
+    if (path === "/sw.js" && request.method === "GET")
+      return new Response(
+        "self.addEventListener('install',e=>self.skipWaiting());"
+        + "self.addEventListener('activate',e=>e.waitUntil(clients.claim()));"
+        + "self.addEventListener('fetch',e=>{e.respondWith(fetch(e.request))});",
+        { headers: { "Content-Type": "text/javascript",
+          "Cache-Control": "no-cache", "Service-Worker-Allowed": "/" } });
     if (path === "/api/health" && request.method === "GET")
       return json({ ok: true, service: "xyz-rpc", spotify: spotifyConfigured(env), time: new Date().toISOString() });
     if (path === "/") return xtranslatePage(url.origin);
@@ -817,10 +836,31 @@ export default {
                       share_enabled: !!record.share_enabled,
                       share_path: shareSlug(record.profile?.username)
                         ? "/u/" + shareSlug(record.profile.username) : "/u/" + id,
+                      is_owner: !!env.OWNER_DISCORD_ID
+                        && id === String(env.OWNER_DISCORD_ID),
                       spotify: { configured: spotifyConfigured(env),
                         connected: !!record.spotify?.access_token,
                         connected_at: record.spotify?.connected_at || null },
                       echoed: echoedOf(record), echoed_custom: record.last_echo_custom || null });
+
+      if (path === "/api/admin/stats" && request.method === "GET") {
+        if (!env.OWNER_DISCORD_ID || id !== String(env.OWNER_DISCORD_ID))
+          return json({ error: "not found" }, 404);
+        const countKeys = async (prefix) => {
+          let n = 0, cursor;
+          do {
+            const page = await env.RPC_KV.list({ prefix, cursor });
+            n += page.keys.length;
+            cursor = page.list_complete ? null : page.cursor;
+          } while (cursor);
+          return n;
+        };
+        const [users, active, sharePages] = await Promise.all([
+          countKeys("user:"), countKeys("active:"), countKeys("share:")]);
+        return json({ users, active, share_pages: sharePages,
+          spotify_configured: spotifyConfigured(env),
+          time: new Date().toISOString() });
+      }
 
       const starting = path === "/api/start" && request.method === "POST";
       // Start may carry the draft so that validation and activation use

@@ -29,6 +29,10 @@ AI_RPD = "60"
 # (activities.write is no longer available to new Discord apps).
 # DISCORD_SCOPES = "openid sdk.social_layer_presence"
 
+# Optional: OWNER_DISCORD_ID = "<your Discord user id>" unlocks the
+# owner-only /api/admin/stats counts + dashboard admin line.
+# Optional secrets SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET enable
+# Spotify live status (redirect https://zero0.in/auth/spotify/callback).
 # Secrets — set with: wrangler secret put DISCORD_CLIENT_ID (etc.)
 #   DISCORD_CLIENT_ID      your Discord application ID
 #   DISCORD_CLIENT_SECRET  your Discord application secret

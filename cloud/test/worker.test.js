@@ -42,7 +42,7 @@ function fixture(t) {
       {headers:{Cookie:"rpc_state=abc"}}),env);
     const Cookie = result.headers.get("Set-Cookie").split(";")[0];
     return (path,body,headers={}) => worker.fetch(new Request("https://rpc.test/api/"+path,{
-      method:path==="me"?"GET":path==="config"?"PUT":"POST", headers:{Cookie,...headers},
+      method:path==="me"||path.startsWith("admin")?"GET":path==="config"?"PUT":"POST", headers:{Cookie,...headers},
       body:typeof body==="string"?body:JSON.stringify(body)
     }),env);
   }
@@ -421,4 +421,33 @@ test("health endpoint + spotify unconfigured is honest", async (t) => {
   const dash = await (await worker.fetch(new Request("https://rpc.test/rpc"), env)).text();
   assert.match(dash, /Spotify live status/);
   assert.match(dash, /not switched on for this site yet/);
+});
+
+test("Admin stats are owner-only with real KV counts",async t=>{
+  const {login,env}=fixture(t);
+  const owner=await login("1");
+  await login("2");
+  // No owner configured: endpoint does not exist for anyone.
+  assert.equal((await owner("admin/stats")).status,404);
+  env.OWNER_DISCORD_ID="1";
+  const stats=await (await owner("admin/stats")).json();
+  assert.equal(stats.users,2);
+  assert.equal(stats.active,0);
+  assert.equal((await (await owner("me")).json()).is_owner,true);
+  const other=await login("2");
+  assert.equal((await other("admin/stats")).status,404);
+  assert.equal((await (await other("me")).json()).is_owner,false);
+});
+
+test("PWA manifest and network-only service worker are served",async t=>{
+  const {env}=fixture(t);
+  const man=await worker.fetch(new Request("https://rpc.test/manifest.webmanifest"),env);
+  assert.equal(man.status,200);
+  const body=await man.json();
+  assert.equal(body.name,"Xyz RPC");
+  assert.equal(body.display,"standalone");
+  assert.ok(body.icons.some(i=>i.src==="/logo.gif"&&i.sizes==="256x256"));
+  const sw=await worker.fetch(new Request("https://rpc.test/sw.js"),env);
+  assert.equal(sw.status,200);
+  assert.match(await sw.text(),/skipWaiting/);
 });

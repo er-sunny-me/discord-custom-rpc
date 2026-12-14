@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.38.0 — 2026-12-14
+
+- **Admin stats (owner-only):** `GET /api/admin/stats` returns real KV
+  counts (users, live now, share pages) only when `OWNER_DISCORD_ID`
+  matches the logged-in Discord user; everyone else gets a plain 404.
+  The dashboard shows an admin line for the owner.
+- **Copilot Spotify commands:** "spotify on kar do", "spotify status
+  band karo", "gaana na baje to status hide kar do", "spotify button
+  hata do" parse locally — instant, no AI quota. AI plans can patch
+  `spotify` too.
+- **Keyboard shortcuts:** Ctrl/Cmd+S save, Ctrl/Cmd+Enter start/stop,
+  Alt+1–9 switch dashboard tabs.
+- **PWA install:** web app manifest + network-only service worker
+  (never serves stale pages), theme color and touch icon — Xyz RPC
+  can be installed to the home screen where the browser supports it.
+- **Recently used games:** the last 8 picked games stay one tap away
+  above the library search (stored only in your browser).
+
 ## v2.37.0 — 2026-12-14
 
 - **Spotify live status:** new Spotify dashboard section. Connect

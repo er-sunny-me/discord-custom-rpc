@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {CopilotQuota} from "../src/quota.js";
 import {copilot} from "../src/copilot.js";
-import {parsePlan,parseButtonRequest,parseGifRequest} from "../src/plan.js";
+import {parsePlan,parseButtonRequest,parseGifRequest,parseSpotifyRequest} from "../src/plan.js";
 
 function fixture(){
   const calls=[],stores=new Map();
@@ -141,5 +141,26 @@ test("GIF requests parse locally without the AI model",async()=>{
   const res=await request("1","chat",{message:"icon hata ke gif laga do https://zero0.in/logo.gif"});
   assert.equal(res.status,200);
   assert.deepEqual((await res.json()).plan.patch,{large_image:"https://zero0.in/logo.gif"});
+  assert.equal(calls.length,0);
+});
+
+test("Spotify toggles parse locally without the AI model",async()=>{
+  const cur={enabled:false,fallback:"keep",show_button:true};
+  assert.deepEqual(parseSpotifyRequest("spotify on kar do",cur).patch.spotify,
+    {enabled:true,fallback:"keep",show_button:true});
+  assert.deepEqual(parseSpotifyRequest("spotify status band karo",
+    {enabled:true,fallback:"hide",show_button:false}).patch.spotify,
+    {enabled:false,fallback:"hide",show_button:false});
+  assert.deepEqual(parseSpotifyRequest("gaana na baje to status hide kar do",cur).patch.spotify,
+    {enabled:true,fallback:"hide",show_button:true});
+  assert.deepEqual(parseSpotifyRequest("spotify button hata do",
+    {enabled:true,fallback:"keep",show_button:true}).patch.spotify,
+    {enabled:true,fallback:"keep",show_button:false});
+  assert.equal(parseSpotifyRequest("spotify laga do",cur),null); // app status: AI decides
+  assert.equal(parseSpotifyRequest("GTA 5 laga do",cur),null);
+  const {request,calls}=fixture();
+  const res=await request("1","chat",{message:"spotify live status on kar do"});
+  assert.equal(res.status,200);
+  assert.equal((await res.json()).plan.patch.spotify.enabled,true);
   assert.equal(calls.length,0);
 });

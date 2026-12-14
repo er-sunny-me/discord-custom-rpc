@@ -226,7 +226,7 @@ async function aiResolve(base,part,message=""){
     c.place={city,country,timezone,latitude,longitude};
   }
   for(const [key,value] of Object.entries(part.patch||{})){
-    c[key]=["quiet_hours","rotator","custom_status"].includes(key)?{...c[key],...value}:value;
+    c[key]=["quiet_hours","rotator","custom_status","spotify"].includes(key)?{...c[key],...value}:value;
   }
   return c;
 }
