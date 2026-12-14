@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -527,6 +527,21 @@ async function sha256hex(text) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// Developer API / MCP token auth: Bearer <redacted>, hash-only storage,
+// index and record must agree (revoke/regenerate delete both sides).
+// Returns the owner record, or null when the token is missing/invalid.
+async function apiTokenRecord(env, request) {
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!isApiTokenFormat(token)) return null;
+  const hash = await sha256hex(token);
+  const ownerId = await env.RPC_KV.get("apitoken:" + hash);
+  if (!ownerId) return null;
+  const record = await loadUser(env, ownerId).catch(() => null);
+  if (!record || record.api_token?.hash !== hash) return null;
+  return { ownerId, record };
+}
+
 // Resolve a public slug (username or numeric id) to its share view, or
 // null when unknown / opted out. Shared by /u/, /embed/ and /og/ so all
 // three enforce the same opt-in gate and username ownership check.
@@ -618,7 +633,7 @@ export default {
         const slug = shareMatch[1].toLowerCase();
         const view = await resolveShareView(env, slug);
         if (!view) return shareNotFoundPage(url.origin, path);
-        return sharePage(view, url.origin, "/u/" + slug);
+        return sharePage(view, url.origin, "/u/" + slug, Date.now(), normalizeShareTheme(url.searchParams.get("theme")));
       }
       // Embed widget: same opt-in card, iframe-friendly (frame-ancestors
       // * on this route only). Unknown/opted-out slugs get a frameable 404.
@@ -627,14 +642,14 @@ export default {
         const slug = embedMatch[1].toLowerCase();
         const view = await resolveShareView(env, slug);
         if (!view) return embedNotFoundPage();
-        return embedPage(view, url.origin, slug);
+        return embedPage(view, url.origin, slug, Date.now(), normalizeShareTheme(url.searchParams.get("theme")));
       }
       // Dynamic OG image for the share page; sharing off = 404.
       const ogMatch = /^\/og\/([A-Za-z0-9._-]{2,32})\.svg$/.exec(path);
       if (ogMatch) {
         const view = await resolveShareView(env, ogMatch[1].toLowerCase());
         if (!view) return json({ error: "not found" }, 404);
-        return ogImageResponse(view);
+        return ogImageResponse(view, normalizeShareTheme(url.searchParams.get("theme")));
       }
     }
 
@@ -773,22 +788,44 @@ export default {
       if (request.method !== "GET")
         return new Response(JSON.stringify({ error: "method not allowed" }),
           { status: 405, headers: { "Content-Type": "application/json", ...cors } });
-      const auth = request.headers.get("Authorization") || "";
-      const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
       const deny = () => new Response(JSON.stringify({ error: "invalid or missing API token" }),
         { status: 401, headers: { "Content-Type": "application/json",
           "Cache-Control": "no-store", ...cors } });
-      if (!isApiTokenFormat(token)) return deny();
-      const hash = await sha256hex(token);
-      const ownerId = await env.RPC_KV.get("apitoken:" + hash);
-      if (!ownerId) return deny();
-      if (rateLimited("api:" + ownerId)) return json({ error: "slow down" }, 429);
-      const record = await loadUser(env, ownerId).catch(() => null);
-      // Index and record must agree (revoke/regenerate delete both sides).
-      if (!record || record.api_token?.hash !== hash) return deny();
+      const authed = await apiTokenRecord(env, request);
+      if (!authed) return deny();
+      if (rateLimited("api:" + authed.ownerId)) return json({ error: "slow down" }, 429);
+      const record = authed.record;
       return new Response(JSON.stringify(devStatusView(record)),
         { headers: { "Content-Type": "application/json",
                      "Cache-Control": "no-store", ...cors } });
+    }
+
+    // MCP server for AI agents: stateless JSON-RPC over POST, same
+    // developer token, read-only get_status tool. No SSE stream, so
+    // GET is a plain 405 (clients fall back to POST-only mode).
+    if (path === "/mcp") {
+      const cors = { "Access-Control-Allow-Origin": "*",
+                     "Access-Control-Allow-Methods": "POST, OPTIONS",
+                     "Access-Control-Allow-Headers": "Authorization, Content-Type, Mcp-Session-Id, MCP-Protocol-Version" };
+      if (request.method === "OPTIONS")
+        return new Response(null, { status: 204, headers: cors });
+      if (request.method !== "POST")
+        return new Response(JSON.stringify({ error: "method not allowed" }),
+          { status: 405, headers: { "Content-Type": "application/json", ...cors } });
+      const authed = await apiTokenRecord(env, request);
+      if (!authed)
+        return new Response(JSON.stringify({ error: "invalid or missing API token" }),
+          { status: 401, headers: { "Content-Type": "application/json",
+            "Cache-Control": "no-store", ...cors } });
+      if (rateLimited("api:" + authed.ownerId)) return json({ error: "slow down" }, 429);
+      let body = null;
+      try { body = await request.json(); } catch { /* handled below */ }
+      const out = mcpHandle(body, devStatusView(authed.record));
+      if (out.body === null)
+        return new Response(null, { status: out.status, headers: cors });
+      return new Response(JSON.stringify(out.body),
+        { status: out.status, headers: { "Content-Type": "application/json",
+          "Cache-Control": "no-store", ...cors } });
     }
 
     if (path.startsWith("/api/")) {

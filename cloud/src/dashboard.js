@@ -256,13 +256,19 @@ footer{border-top:1px solid var(--line);margin-top:20px}
   opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:min(92vw,480px);text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.ok{border-color:rgba(35,165,90,.6)}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--accent);color:#fff;
+ font-weight:700;padding:10px 16px;border-radius:0 0 10px 0;z-index:60}
+.skip-link:focus{left:0}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
 #toast.bad{border-color:rgba(237,66,69,.6)}
 .hidden{display:none!important}
 ${theme}
 ${assistantCSS}
 </style></head><body>
+<a class="skip-link" href="#app">Skip to dashboard</a>
 ${header}
-<div class="wrap"><main id="app"><p class="loading">Loading Xyz RPC…</p></main></div>
+<div class="wrap"><main id="app" tabindex="-1"><p class="loading">Loading Xyz RPC…</p></main></div>
 <footer><div class="footer-in">Xyz RPC · Free &amp; open source (GPLv3)<span class="spacer"></span>
 <a href="https://nexusbot.in/">Xtranslate</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
 <a href="https://github.com/er-sunny-me/xyz-rpc">GitHub ↗</a><span>Ctrl+S save · Ctrl+Enter start/stop · Alt+1–9 tabs</span></div></footer>
@@ -277,7 +283,7 @@ ${header}
     </div>
   </form>
 </dialog>
-<div id="toast" role="status"></div>
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script>
 const $=s=>document.querySelector(s);
@@ -899,10 +905,12 @@ function renderDashboard(){
     +'<label class="switch-lbl"><input type="checkbox" id="chk_share" '+(me.share_enabled?"checked":"")+' onchange="toggleShare(this.checked)"> Share my status</label></div>'
     +'<div class="subcard-hint">Off by default. When on, anyone with your link sees your status card — never your settings or tokens. Turn it off and the page stops working at once.</div>'
     +'<div class="chips" style="margin-top:12px">'
-    +'<input aria-label="Your share link" id="f_share_link" readonly value="'+esc(location.origin+(me.share_path||""))+'" style="max-width:340px">'
+    +'<input aria-label="Your share link" id="f_share_link" readonly value="'+esc(location.origin+shareHref())+'" style="max-width:340px">'
     +'<button type="button" class="btn ghost sm" onclick="copyShareLink()">Copy link</button>'
-    +'<a class="btn ghost sm" style="text-decoration:none" href="'+esc(me.share_path||"#")+'" target="_blank" rel="noopener">Preview ↗</a>'
+    +'<a class="btn ghost sm" id="f_share_preview" style="text-decoration:none" href="'+esc(shareHref())+'" target="_blank" rel="noopener">Preview ↗</a>'
     +'</div>'
+    +'<div class="subcard-hint" style="margin-top:12px">Share card theme — link, embed and README badge all follow it:</div>'
+    +shareThemePickerHTML()
     +'<div class="subcard-hint" style="margin-top:12px">Embed this card on your website or blog (works only while sharing is on):</div>'
     +'<div class="chips" style="margin-top:8px">'
     +'<input aria-label="Embed code" id="f_embed_code" readonly value="'+esc(embedSnippet())+'" style="max-width:340px">'
@@ -919,7 +927,7 @@ function renderDashboard(){
     +'<button type="button" class="btn ghost sm" onclick="copyBadgeCode()">Copy badge</button>'
     +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Developer API</span></div>'
-    +'<div class="subcard-hint">Read your own live status as JSON: <code>GET /api/v1/status</code> with header <code>Authorization: Bearer YOUR_TOKEN</code>. The token is shown once — only its hash is stored. Generating a new one revokes the old.</div>'
+    +'<div class="subcard-hint">Read your own live status as JSON: <code>GET /api/v1/status</code> with header <code>Authorization: Bearer YOUR_TOKEN</code>. The token is shown once — only its hash is stored. Generating a new one revokes the old. The same token works for the MCP endpoint <code>POST /mcp</code> (tool: get_status) and the CLI in <code>scripts/xyz_rpc_cli.py</code>.</div>'
     +'<div class="chips" style="margin-top:12px">'
     +'<span class="subcard-hint" id="api_token_state" style="align-self:center">'+(me.api_token?.exists?("Token active since "+esc(new Date(me.api_token.created_at).toLocaleDateString())):"No token yet")+'</span>'
     +'<button type="button" class="btn ghost sm" onclick="generateApiToken()">'+(me.api_token?.exists?"Regenerate token":"Generate token")+'</button>'
@@ -2039,8 +2047,7 @@ async function toggleShare(enabled){
   try{
     const d=await api("/api/share",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled})});
     me.share_enabled=d.share_enabled; me.share_path=d.share_path; me.config_version=d.config_version;
-    const link=$("#f_share_link"); if(link)link.value=location.origin+d.share_path;
-    const embed=$("#f_embed_code"); if(embed)embed.value=embedSnippet();
+    refreshShareLinks();
     toast(enabled?"Share page is ON — copy your link and send it":"Share page is OFF — the link no longer works",true);
   }catch(e){
     if(box)box.checked=!enabled;
@@ -2048,13 +2055,41 @@ async function toggleShare(enabled){
   }
 }
 async function copyShareLink(){
-  const link=location.origin+(me.share_path||"");
+  const link=location.origin+shareHref();
   try{ await navigator.clipboard.writeText(link); toast("Share link copied",true); }
   catch{ const el=$("#f_share_link"); if(el){el.select();document.execCommand("copy");} toast("Share link copied",true); }
 }
+const SHARE_THEMES=[["lavender","Lavender","#9d84f0"],["mint","Mint","#25b987"],["sky","Sky","#3f93e8"],["rose","Rose","#e46392"],["amber","Amber","#dd9426"],["mono","Mono","#9ca3af"]];
+function shareTheme(){
+  try{const t=localStorage.getItem("xyz_share_theme");
+    return SHARE_THEMES.some(x=>x[0]===t)?t:"lavender"}catch{return "lavender"}
+}
+function shareThemeQuery(){const t=shareTheme();return t==="lavender"?"":"?theme="+t}
+function shareHref(){return (me?.share_path||"")+shareThemeQuery()}
+function shareThemePickerHTML(){
+  const cur=shareTheme();
+  return '<div class="accent-row" role="group" aria-label="Share card theme">'
+    +SHARE_THEMES.map(x=>'<button type="button" class="accent-swatch" data-share-theme="'+x[0]
+      +'" aria-pressed="'+(x[0]===cur)+'" aria-label="'+x[1]+' share theme" onclick="applyShareTheme(\\''+x[0]+'\\')">'
+      +'<i style="background:'+x[2]+'"></i>'+x[1]+'</button>').join("")+'</div>';
+}
+function refreshShareLinks(){
+  const link=$("#f_share_link"); if(link)link.value=location.origin+shareHref();
+  const prev=$("#f_share_preview"); if(prev)prev.href=shareHref();
+  const embed=$("#f_embed_code"); if(embed)embed.value=embedSnippet();
+  const badge=$("#f_badge_code"); if(badge)badge.value=badgeSnippet();
+}
+function applyShareTheme(t){
+  const pick=SHARE_THEMES.some(x=>x[0]===t)?t:"lavender";
+  try{localStorage.setItem("xyz_share_theme",pick)}catch{}
+  document.querySelectorAll("[data-share-theme]").forEach(b=>
+    b.setAttribute("aria-pressed",String(b.dataset.shareTheme===pick)));
+  refreshShareLinks();
+  toast("Share theme: "+pick+" — copy the updated link",true);
+}
 function embedSnippet(){
   const slug=String(me?.share_path||"").replace(/^\\\/u\\\//,"");
-  return '<iframe src="'+location.origin+'/embed/'+slug+'" width="360" height="110" style="border:0" loading="lazy" title="My Discord status"></iframe>';
+  return '<iframe src="'+location.origin+'/embed/'+slug+shareThemeQuery()+'" width="360" height="110" style="border:0" loading="lazy" title="My Discord status"></iframe>';
 }
 async function copyEmbedCode(){
   try{ await navigator.clipboard.writeText(embedSnippet()); toast("Embed code copied",true); }
@@ -2062,7 +2097,7 @@ async function copyEmbedCode(){
 }
 function badgeSnippet(){
   const slug=String(me?.share_path||"").replace(/^\\/u\\//,"");
-  return "[![My Discord status]("+location.origin+"/og/"+slug+".svg)]("+location.origin+"/u/"+slug+")";
+  return "[![My Discord status]("+location.origin+"/og/"+slug+".svg"+shareThemeQuery()+")]("+location.origin+"/u/"+slug+shareThemeQuery()+")";
 }
 async function copyBadgeCode(){
   try{ await navigator.clipboard.writeText(badgeSnippet()); toast("README badge copied",true); }
@@ -2073,9 +2108,7 @@ async function saveShareSlug(){
   try{
     const d=await api("/api/share",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slug})});
     me.share_slug=d.share_slug; me.share_path=d.share_path; me.config_version=d.config_version;
-    const link=$("#f_share_link"); if(link)link.value=location.origin+d.share_path;
-    const embed=$("#f_embed_code"); if(embed)embed.value=embedSnippet();
-    const badge=$("#f_badge_code"); if(badge)badge.value=badgeSnippet();
+    refreshShareLinks();
     toast(slug?"Your link is now "+location.origin+d.share_path:"Link name cleared — username link is back",true);
   }catch(e){ toast(e.message,false); }
 }

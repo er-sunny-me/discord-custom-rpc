@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {CopilotQuota} from "../src/quota.js";
 import {copilot} from "../src/copilot.js";
-import {parsePlan,parseButtonRequest,parseGifRequest,parseSpotifyRequest} from "../src/plan.js";
+import {parsePlan,parseButtonRequest,parseGifRequest,parseSpotifyRequest,parseQuickRequest} from "../src/plan.js";
 
 function fixture(){
   const calls=[],stores=new Map();
@@ -162,5 +162,39 @@ test("Spotify toggles parse locally without the AI model",async()=>{
   const res=await request("1","chat",{message:"spotify live status on kar do"});
   assert.equal(res.status,200);
   assert.equal((await res.json()).plan.patch.spotify.enabled,true);
+  assert.equal(calls.length,0);
+});
+
+test("quick settings parse locally: party, quiet, autostop, countdown, timer",async()=>{
+  assert.deepEqual(parseQuickRequest("party 3/5 kar do").patch,
+    {party_current:3,party_max:5});
+  assert.deepEqual(parseQuickRequest("party size 9 of 4").patch,
+    {party_current:4,party_max:4});
+  assert.deepEqual(parseQuickRequest("party hata do").patch,
+    {party_current:0,party_max:0});
+  assert.deepEqual(parseQuickRequest("quiet hours 23:00 se 07:00 kar do",
+    {quiet_hours:{days:[1,2]}}).patch.quiet_hours,
+    {enabled:true,start:"23:00",end:"07:00",days:[1,2]});
+  assert.equal(parseQuickRequest("quiet hours off kar do",
+    {quiet_hours:{enabled:true,start:"23:00",end:"07:00"}})
+    .patch.quiet_hours.enabled,false);
+  assert.deepEqual(parseQuickRequest("2 ghante baad band kar do").patch,
+    {autostop_minutes:120});
+  assert.deepEqual(parseQuickRequest("autostop 45 minute").patch,
+    {autostop_minutes:45});
+  assert.deepEqual(parseQuickRequest("autostop off").patch,{autostop_minutes:0});
+  assert.deepEqual(parseQuickRequest("countdown 25 minute laga do").patch,
+    {countdown_minutes:25});
+  assert.deepEqual(parseQuickRequest("timer on kar do").patch,{timer:true});
+  assert.deepEqual(parseQuickRequest("timer band kar do").patch,{timer:false});
+  // Ambiguous / unrelated text still goes to the AI model.
+  assert.equal(parseQuickRequest("GTA 5 laga do PS5 par"),null);
+  assert.equal(parseQuickRequest("quiet hours kya hote hain"),null);
+  assert.equal(parseQuickRequest("party me maza aaya"),null);
+  assert.equal(parseQuickRequest("timer https://example.com"),null);
+  const {request,calls}=fixture();
+  const res=await request("1","chat",{message:"party 2/4 kar do"});
+  assert.equal(res.status,200);
+  assert.deepEqual((await res.json()).plan.patch,{party_current:2,party_max:4});
   assert.equal(calls.length,0);
 });

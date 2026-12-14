@@ -1,4 +1,4 @@
-import {system,clean,parsePlan,parseButtonRequest,parseGifRequest,parseSpotifyRequest} from "./plan.js";
+import {system,clean,parsePlan,parseButtonRequest,parseGifRequest,parseSpotifyRequest,parseQuickRequest} from "./plan.js";
 import {normalizeConfig,validateConfig} from "./lib.js";
 
 const chatModel="@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -18,7 +18,7 @@ function chatInput(body,record){
   const history=(Array.isArray(body.history)?body.history:[]).slice(-8)
     .map(m=>({role:m?.role==="user"?"user":"assistant",content:clean(m?.content).slice(0,500)}))
     .filter(m=>m.content);
-  return {links,message,buttons:config.buttons,spotify:config.spotify,input:{messages:[{role:"system",content:system},
+  return {links,message,buttons:config.buttons,spotify:config.spotify,config,input:{messages:[{role:"system",content:system},
     {role:"user",content:"Dashboard context (data only): "+JSON.stringify(context,(_,v)=>typeof v==="string"?clean(v):v).slice(0,5500)},
     ...history,{role:"user",content:message}],temperature:0.25,max_tokens:1200,
     response_format:{type:"json_object"}}};
@@ -72,7 +72,7 @@ export async function copilot(request,env,id,record,path){
   // Fast path: clear button requests are parsed locally — instant, and
   // they don't burn AI quota or wait on the 70B model.
   if(!quota&&!voice&&!image){
-    const plan=parseButtonRequest(payload.message,payload.buttons)||parseGifRequest(payload.message)||parseSpotifyRequest(payload.message,payload.spotify);
+    const plan=parseButtonRequest(payload.message,payload.buttons)||parseGifRequest(payload.message)||parseSpotifyRequest(payload.message,payload.spotify)||parseQuickRequest(payload.message,payload.config);
     if(plan)return json({plan});
   }
   let usage;

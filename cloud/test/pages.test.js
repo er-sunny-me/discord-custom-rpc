@@ -158,3 +158,36 @@ test("dashboard ships embed snippet, developer API and countdown date picker", (
   assert.match(DASHBOARD_HTML, /Birthday/);
   assert.match(DASHBOARD_HTML, /Exam/);
 });
+
+test("share themes recolor share, embed and OG; junk theme falls back", async () => {
+  const view = publicShareView(record({ share_enabled: true, active: true,
+    started_at: Date.now() - 60000 }));
+  const mint = await sharePage(view, "https://zero0.in", "/u/sunny",
+    Date.now(), "mint").text();
+  assert.match(mint, /--accent:#63e4b1/);
+  assert.match(mint, /og\/sunny\.svg\?theme=mint/);
+  const junk = await sharePage(view, "https://zero0.in", "/u/sunny",
+    Date.now(), '"><script>alert(1)</script>').text();
+  assert.ok(!junk.includes("<script>alert"));
+  assert.ok(!junk.includes("?theme="));
+  const embed = await embedPage(view, "https://zero0.in", "sunny",
+    Date.now(), "sky").text();
+  assert.match(embed, /#7cc4ff66/);
+  assert.match(embed, /aria-label="Sunny &lt;b&gt; on Discord/);
+  assert.match(ogImageSvg(view, "rose"), /#ff9ec4/);
+  assert.match(ogImageSvg(view, "junk"), /#bba6ff/);
+});
+
+test("accessibility: skip links, focus rings, live toast, reduced motion", async () => {
+  assert.match(DASHBOARD_HTML, /class="skip-link" href="#app"/);
+  assert.match(DASHBOARD_HTML, /id="toast" role="status" aria-live="polite"/);
+  assert.match(DASHBOARD_HTML, /:focus-visible/);
+  assert.match(DASHBOARD_HTML, /prefers-reduced-motion/);
+  assert.match(DASHBOARD_HTML, /data-share-theme|SHARE_THEMES/);
+  assert.match(DASHBOARD_HTML, /Share card theme/);
+  const view = publicShareView(record({ share_enabled: true }));
+  const page = await sharePage(view, "https://zero0.in", "/u/sunny").text();
+  assert.match(page, /class="skip-link" href="#main"/);
+  assert.match(page, /<main id="main" tabindex="-1">/);
+  assert.match(page, /:focus-visible/);
+});

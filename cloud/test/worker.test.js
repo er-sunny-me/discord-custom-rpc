@@ -532,3 +532,40 @@ test("Developer API token: generate once, Bearer status, regenerate, revoke",asy
     {method:"OPTIONS"}),env);
   assert.equal(pre.status,204);
 });
+
+test("MCP endpoint: token auth, initialize, get_status, 405 on GET",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("123456789");
+  await api("start",{name:"ELDEN RING",details:"Boss fight"});
+  const gen=await (await api("token",{})).json();
+  const mcp=(body,token)=>worker.fetch(new Request("https://rpc.test/mcp",
+    {method:"POST",headers:{"Content-Type":"application/json",
+      ...(token?{Authorization:"Bearer "+token}:{})},
+     body:JSON.stringify(body)}),env);
+  assert.equal((await mcp({jsonrpc:"2.0",id:1,method:"initialize"})).status,401);
+  assert.equal((await mcp({jsonrpc:"2.0",id:1,method:"initialize"},"xyz_"+"a".repeat(43))).status,401);
+  const init=await (await mcp({jsonrpc:"2.0",id:1,method:"initialize",
+    params:{protocolVersion:"2025-03-26"}},gen.token)).json();
+  assert.equal(init.result.serverInfo.name,"xyz-rpc");
+  const call=await (await mcp({jsonrpc:"2.0",id:2,method:"tools/call",
+    params:{name:"get_status",arguments:{}}},gen.token)).json();
+  assert.equal(call.result.structuredContent.activity.name,"ELDEN RING");
+  assert.ok(!JSON.stringify(call).includes("access-123456789"));
+  const note=await mcp({jsonrpc:"2.0",method:"notifications/initialized"},gen.token);
+  assert.equal(note.status,202);
+  assert.equal((await worker.fetch(new Request("https://rpc.test/mcp"),env)).status,405);
+  assert.equal((await worker.fetch(new Request("https://rpc.test/mcp",
+    {method:"OPTIONS"}),env)).status,204);
+  // Themed share page still requires opt-in; theme never leaks existence.
+  const themed=await worker.fetch(new Request(
+    "https://rpc.test/u/test?theme=mint"),env);
+  assert.equal(themed.status,404);
+  await api("share",{enabled:true});
+  const themedOn=await worker.fetch(new Request(
+    "https://rpc.test/u/test?theme=mint"),env);
+  assert.equal(themedOn.status,200);
+  assert.match(await themedOn.text(),/--accent:#63e4b1/);
+  const ogThemed=await worker.fetch(new Request(
+    "https://rpc.test/og/test.svg?theme=rose"),env);
+  assert.match(await ogThemed.text(),/#ff9ec4/);
+});

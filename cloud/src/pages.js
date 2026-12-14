@@ -2,6 +2,7 @@
 // Terms, About, robots.txt and sitemap.xml. Server-rendered, no JS,
 // same dark theme as the dashboard. Everything user-supplied is escaped.
 import { mascot } from "./art.js";
+import { normalizeShareTheme, shareTheme } from "./lib.js";
 import { XTRANSLATE_HTML } from "./xtranslate-site.js";
 
 export const esc = (s) => String(s ?? "")
@@ -64,13 +65,18 @@ footer{border-top:1px solid var(--line)}
 .center{text-align:center}
 .share-note{max-width:520px;margin:0 auto 26px;text-align:center}
 @media(max-width:560px){.topbar nav a:not(:last-child){display:none}}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+.skip-link{position:absolute;left:-9999px;top:0;background:var(--accent);color:#160e30;
+ font-weight:700;padding:10px 16px;border-radius:0 0 10px 0;z-index:10}
+.skip-link:focus{left:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 `;
 
 const FOOTER = `<footer><div class="footer-in"><span>Xyz RPC · Free &amp; open source (GPLv3)</span><span class="spacer"></span>
 <a href="/">Xtranslate</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
 <a href="https://github.com/er-sunny-me/xyz-rpc">GitHub ↗</a></div></footer>`;
 
-function page({ title, description, origin, path, image, body }) {
+function page({ title, description, origin, path, image, body, themeCss = "" }) {
   const url = origin + path;
   const img = image || origin + "/logo.svg";
   return `<!doctype html>
@@ -89,12 +95,13 @@ function page({ title, description, origin, path, image, body }) {
 <meta name="twitter:description" content="${esc(description)}">
 <meta name="twitter:image" content="${esc(img)}">
 <meta name="theme-color" content="#100f20">
-<style>${CSS}</style></head><body>
+<style>${CSS}${themeCss}</style></head><body>
+<a class="skip-link" href="#main">Skip to content</a>
 <header class="topbar"><div class="topbar-in">
 <a class="logo" href="https://zero0.in/">${mascot}Xyz RPC</a>
 <nav><a href="/">Xtranslate</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://zero0.in/">Open dashboard</a></nav>
 </div></header>
-<main>${body}</main>
+<main id="main" tabindex="-1">${body}</main>
 ${FOOTER}
 </body></html>`;
 }
@@ -113,7 +120,7 @@ function elapsed(startedAt, nowMs) {
 }
 
 /** Public share card for one opted-in user (view from lib.publicShareView). */
-export function sharePage(view, origin, path, nowMs = Date.now()) {
+export function sharePage(view, origin, path, nowMs = Date.now(), theme = "lavender") {
   const a = view.activity;
   const statusLine = a
     ? `${TYPE_LABEL[a.type] || "Playing"} ${a.name}${a.details ? " — " + a.details : ""}`
@@ -141,11 +148,16 @@ export function sharePage(view, origin, path, nowMs = Date.now()) {
     ? `<div class="custom-line">${view.custom_status.emoji ? esc(view.custom_status.emoji) + " " : ""}${esc(view.custom_status.message)}</div>` : "";
   const liveLabel = view.live ? "Live on Discord now" : view.quiet ? "Quiet hours — status hidden right now" : "Not live right now";
   const slug = path.replace(/^\/u\//, "");
-  return html(page({
+  const themeName = normalizeShareTheme(theme);
+  const t = shareTheme(themeName);
+  const themeCss = themeName === "lavender" ? ""
+    : `:root{--accent:${t.accent};--accent-hover:${t.accentHover}}`
+      + `.card .banner{background:linear-gradient(120deg,${t.banner[0]},${t.banner[1]} 55%,${t.banner[2]})}`;
+  return html(page({ themeCss,
     title, description, origin, path,
     // Dynamic OG card (name + activity + live dot); 404s when sharing
     // is off, exactly like this page.
-    image: origin + "/og/" + slug + ".svg",
+    image: origin + "/og/" + slug + ".svg" + (themeName === "lavender" ? "" : "?theme=" + themeName),
     body: `<div class="card">
       <div class="banner"${bannerStyle}></div>
       <div class="body">
@@ -284,7 +296,7 @@ export function sitemapXml(origin) {
 /** Iframe-friendly embed card (/embed/<slug>). Same opt-in gate and
  * real data as the share page, compact layout, and the ONLY route that
  * allows framing (frame-ancestors *; no X-Frame-Options DENY). */
-export function embedPage(view, origin, slug, nowMs = Date.now()) {
+export function embedPage(view, origin, slug, nowMs = Date.now(), theme = "lavender") {
   const a = view.activity;
   const avatar = view.avatar
     ? `<img class="avatar" src="${esc(view.avatar)}" alt="">`
@@ -293,13 +305,14 @@ export function embedPage(view, origin, slug, nowMs = Date.now()) {
     ? `${TYPE_LABEL[a.type] || "Playing"} ${a.name}${a.details ? " — " + a.details : ""}`
     : view.custom_status?.message || "Custom Discord status";
   const liveLabel = view.live ? "Live on Discord now" : "Not live right now";
+  const t = shareTheme(theme);
   const body = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(view.display_name)} on Discord — Xyz RPC</title>
 <meta name="robots" content="noindex">
 <style>
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;background:transparent}
-.card{display:flex;gap:12px;align-items:center;background:#19191f;color:#f2f3f5;border:1px solid #ffffff26;
+.card{display:flex;gap:12px;align-items:center;background:#19191f;color:#f2f3f5;border:1px solid ${t.accent}66;
  border-radius:14px;padding:14px 16px;text-decoration:none;overflow-wrap:anywhere}
 .avatar-wrap{position:relative;flex:none}
 .avatar{width:52px;height:52px;border-radius:50%;background:#44376e;object-fit:cover;display:block}
@@ -312,7 +325,7 @@ export function embedPage(view, origin, slug, nowMs = Date.now()) {
 .meta .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#80848e;margin-right:5px}
 .meta.on{color:#63e4b1}.meta.on .dot{background:#23a55a}
 </style></head><body>
-<a class="card" href="${esc(origin)}/u/${esc(slug)}" target="_blank" rel="noopener">
+<a class="card" href="${esc(origin)}/u/${esc(slug)}" target="_blank" rel="noopener" aria-label="${esc(view.display_name)} on Discord: ${esc(line)}">
   <span class="avatar-wrap">${avatar}<span class="presence${view.live ? " on" : ""}"></span></span>
   <span><span class="name">${esc(view.display_name)}</span>
   <div class="line">${esc(line)}</div>
@@ -344,7 +357,8 @@ a{color:#bba6ff}</style></head><body><div class="card">This status isn't shared.
 /** Dynamic Open Graph image (/og/<slug>.svg, 1200x630): display name,
  * real activity line and a live dot. Text only — no external images,
  * so it renders everywhere and never goes stale-fake. */
-export function ogImageSvg(view) {
+export function ogImageSvg(view, theme = "lavender") {
+  const t = shareTheme(theme);
   const a = view.activity;
   const line = a
     ? `${TYPE_LABEL[a.type] || "Playing"} ${a.name}${a.details ? " — " + a.details : ""}`
@@ -352,11 +366,11 @@ export function ogImageSvg(view) {
   const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-<stop offset="0" stop-color="#100f20"/><stop offset="0.6" stop-color="#241b4d"/><stop offset="1" stop-color="#44376e"/>
+<stop offset="0" stop-color="${t.og[0]}"/><stop offset="0.6" stop-color="${t.og[1]}"/><stop offset="1" stop-color="${t.og[2]}"/>
 </linearGradient></defs>
 <rect width="1200" height="630" fill="url(#g)"/>
 <circle cx="1050" cy="90" r="260" fill="#ab92ff" opacity="0.14"/>
-<text x="80" y="150" font-family="Segoe UI, system-ui, sans-serif" font-size="34" font-weight="700" fill="#bba6ff">Xyz RPC</text>
+<text x="80" y="150" font-family="Segoe UI, system-ui, sans-serif" font-size="34" font-weight="700" fill="${t.accent}">Xyz RPC</text>
 <text x="80" y="290" font-family="Segoe UI, system-ui, sans-serif" font-size="76" font-weight="700" fill="#f7f6ff">${esc(clip(view.display_name, 28))}</text>
 <text x="80" y="370" font-family="Segoe UI, system-ui, sans-serif" font-size="40" fill="#dbdee1">${esc(clip(line, 52))}</text>
 <circle cx="96" cy="470" r="13" fill="${view.live ? "#23a55a" : "#80848e"}"/>
@@ -365,8 +379,8 @@ export function ogImageSvg(view) {
 </svg>`;
 }
 
-export function ogImageResponse(view) {
-  return new Response(ogImageSvg(view), { headers: {
+export function ogImageResponse(view, theme = "lavender") {
+  return new Response(ogImageSvg(view, theme), { headers: {
     "Content-Type": "image/svg+xml; charset=utf-8",
     "Cache-Control": "public, max-age=300",
     "X-Content-Type-Options": "nosniff",

@@ -73,7 +73,20 @@ tags and a "Make your own free status" button. Only the status card is
 public — never tokens or settings — and turning it off 404s the page at
 once. `/privacy`, `/terms`, `/about`, `/robots.txt` and `/sitemap.xml`
 are served too. **Backups → Delete my account & data** erases a user's
-record, share page and stored sign-in.
+record, share page and stored sign-in. Share cards take a theme —
+`/u/<name>?theme=mint` (lavender, mint, sky, rose, amber, mono); the
+embed and OG image follow the same parameter.
+
+## Developer API, MCP & CLI
+
+Dashboard → **Profiles → Developer API** generates a token (shown once,
+hash stored). With `Authorization: Bearer <redacted>`:
+
+- `GET /api/v1/status` — your live status as JSON.
+- `POST /mcp` — MCP (Model Context Protocol) stateless JSON-RPC with
+  one read-only tool, `get_status`, for AI agents.
+- `XYZ_RPC_TOKEN=<redacted> python3 scripts/xyz_rpc_cli.py status` — the
+  same status in your terminal (`--json` for scripts).
 
 ## RPC Copilot
 

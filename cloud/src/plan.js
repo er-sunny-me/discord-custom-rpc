@@ -160,3 +160,70 @@ export function parseSpotifyRequest(message,current={}){
     :"Spotify live status band ho jayega, normal status wapas aa jayega. Preview dekh kar Apply kar do.";
   return {reply,action:"update",patch:{spotify},game:"",app:"",city:"",profile:"",profiles:[],ideas:[],memory:""};
 }
+
+// Deterministic fast path for exact numeric settings — party size,
+// countdown/timer, AutoStop and quiet hours never need the AI model.
+// Only fires on those explicit keywords; anything else falls through.
+export function parseQuickRequest(message, current = {}) {
+  const text = String(message || "");
+  if (/https?:\/\//i.test(text)) return null;
+  const plan = (reply, patch) => ({ reply, action: "update", patch,
+    game: "", app: "", city: "", profile: "", profiles: [], ideas: [], memory: "" });
+  const off = /\b(off|band|disable|hata|stop|nahi)\b/i.test(text);
+  // Party size: "party 3/5 kar do", "party size 2 of 4"
+  const party = /\bparty\b[^0-9]{0,12}(\d{1,3})\s*(?:\/|of|me se|out of)\s*(\d{1,3})/i.exec(text);
+  if (party) {
+    const cur = Math.min(+party[1], +party[2]), max = +party[2];
+    if (max > 0) return plan("Party size ready: " + cur + " of " + max
+      + ". Preview dekh kar Apply kar do.", { party_current: cur, party_max: max });
+  }
+  if (/\bparty\b/i.test(text) && off)
+    return plan("Party size hata diya jayega. Preview dekh kar Apply kar do.",
+      { party_current: 0, party_max: 0 });
+  // Quiet hours: "quiet hours 23:00 se 07:00", "quiet hours off"
+  if (/\bquiet\b/i.test(text)) {
+    const times = [...text.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g)]
+      .map(m => m[1].padStart(2, "0") + ":" + m[2]);
+    const q = current.quiet_hours || {};
+    if (times.length >= 2)
+      return plan("Quiet hours ready: " + times[0] + " se " + times[1]
+        + " tak status chhupa rahega. Preview dekh kar Apply kar do.",
+        { quiet_hours: { enabled: true, start: times[0], end: times[1],
+                         days: Array.isArray(q.days) ? q.days : [0,1,2,3,4,5,6] } });
+    if (off)
+      return plan("Quiet hours band ho jayenge. Preview dekh kar Apply kar do.",
+        { quiet_hours: { ...q, enabled: false } });
+    return null;
+  }
+  // AutoStop: "2 ghante baad band kar do", "autostop 45 minute", "autostop off"
+  if (/\b(autostop|auto stop)\b/i.test(text)
+      || /\b(baad|after)\b[^.]*\b(band|stop|off)\b/i.test(text)) {
+    if (off && !/\d/.test(text))
+      return plan("AutoStop band ho jayega. Preview dekh kar Apply kar do.",
+        { autostop_minutes: 0 });
+    const hrs = /(\d+(?:\.\d+)?)\s*(ghante|ghanta|hours?|hrs?)/i.exec(text);
+    const mins = /(\d+)\s*(minute|minutes|min|mins)/i.exec(text);
+    const total = Math.round((hrs ? parseFloat(hrs[1]) * 60 : 0)
+      + (mins ? +mins[1] : 0));
+    if (total > 0 && total <= 10080)
+      return plan("AutoStop ready: " + total + " minute baad status khud band ho jayega. Preview dekh kar Apply kar do.",
+        { autostop_minutes: total });
+    return null;
+  }
+  // Countdown: "countdown 25 minute", "countdown off"
+  if (/\bcountdown\b/i.test(text)) {
+    if (off) return plan("Countdown band ho jayega. Preview dekh kar Apply kar do.",
+      { countdown_minutes: 0 });
+    const m = /(\d+)\s*(minute|minutes|min|mins)?/i.exec(text.replace(/countdown/i, ""));
+    if (m && +m[1] > 0 && +m[1] <= 10080)
+      return plan("Countdown ready: " + m[1] + " minute ka countdown lagega. Preview dekh kar Apply kar do.",
+        { countdown_minutes: +m[1] });
+    return null;
+  }
+  // Elapsed timer: "timer on kar do", "timer off"
+  if (/\btimer\b/i.test(text) && /\b(on|off|band|chalu|enable|disable|dikha|hata)\b/i.test(text))
+    return plan(off ? "Elapsed timer band ho jayega. Preview dekh kar Apply kar do."
+                    : "Elapsed timer chalu ho jayega. Preview dekh kar Apply kar do.",
+      { timer: !off });
+  return null;
+}

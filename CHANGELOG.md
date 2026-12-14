@@ -1,5 +1,25 @@
 # Changelog
 
+## v2.42.0 — 2026-12-15
+
+- **Share card themes:** Lavender, Mint, Sky, Rose, Amber and Mono for
+  the share page, embed and OG image (`?theme=mint`). Pick in
+  Profiles → Public share page; link, embed code and README badge
+  follow. Unknown themes safely fall back to Lavender.
+- **MCP server for AI agents:** `POST /mcp` (stateless JSON-RPC) with
+  your developer API token exposes one read-only tool, `get_status`,
+  so agents can read your live Discord status.
+- **CLI companion:** `scripts/xyz_rpc_cli.py status` prints your live
+  status in the terminal (stdlib only, token via `XYZ_RPC_TOKEN`,
+  `--json` for scripts).
+- **Accessibility:** skip links, visible keyboard focus rings,
+  screen-reader live toast announcements and reduced-motion support
+  across the dashboard and public pages.
+- **Copilot quick commands:** party size ("party 3/5 kar do"), quiet
+  hours ("quiet hours 23:00 se 07:00"), AutoStop ("2 ghante baad band
+  kar do"), countdown and timer now parse locally — instant, no AI
+  quota.
+
 ## v2.41.0 — 2026-12-15
 
 - **Custom share slug:** claim `/u/your-name` in Profiles → Public

@@ -7,7 +7,7 @@ import {
   parseHHMM, parseSpotifyNowPlaying, spotifyActivity, isQuietTime, nextQuietTransition, autostopDeadline,
   dueScheduleEntry, nextScheduleEntry, normalizeButtonLabel, activityEchoError,
   normalizeStatusHistory, pushStatusHistory, publicShareView,
-  isApiTokenFormat, devStatusView, daysUntilDate, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, badgeMarkdown,
+  isApiTokenFormat, devStatusView, daysUntilDate, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, badgeMarkdown, normalizeShareTheme, shareTheme, mcpHandle,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1187,4 +1187,38 @@ test("AniList + GitHub parsers use real fields only", () => {
   assert.equal(g.repo, "er-sunny-me/xyz-rpc"); assert.equal(g.action, "Pushed code");
   assert.equal(parseGitHubActivity([]), null);
   assert.equal(badgeMarkdown("https://zero0.in/", "x"), "[![My Discord status](https://zero0.in/og/x.svg)](https://zero0.in/u/x)");
+});
+
+test("share themes: known names pass, anything else falls back", () => {
+  assert.equal(normalizeShareTheme("mint"), "mint");
+  assert.equal(normalizeShareTheme(" MINT "), "mint");
+  assert.equal(normalizeShareTheme("rainbow"), "lavender");
+  assert.equal(normalizeShareTheme('"><script>'), "lavender");
+  assert.equal(normalizeShareTheme(null), "lavender");
+  assert.match(shareTheme("sky").accent, /^#[0-9a-f]{6}$/);
+  assert.equal(shareTheme("nope").accent, shareTheme("lavender").accent);
+});
+
+test("mcpHandle: initialize, tools/list, tools/call, errors, notification", () => {
+  const view = { ok: true, live: true, activity: { name: "Minecraft" } };
+  const init = mcpHandle({ jsonrpc: "2.0", id: 1, method: "initialize",
+    params: { protocolVersion: "2025-03-26" } }, view);
+  assert.equal(init.status, 200);
+  assert.equal(init.body.result.serverInfo.name, "xyz-rpc");
+  assert.equal(init.body.result.protocolVersion, "2025-03-26");
+  const list = mcpHandle({ jsonrpc: "2.0", id: 2, method: "tools/list" }, view);
+  assert.equal(list.body.result.tools[0].name, "get_status");
+  const call = mcpHandle({ jsonrpc: "2.0", id: 3, method: "tools/call",
+    params: { name: "get_status", arguments: {} } }, view);
+  assert.equal(call.body.result.structuredContent.activity.name, "Minecraft");
+  assert.match(call.body.result.content[0].text, /Minecraft/);
+  assert.equal(mcpHandle({ jsonrpc: "2.0", id: 4, method: "tools/call",
+    params: { name: "delete_all" } }, view).body.error.code, -32602);
+  assert.equal(mcpHandle({ jsonrpc: "2.0", id: 5, method: "nope" }, view)
+    .body.error.code, -32601);
+  assert.equal(mcpHandle({ nope: true }, view).body.error.code, -32600);
+  assert.deepEqual(mcpHandle({ jsonrpc: "2.0",
+    method: "notifications/initialized" }, view), { status: 202, body: null });
+  assert.deepEqual(mcpHandle({ jsonrpc: "2.0", id: 6, method: "ping" }, view)
+    .body.result, {});
 });

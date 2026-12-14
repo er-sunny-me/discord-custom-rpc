@@ -1660,3 +1660,77 @@ export function badgeMarkdown(origin, slug) {
   if (!base || !s) return "";
   return `[![My Discord status](${base}/og/${s}.svg)](${base}/u/${s})`;
 }
+
+/** Share-page themes (?theme=mint|sky|rose|amber|mono). Pure color
+ * presets for the share card, embed and OG image — unknown values fall
+ * back to the default lavender, so a hand-typed theme can never break
+ * or inject into the page. */
+export const SHARE_THEMES = {
+  lavender: { accent: "#bba6ff", accentHover: "#cfbfff",
+    banner: ["#44376e", "#7b5cd6", "#f888ad"], og: ["#100f20", "#241b4d", "#44376e"] },
+  mint: { accent: "#63e4b1", accentHover: "#8ff0c6",
+    banner: ["#0d3b2e", "#159a6c", "#63e4b1"], og: ["#071a14", "#0d3b2e", "#14532d"] },
+  sky: { accent: "#7cc4ff", accentHover: "#a5d8ff",
+    banner: ["#123a5e", "#2b7fd4", "#7cc4ff"], og: ["#081826", "#123a5e", "#1e4d7a"] },
+  rose: { accent: "#ff9ec4", accentHover: "#ffb9d4",
+    banner: ["#5e1f3a", "#d44d7d", "#ff9ec4"], og: ["#1d0a14", "#5e1f3a", "#7a2b4d"] },
+  amber: { accent: "#ffc46b", accentHover: "#ffd79a",
+    banner: ["#5e3d0d", "#c47f16", "#ffc46b"], og: ["#1d1305", "#5e3d0d", "#7a5410"] },
+  mono: { accent: "#e5e7eb", accentHover: "#ffffff",
+    banner: ["#26272e", "#4b4d57", "#9ca3af"], og: ["#0b0d12", "#1a1c24", "#26272e"] },
+};
+export function normalizeShareTheme(value) {
+  const t = String(value || "").trim().toLowerCase();
+  return Object.hasOwn(SHARE_THEMES, t) ? t : "lavender";
+}
+export function shareTheme(value) {
+  return SHARE_THEMES[normalizeShareTheme(value)];
+}
+
+/** MCP (Model Context Protocol) stateless JSON-RPC handler for
+ * POST /mcp. Read-only: one tool, get_status, returning the same safe
+ * projection as the developer API. Pure function — the worker does
+ * token auth + rate limiting, this only shapes the protocol reply.
+ * Returns { status, body } (body null for notifications -> 202). */
+export const MCP_PROTOCOL = "2025-03-26";
+export function mcpHandle(body, statusView) {
+  const id = body && typeof body === "object" && "id" in body ? body.id : undefined;
+  const reply = (result) => ({ status: 200,
+    body: { jsonrpc: "2.0", id: id ?? null, result } });
+  const fail = (code, message) => ({ status: 200,
+    body: { jsonrpc: "2.0", id: id ?? null, error: { code, message } } });
+  if (!body || typeof body !== "object" || Array.isArray(body)
+      || body.jsonrpc !== "2.0" || typeof body.method !== "string")
+    return fail(-32600, "Invalid Request");
+  if (id === undefined) return { status: 202, body: null }; // notification
+  switch (body.method) {
+    case "initialize":
+      return reply({
+        protocolVersion: typeof body.params?.protocolVersion === "string"
+          ? body.params.protocolVersion : MCP_PROTOCOL,
+        capabilities: { tools: {} },
+        serverInfo: { name: "xyz-rpc", version: "2.42.0" },
+      });
+    case "ping":
+      return reply({});
+    case "tools/list":
+      return reply({ tools: [{
+        name: "get_status",
+        description: "Get the owner's live Discord status from Xyz RPC "
+          + "(activity name/type, details, state, platform, live/quiet). Read-only.",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      }] });
+    case "tools/call": {
+      if (body.params?.name !== "get_status")
+        return fail(-32602, "Unknown tool: " + String(body.params?.name || ""));
+      const view = statusView || {};
+      return reply({
+        content: [{ type: "text", text: JSON.stringify(view) }],
+        structuredContent: view,
+        isError: false,
+      });
+    }
+    default:
+      return fail(-32601, "Method not found: " + body.method);
+  }
+}

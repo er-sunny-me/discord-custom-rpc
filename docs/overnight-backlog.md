@@ -45,7 +45,18 @@ push + live verify. Count yahan badhta rahega.
 20. **GitHub coding status** latest public activity repo fill (v2.41.0).
 21. **README badge markdown** live OG card badge copy (v2.41.0).
 
-**Count: 21/50** (15 Dec 00:16 IST batch ke baad)
+22. **Share card themes** ?theme=mint/sky/rose/amber/mono — share,
+    embed, OG; dashboard picker, link/embed/badge follow (v2.42.0).
+23. **MCP server** POST /mcp stateless JSON-RPC, developer token,
+    read-only get_status tool (v2.42.0).
+24. **CLI companion** scripts/xyz_rpc_cli.py status (+ --json),
+    stdlib only, XYZ_RPC_TOKEN (v2.42.0).
+25. **Accessibility pack** skip links, focus-visible, aria-live
+    toast, reduced-motion — dashboard + public pages (v2.42.0).
+26. **Copilot quick commands** party/quiet/autostop/countdown/timer
+    local parser, no AI quota (v2.42.0).
+
+**Count: 26/50** (15 Dec 00:20 IST batch ke baad)
 
 ## Queue (next batches)
 
@@ -68,9 +79,6 @@ push + live verify. Count yahan badhta rahega.
 40. Book reading (Goodreads research)
 41. Fitness step status research
 42. Location city auto (opt-in)
-44. Share page themes
-47. MCP server for agents
-48. CLI companion
 49. Backup auto-email
 50. Premium tier groundwork (billing research)
 
