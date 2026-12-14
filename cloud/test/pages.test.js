@@ -108,3 +108,8 @@ test("xtranslate page is the real website on nexusbot", async () => {
   assert.ok(!page.includes("zero0.in"));
   assert.match(DASHBOARD_HTML, /href="\/">Xtranslate<\/a>/);
 });
+
+test("RPC landing premium sections present", async () => {
+  const { landing } = await import("../src/home.js");
+  for (const t of ["AI Copilot","Live in under a minute","Free. Actually free.","Share page"]) assert.ok(landing.includes(t), t);
+});

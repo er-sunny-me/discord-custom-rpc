@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.34.0 — 2026-12-14
+
+- **Premium RPC landing:** glass topbar, gradient headline, trust strip,
+  6 feature cards (Copilot, game+custom status, share page), "Live in
+  under a minute" steps, free-forever pricing card, hover lift + rise-in
+  animations (reduced-motion respected). Xtranslate root untouched.
+
 ## v2.33.0 — 2026-12-14
 
 - **Domain swap step 1:** nexusbot.in root now serves the Xtranslate
