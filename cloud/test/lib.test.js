@@ -7,6 +7,7 @@ import {
   parseHHMM, parseSpotifyNowPlaying, spotifyActivity, isQuietTime, nextQuietTransition, autostopDeadline,
   dueScheduleEntry, nextScheduleEntry, normalizeButtonLabel, activityEchoError,
   normalizeStatusHistory, pushStatusHistory, publicShareView,
+  isApiTokenFormat, devStatusView, daysUntilDate,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1120,4 +1121,39 @@ test("status history never leaks into the public share view", () => {
   assert.ok(view);
   assert.equal("history" in view, false);
   assert.equal(JSON.stringify(view).includes("Secret Game"), false);
+});
+
+test("API token format and dev status view never leak secrets", () => {
+  assert.equal(isApiTokenFormat("xyz_" + "a".repeat(43)), true);
+  assert.equal(isApiTokenFormat("xyz_short"), false);
+  assert.equal(isApiTokenFormat("Bearer xyz_" + "a".repeat(43)), false);
+  assert.equal(isApiTokenFormat(""), false);
+  assert.equal(isApiTokenFormat(null), false);
+  const record = { share_enabled: false, active: true, started_at: NOW,
+    profile: { id: "42", username: "sunny", global_name: "Sunny" },
+    config: normalizeConfig({ name: "ELDEN RING", details: "Boss fight", type: "playing" }),
+    tokens: { access_token: "SECRET-TOKEN", refresh_token: "SECRET-REFRESH" },
+    api_token: { hash: "SECRET-HASH", created_at: NOW } };
+  const view = devStatusView(record, NOW);
+  assert.equal(view.active, true);
+  assert.equal(view.live, true);
+  assert.equal(view.profile.username, "sunny");
+  assert.equal(view.activity.name, "ELDEN RING");
+  assert.equal(view.activity.type, "playing");
+  const json = JSON.stringify(view);
+  for (const secret of ["SECRET-TOKEN", "SECRET-REFRESH", "SECRET-HASH"])
+    assert.ok(!json.includes(secret), `leaked ${secret}`);
+  assert.equal(devStatusView(null).active, false);
+  assert.equal(devStatusView({ active: false }).activity, null);
+});
+
+test("daysUntilDate computes real whole days and rejects bad dates", () => {
+  const dec14 = Date.UTC(2026, 11, 14, 23, 50);
+  assert.equal(daysUntilDate("2026-12-14", dec14), 0);
+  assert.equal(daysUntilDate("2026-12-25", dec14), 11);
+  assert.equal(daysUntilDate("2027-04-04", dec14), 111);
+  assert.equal(daysUntilDate("2026-12-13", dec14), -1);
+  assert.equal(daysUntilDate("2027-02-31", dec14), null);
+  assert.equal(daysUntilDate("04/04/2027", dec14), null);
+  assert.equal(daysUntilDate("", dec14), null);
 });

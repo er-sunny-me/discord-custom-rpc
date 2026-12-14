@@ -41,10 +41,12 @@ function fixture(t) {
     const result = await worker.fetch(new Request("https://rpc.test/auth/callback?code="+id+"&state=abc",
       {headers:{Cookie:"rpc_state=abc"}}),env);
     const Cookie = result.headers.get("Set-Cookie").split(";")[0];
-    return (path,body,headers={}) => worker.fetch(new Request("https://rpc.test/api/"+path,{
+    const call = (path,body,headers={}) => worker.fetch(new Request("https://rpc.test/api/"+path,{
       method:path==="me"||path.startsWith("admin")?"GET":path==="config"?"PUT":"POST", headers:{Cookie,...headers},
       body:typeof body==="string"?body:JSON.stringify(body)
     }),env);
+    call.cookie = Cookie;
+    return call;
   }
   return { login, db, posts, deletes, writes, state, env, tick:()=>worker.scheduled({},env,{}) };
 }
@@ -450,4 +452,83 @@ test("PWA manifest and network-only service worker are served",async t=>{
   const sw=await worker.fetch(new Request("https://rpc.test/sw.js"),env);
   assert.equal(sw.status,200);
   assert.match(await sw.text(),/skipWaiting/);
+});
+
+test("Embed + OG image follow the share opt-in gate",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("123456789");
+  await api("start",{name:"ELDEN RING",details:"Boss fight"});
+  const get=(p)=>worker.fetch(new Request("https://rpc.test"+p),env);
+  // Sharing OFF (default): embed and OG 404, embed stays frameable.
+  const off=await get("/embed/test");
+  assert.equal(off.status,404);
+  assert.equal(off.headers.get("Content-Security-Policy"),"frame-ancestors *");
+  assert.equal((await get("/og/test.svg")).status,404);
+  assert.equal((await get("/embed/")).status,404);
+  assert.equal((await get("/og/")).status,404);
+  assert.equal((await get("/og/test")).status,404);
+  await api("share",{enabled:true});
+  const embed=await get("/embed/test");
+  assert.equal(embed.status,200);
+  assert.equal(embed.headers.get("Content-Security-Policy"),"frame-ancestors *");
+  assert.equal(embed.headers.get("X-Frame-Options"),null);
+  const embedHtml=await embed.text();
+  assert.match(embedHtml,/ELDEN RING/);
+  assert.ok(!embedHtml.includes("access-123456789"));
+  const og=await get("/og/test.svg");
+  assert.equal(og.status,200);
+  assert.match(og.headers.get("Content-Type"),/image\/svg\+xml/);
+  assert.match(await og.text(),/Playing ELDEN RING/);
+  assert.equal((await get("/embed/someone-else")).status,404);
+  assert.equal((await get("/og/someone-else.svg")).status,404);
+  // Opt out: both die at once.
+  await api("share",{enabled:false});
+  assert.equal((await get("/embed/test")).status,404);
+  assert.equal((await get("/og/test.svg")).status,404);
+});
+
+test("Developer API token: generate once, Bearer status, regenerate, revoke",async t=>{
+  const {login,env,db}=fixture(t);
+  const api=await login("123456789");
+  await api("start",{name:"ELDEN RING",details:"Boss fight"});
+  const status=(token)=>worker.fetch(new Request("https://rpc.test/api/v1/status",
+    {headers:token?{Authorization:"Bearer "+token}:{}}),env);
+  assert.equal((await status()).status,401);
+  assert.equal((await status("nonsense")).status,401);
+  assert.equal((await status("xyz_"+"a".repeat(43))).status,401);
+  const me0=await (await api("me")).json();
+  assert.deepEqual(me0.api_token,{exists:false,created_at:null});
+  const gen=await (await api("token",{})).json();
+  assert.match(gen.token,/^xyz_[A-Za-z0-9_-]{43}$/);
+  // Plain token is nowhere in KV; only its hash index exists.
+  for(const v of db.values()) assert.ok(!String(v).includes(gen.token));
+  assert.ok([...db.keys()].some(k=>k.startsWith("apitoken:")));
+  const me1=await (await api("me")).json();
+  assert.equal(me1.api_token.exists,true);
+  assert.ok(!JSON.stringify(me1).includes(gen.token));
+  const ok=await status(gen.token);
+  assert.equal(ok.status,200);
+  assert.equal(ok.headers.get("Access-Control-Allow-Origin"),"*");
+  const body=await ok.json();
+  assert.equal(body.active,true);
+  assert.equal(body.activity.name,"ELDEN RING");
+  assert.equal(body.activity.type,"playing");
+  assert.equal(body.profile.username,"test");
+  assert.ok(!JSON.stringify(body).includes("access-123456789"));
+  // Regenerate kills the old token immediately.
+  const gen2=await (await api("token",{})).json();
+  assert.notEqual(gen2.token,gen.token);
+  assert.equal((await status(gen.token)).status,401);
+  assert.equal((await status(gen2.token)).status,200);
+  // Revoke kills it too; generating needs login.
+  const del=await worker.fetch(new Request("https://rpc.test/api/token",
+    {method:"DELETE",headers:{Cookie:api.cookie}}),env);
+  assert.equal(del.status,200);
+  assert.equal((await status(gen2.token)).status,401);
+  assert.ok(![...db.keys()].some(k=>k.startsWith("apitoken:")));
+  assert.equal((await worker.fetch(new Request("https://rpc.test/api/token",
+    {method:"POST"}),env)).status,401);
+  const pre=await worker.fetch(new Request("https://rpc.test/api/v1/status",
+    {method:"OPTIONS"}),env);
+  assert.equal(pre.status,204);
 });

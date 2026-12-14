@@ -10,9 +10,9 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
-import { sharePage, shareNotFoundPage, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
+import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
 import { logoGifBytes } from "./art-gif.js";
 import { base64, copilot, limitedBytes } from "./copilot.js";
@@ -521,6 +521,22 @@ function rateLimited(id, limit = 60) {
   return arr.length > limit;
 }
 
+async function sha256hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", enc.encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Resolve a public slug (username or numeric id) to its share view, or
+// null when unknown / opted out. Shared by /u/, /embed/ and /og/ so all
+// three enforce the same opt-in gate and username ownership check.
+async function resolveShareView(env, slug) {
+  const ownerId = /^\d{5,}$/.test(slug) ? slug : await env.RPC_KV.get("share:" + slug);
+  const record = ownerId ? await loadUser(env, ownerId).catch(() => null) : null;
+  const view = record ? publicShareView(record) : null;
+  if (!view || (!/^\d{5,}$/.test(slug) && shareSlug(view.username) !== slug)) return null;
+  return view;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -583,13 +599,25 @@ export default {
       const shareMatch = /^\/u\/([A-Za-z0-9._]{2,32})$/.exec(path);
       if (shareMatch) {
         const slug = shareMatch[1].toLowerCase();
-        let ownerId = /^\d{5,}$/.test(slug) ? slug : await env.RPC_KV.get("share:" + slug);
-        const record = ownerId ? await loadUser(env, ownerId).catch(() => null) : null;
-        const view = record ? publicShareView(record) : null;
-        // A username link must still belong to that username.
-        if (!view || (!/^\d{5,}$/.test(slug) && shareSlug(view.username) !== slug))
-          return shareNotFoundPage(url.origin, path);
+        const view = await resolveShareView(env, slug);
+        if (!view) return shareNotFoundPage(url.origin, path);
         return sharePage(view, url.origin, "/u/" + slug);
+      }
+      // Embed widget: same opt-in card, iframe-friendly (frame-ancestors
+      // * on this route only). Unknown/opted-out slugs get a frameable 404.
+      const embedMatch = /^\/embed\/([A-Za-z0-9._]{2,32})$/.exec(path);
+      if (embedMatch) {
+        const slug = embedMatch[1].toLowerCase();
+        const view = await resolveShareView(env, slug);
+        if (!view) return embedNotFoundPage();
+        return embedPage(view, url.origin, slug);
+      }
+      // Dynamic OG image for the share page; sharing off = 404.
+      const ogMatch = /^\/og\/([A-Za-z0-9._]{2,32})\.svg$/.exec(path);
+      if (ogMatch) {
+        const view = await resolveShareView(env, ogMatch[1].toLowerCase());
+        if (!view) return json({ error: "not found" }, 404);
+        return ogImageResponse(view);
       }
     }
 
@@ -715,6 +743,36 @@ export default {
       });
     }
 
+    // Developer API: read-only own status via Bearer token (generated in
+    // the dashboard; only its SHA-256 hash is stored). No session cookie,
+    // no secrets in the response, per-user rate limit, CORS-open for GET.
+    if (path === "/api/v1/status") {
+      const cors = { "Access-Control-Allow-Origin": "*",
+                     "Access-Control-Allow-Methods": "GET, OPTIONS",
+                     "Access-Control-Allow-Headers": "Authorization" };
+      if (request.method === "OPTIONS")
+        return new Response(null, { status: 204, headers: cors });
+      if (request.method !== "GET")
+        return new Response(JSON.stringify({ error: "method not allowed" }),
+          { status: 405, headers: { "Content-Type": "application/json", ...cors } });
+      const auth = request.headers.get("Authorization") || "";
+      const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+      const deny = () => new Response(JSON.stringify({ error: "invalid or missing API token" }),
+        { status: 401, headers: { "Content-Type": "application/json",
+          "Cache-Control": "no-store", ...cors } });
+      if (!isApiTokenFormat(token)) return deny();
+      const hash = await sha256hex(token);
+      const ownerId = await env.RPC_KV.get("apitoken:" + hash);
+      if (!ownerId) return deny();
+      if (rateLimited("api:" + ownerId)) return json({ error: "slow down" }, 429);
+      const record = await loadUser(env, ownerId).catch(() => null);
+      // Index and record must agree (revoke/regenerate delete both sides).
+      if (!record || record.api_token?.hash !== hash) return deny();
+      return new Response(JSON.stringify(devStatusView(record)),
+        { headers: { "Content-Type": "application/json",
+                     "Cache-Control": "no-store", ...cors } });
+    }
+
     if (path.startsWith("/api/")) {
       const id = await sessionUserId(env, request);
       if (!id) return json({ error: "login required" }, 401);
@@ -834,6 +892,8 @@ export default {
                         : null,
                       next_scheduled_switch: nextScheduleEntry(record.config, Date.now()),
                       profiles: Object.keys(normalizeProfiles(record.profiles)),
+                      api_token: { exists: !!record.api_token?.hash,
+                        created_at: record.api_token?.created_at || null },
                       share_enabled: !!record.share_enabled,
                       share_path: shareSlug(record.profile?.username)
                         ? "/u/" + shareSlug(record.profile.username) : "/u/" + id,
@@ -1079,6 +1139,31 @@ export default {
                       config_version: record.config_updated_at });
       }
 
+      // Developer API token: generate (plain shown once, hash stored in
+      // the user record + hash->id lookup index) or revoke. Regenerating
+      // invalidates the previous token immediately.
+      if (path === "/api/token" && request.method === "POST") {
+        const token = "xyz_" + b64url(crypto.getRandomValues(new Uint8Array(32)));
+        const hash = await sha256hex(token);
+        const oldHash = record.api_token?.hash;
+        record.api_token = { hash, created_at: Date.now() };
+        record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
+        await saveUser(env, id, record, !!record.active);
+        if (oldHash && oldHash !== hash) await env.RPC_KV.delete("apitoken:" + oldHash);
+        await env.RPC_KV.put("apitoken:" + hash, id);
+        return json({ ok: true, token, created_at: record.api_token.created_at,
+                      config_version: record.config_updated_at });
+      }
+      if (path === "/api/token" && request.method === "DELETE") {
+        const oldHash = record.api_token?.hash;
+        record.api_token = null;
+        record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
+        await saveUser(env, id, record, !!record.active);
+        if (oldHash) await env.RPC_KV.delete("apitoken:" + oldHash);
+        return json({ ok: true, api_token: { exists: false, created_at: null },
+                      config_version: record.config_updated_at });
+      }
+
       // Delete-my-data: stop the status (best effort), then erase the
       // record, active marker and share index. Requires typed confirm.
       if (path === "/api/account/delete" && request.method === "POST") {
@@ -1094,6 +1179,8 @@ export default {
         const slug = shareSlug(record.profile?.username);
         if (slug && (await env.RPC_KV.get("share:" + slug).catch(() => null)) === id)
           await env.RPC_KV.delete("share:" + slug);
+        if (record.api_token?.hash)
+          await env.RPC_KV.delete("apitoken:" + record.api_token.hash);
         await env.RPC_KV.delete("active:" + id);
         await env.RPC_KV.delete("user:" + id);
         return new Response(JSON.stringify({ ok: true, deleted: true }), {

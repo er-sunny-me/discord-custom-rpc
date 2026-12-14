@@ -27,8 +27,18 @@ push + live verify. Count yahan badhta rahega.
     Study, AFK, Sleep — fields only, no auto-start (v2.39.0).
 12. **Status history** last 20 start/stop/apply, private, /api/me +
     dashboard Recent activity (v2.39.0).
+13. **Embed widget** `/embed/<slug>` iframe card (share opt-in gate,
+    frame-ancestors * sirf is route par) + dashboard copyable snippet
+    (v2.40.0).
+14. **OG image SVG** `/og/<slug>.svg` dynamic 1200x630 (naam, activity,
+    live dot), share page og:image; share off = 404 (v2.40.0).
+15. **Developer API token** dashboard generate/revoke (hash-only store,
+    plain ek baar), `GET /api/v1/status` Bearer JSON, rate-limited
+    (v2.40.0).
+16. **Birthday/Exam countdown preset** date-picker, real days compute,
+    fields only (v2.40.0).
 
-**Count: 12/50** (14 Dec 23:20 IST run ke baad)
+**Count: 16/50** (14 Dec 23:50 IST run ke baad)
 
 ## Queue (next batches)
 
@@ -37,7 +47,6 @@ push + live verify. Count yahan badhta rahega.
 8. Last.fm scrobble status
 9. Weather auto-status profile
 11. Share page QR code
-12. OG image generator for share page
 13. Profile import from JSON URL
 17. Webhook on status change
 18. Discord bot companion commands
@@ -47,8 +56,6 @@ push + live verify. Count yahan badhta rahega.
 25. Party join secret support research
 26. Streaming (Twitch) auto-detect
 27. Calendar-based schedule (Google)
-32. Birthday countdown preset
-33. Exam countdown preset
 35. Coding streak placeholder
 36. GitHub contribution status
 37. Steam now-playing
@@ -59,8 +66,6 @@ push + live verify. Count yahan badhta rahega.
 42. Location city auto (opt-in)
 43. Share page custom slug
 44. Share page themes
-45. Embed widget for websites
-46. API tokens for developers
 47. MCP server for agents
 48. CLI companion
 49. Backup auto-email

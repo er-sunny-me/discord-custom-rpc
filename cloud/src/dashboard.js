@@ -756,6 +756,11 @@ function renderDashboard(){
         +'</div>'
         +'<div class="chips" style="margin-top:10px"><span class="subcard-hint" style="align-self:center;margin-right:2px">Quick status:</span>'
           +[["newyear","New Year countdown"],["focus","Focus 25m"],["study","Study"],["afk","AFK"],["sleep","Sleep"]].map(q=>'<button type="button" class="chip" onclick="quickPreset(\\''+q[0]+'\\')">'+q[1]+'</button>').join("")
+        +'</div>'
+        +'<div class="chips" style="margin-top:10px"><span class="subcard-hint" style="align-self:center;margin-right:2px">Countdown to:</span>'
+          +'<select id="f_countdown_kind" aria-label="Countdown kind" style="max-width:130px"><option value="Birthday">Birthday</option><option value="Exam">Exam</option></select>'
+          +'<input type="date" id="f_countdown_date" aria-label="Countdown date" style="max-width:170px">'
+          +'<button type="button" class="chip" onclick="dateCountdownPreset()">Fill countdown</button>'
         +'</div><div class="subcard-hint" style="margin-top:8px">Quick status fills the activity fields only — nothing starts until you Save &amp; Apply.</div>'
       +'</div>'
 
@@ -897,6 +902,23 @@ function renderDashboard(){
     +'<input aria-label="Your share link" id="f_share_link" readonly value="'+esc(location.origin+(me.share_path||""))+'" style="max-width:340px">'
     +'<button type="button" class="btn ghost sm" onclick="copyShareLink()">Copy link</button>'
     +'<a class="btn ghost sm" style="text-decoration:none" href="'+esc(me.share_path||"#")+'" target="_blank" rel="noopener">Preview ↗</a>'
+    +'</div>'
+    +'<div class="subcard-hint" style="margin-top:12px">Embed this card on your website or blog (works only while sharing is on):</div>'
+    +'<div class="chips" style="margin-top:8px">'
+    +'<input aria-label="Embed code" id="f_embed_code" readonly value="'+esc(embedSnippet())+'" style="max-width:340px">'
+    +'<button type="button" class="btn ghost sm" onclick="copyEmbedCode()">Copy embed code</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Developer API</span></div>'
+    +'<div class="subcard-hint">Read your own live status as JSON: <code>GET /api/v1/status</code> with header <code>Authorization: Bearer YOUR_TOKEN</code>. The token is shown once — only its hash is stored. Generating a new one revokes the old.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<span class="subcard-hint" id="api_token_state" style="align-self:center">'+(me.api_token?.exists?("Token active since "+esc(new Date(me.api_token.created_at).toLocaleDateString())):"No token yet")+'</span>'
+    +'<button type="button" class="btn ghost sm" onclick="generateApiToken()">'+(me.api_token?.exists?"Regenerate token":"Generate token")+'</button>'
+    +(me.api_token?.exists?'<button type="button" class="btn ghost sm" onclick="revokeApiToken()">Revoke</button>':"")
+    +'</div>'
+    +'<div class="chips" id="api_token_once" style="margin-top:8px;display:none">'
+    +'<input aria-label="Your API token" id="f_api_token" readonly value="" style="max-width:340px">'
+    +'<button type="button" class="btn ghost sm" onclick="copyApiToken()">Copy token</button>'
+    +'<span class="subcard-hint" style="align-self:center">Save it now — it will not be shown again.</span>'
     +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
@@ -1370,9 +1392,31 @@ const QUICK_PRESETS={
   afk:()=>({name:"AFK",type:"playing",details:"Away from keyboard",state:"Back soon"}),
   sleep:()=>({name:"Sleeping",type:"playing",details:"Resting",state:"Back in the morning"})
 };
+function daysUntilDate(value,now){
+  const m=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(value||""));
+  if(!m)return null;
+  const target=new Date(+m[1],+m[2]-1,+m[3]);
+  if(target.getFullYear()!==+m[1]||target.getMonth()!==+m[2]-1||target.getDate()!==+m[3])return null;
+  const d=now?new Date(now):new Date();
+  const today=new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  return Math.round((target-today)/86400000);
+}
+function dateCountdownPreset(){
+  const kind=$("#f_countdown_kind")?.value==="Exam"?"Exam":"Birthday";
+  const value=$("#f_countdown_date")?.value||"";
+  const days=daysUntilDate(value);
+  if(days===null){toast("Pick a valid date first",false);return;}
+  if(days<0){toast("That date is in the past — pick a future date",false);return;}
+  const when=new Date(value+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"});
+  applyQuickPreset({name:kind+" countdown",type:"playing",
+    details:days===0?"Today!":days+(days===1?" day":" days")+" to go",
+    state:"Counting down to "+when});
+}
 function quickPreset(key){
   const make=QUICK_PRESETS[key];if(!make)return;
-  const p=make();
+  applyQuickPreset(make());
+}
+function applyQuickPreset(p){
   switchTab("activity");
   setMode("rpc");
   setType(p.type||"playing");
@@ -1967,6 +2011,7 @@ async function toggleShare(enabled){
     const d=await api("/api/share",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled})});
     me.share_enabled=d.share_enabled; me.share_path=d.share_path; me.config_version=d.config_version;
     const link=$("#f_share_link"); if(link)link.value=location.origin+d.share_path;
+    const embed=$("#f_embed_code"); if(embed)embed.value=embedSnippet();
     toast(enabled?"Share page is ON — copy your link and send it":"Share page is OFF — the link no longer works",true);
   }catch(e){
     if(box)box.checked=!enabled;
@@ -1977,6 +2022,41 @@ async function copyShareLink(){
   const link=location.origin+(me.share_path||"");
   try{ await navigator.clipboard.writeText(link); toast("Share link copied",true); }
   catch{ const el=$("#f_share_link"); if(el){el.select();document.execCommand("copy");} toast("Share link copied",true); }
+}
+function embedSnippet(){
+  const slug=String(me?.share_path||"").replace(/^\\\/u\\\//,"");
+  return '<iframe src="'+location.origin+'/embed/'+slug+'" width="360" height="110" style="border:0" loading="lazy" title="My Discord status"></iframe>';
+}
+async function copyEmbedCode(){
+  try{ await navigator.clipboard.writeText(embedSnippet()); toast("Embed code copied",true); }
+  catch{ const el=$("#f_embed_code"); if(el){el.select();document.execCommand("copy");} toast("Embed code copied",true); }
+}
+async function generateApiToken(){
+  if(me.api_token?.exists && !await ask("Generate a new token? The old token stops working at once.","Regenerate"))return;
+  try{
+    const d=await api("/api/token",{method:"POST"});
+    me.api_token={exists:true,created_at:d.created_at}; me.config_version=d.config_version;
+    const box=$("#api_token_once"),input=$("#f_api_token"),state=$("#api_token_state");
+    if(box)box.style.display=""; if(input)input.value=d.token;
+    if(state)state.textContent="Token active since "+new Date(d.created_at).toLocaleDateString();
+    toast("Token created — copy it now, it is shown only once",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function revokeApiToken(){
+  if(!await ask("Revoke your API token? Anything using it stops working.","Revoke"))return;
+  try{
+    const d=await api("/api/token",{method:"DELETE"});
+    me.api_token=d.api_token; me.config_version=d.config_version;
+    const box=$("#api_token_once"),input=$("#f_api_token"),state=$("#api_token_state");
+    if(box)box.style.display="none"; if(input)input.value="";
+    if(state)state.textContent="No token yet";
+    toast("API token revoked",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function copyApiToken(){
+  const input=$("#f_api_token"); if(!input||!input.value)return;
+  try{ await navigator.clipboard.writeText(input.value); toast("Token copied",true); }
+  catch{ input.select();document.execCommand("copy"); toast("Token copied",true); }
 }
 async function deleteAccount(){
   if(!await ask("Delete your account and all data? Your status stops and this cannot be undone.","Continue"))return;

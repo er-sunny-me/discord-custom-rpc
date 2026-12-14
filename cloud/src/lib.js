@@ -1522,3 +1522,52 @@ export function pushStatusHistory(record, action, nowMs = Date.now()) {
     .slice(0, MAX_HISTORY);
   return record;
 }
+
+/** Developer API tokens look like `xyz_` + 43-char base64url (32 random
+ * bytes). Only the SHA-256 hash is ever stored (record + lookup index);
+ * the plain token is shown to the owner exactly once at creation. */
+export const API_TOKEN_RE = /^xyz_[A-Za-z0-9_-]{32,64}$/;
+export function isApiTokenFormat(token) {
+  return typeof token === "string" && API_TOKEN_RE.test(token);
+}
+
+/** Read-only status JSON for the developer API (`GET /api/v1/status`).
+ * Same safe projection as the public share card (real config/echo only,
+ * never tokens, settings, schedules or location), minus the opt-in gate:
+ * the Bearer token itself is the owner's consent. */
+export function devStatusView(record, nowMs = Date.now()) {
+  const view = record ? publicShareView({ ...record, share_enabled: true }, nowMs) : null;
+  if (!view) return { ok: true, active: !!record?.active, live: false, quiet: false,
+                      started_at: 0, profile: { username: "", display_name: "" },
+                      activity: null, custom_status: null };
+  const a = view.activity;
+  return {
+    ok: true,
+    active: !!record.active,
+    live: view.live,
+    quiet: view.quiet,
+    started_at: view.started_at || 0,
+    profile: { username: view.username, display_name: view.display_name },
+    activity: a ? { name: a.name, type: a.type, details: a.details,
+                    state: a.state, platform: a.platform } : null,
+    custom_status: view.custom_status
+      ? { message: view.custom_status.message, emoji: view.custom_status.emoji || "" }
+      : null,
+  };
+}
+
+/** Whole days from today (UTC) to a YYYY-MM-DD date; null if invalid.
+ * 0 = today, negative = past. Used by the birthday/exam countdown
+ * preset math (dashboard mirrors this in local time). */
+export function daysUntilDate(isoDate, nowMs = Date.now()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ""));
+  if (!m) return null;
+  const target = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  const d = new Date(nowMs);
+  const today = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  // Reject overflow dates like 2027-02-31 (Date.UTC would roll them over).
+  const t = new Date(target);
+  if (t.getUTCFullYear() !== +m[1] || t.getUTCMonth() !== +m[2] - 1 || t.getUTCDate() !== +m[3])
+    return null;
+  return Math.round((target - today) / 86400000);
+}

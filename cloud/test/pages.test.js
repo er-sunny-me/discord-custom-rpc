@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { publicShareView, shareSlug, normalizeConfig } from "../src/lib.js";
-import { sharePage, shareNotFoundPage, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "../src/pages.js";
+import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageSvg, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "../src/pages.js";
 import { DASHBOARD_HTML } from "../src/dashboard.js";
 
 const record = (over = {}) => ({
@@ -50,7 +50,7 @@ test("share page renders card, OG tags and CTA, escaping user text", async () =>
   const html = await res.text();
   assert.match(html, /ELDEN RING/);
   assert.match(html, /PlayStation 5 · Party 2 of 4/);
-  assert.match(html, /property="og:image" content="https:\/\/example\.com\/art\.png"/);
+  assert.match(html, /property="og:image" content="https:\/\/nexusbot\.in\/og\/sunny\.svg"/);
   assert.match(html, /Make your own free status/);
   assert.match(html, /Sunny &lt;b&gt;/);
   assert.ok(!html.includes("SECRET"));
@@ -112,4 +112,49 @@ test("xtranslate page is the real website on nexusbot", async () => {
 test("RPC landing premium sections present", async () => {
   const { landing } = await import("../src/home.js");
   for (const t of ["AI Copilot","Live in under a minute","Free. Actually free.","Share page"]) assert.ok(landing.includes(t), t);
+});
+
+test("embed card is frameable, real-data only, escaped", async () => {
+  const view = publicShareView(record({ share_enabled: true }));
+  const res = embedPage(view, "https://zero0.in", "sunny");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Security-Policy"), "frame-ancestors *");
+  assert.equal(res.headers.get("X-Frame-Options"), null);
+  const html = await res.text();
+  assert.match(html, /ELDEN RING/);
+  assert.match(html, /Live on Discord now/);
+  assert.match(html, /href="https:\/\/zero0\.in\/u\/sunny"/);
+  assert.match(html, /Sunny &lt;b&gt;/);
+  assert.ok(!html.includes("SECRET"));
+  const off = embedNotFoundPage();
+  assert.equal(off.status, 404);
+  assert.equal(off.headers.get("Content-Security-Policy"), "frame-ancestors *");
+});
+
+test("OG image SVG carries name, activity and live dot, escaped", async () => {
+  const view = publicShareView(record({ share_enabled: true }));
+  const res = ogImageResponse(view);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("Content-Type"), /image\/svg\+xml/);
+  const svg = await res.text();
+  assert.match(svg, /width="1200" height="630"/);
+  assert.match(svg, /Sunny &lt;b&gt;/);
+  assert.match(svg, /Playing ELDEN RING/);
+  assert.match(svg, /Live on Discord now/);
+  assert.match(svg, /#23a55a/);
+  assert.ok(!svg.includes("SECRET"));
+  const idle = ogImageSvg({ ...view, live: false });
+  assert.match(idle, /Not live right now/);
+  assert.match(idle, /#80848e/);
+});
+
+test("dashboard ships embed snippet, developer API and countdown date picker", () => {
+  assert.match(DASHBOARD_HTML, /id="f_embed_code"/);
+  assert.match(DASHBOARD_HTML, /Copy embed code/);
+  assert.match(DASHBOARD_HTML, /Developer API/);
+  assert.match(DASHBOARD_HTML, /\/api\/v1\/status/);
+  assert.match(DASHBOARD_HTML, /shown only once|shown once/);
+  assert.match(DASHBOARD_HTML, /id="f_countdown_date"/);
+  assert.match(DASHBOARD_HTML, /Birthday/);
+  assert.match(DASHBOARD_HTML, /Exam/);
 });

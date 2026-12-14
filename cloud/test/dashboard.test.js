@@ -125,3 +125,24 @@ test("Quick preset math is real and favorites/accent persist locally",()=>{
   assert.equal(out.focus.countdown,25);
   assert.equal(out.afk.name,"AFK");
 });
+
+test("Birthday/exam countdown math is real (local days, invalid rejected)",()=>{
+  const source=DASHBOARD_HTML.match(/<script>([\s\S]*)<\/script>/)[1].split("\nboot();")[0];
+  const context={setInterval(){},setTimeout(){return 0},clearTimeout(){},window:{addEventListener(){}},location:{origin:"https://zero0.in"},
+    localStorage:{getItem:()=>null,setItem(){}},
+    document:{addEventListener(){},querySelectorAll(){return[]},
+      querySelector(){return{textContent:"",className:""}},
+      documentElement:{dataset:{}},
+      getElementById(){return{value:""}}}};
+  const out=JSON.parse(vm.runInNewContext(source+`
+    const now=new Date(2026,11,14,23,50).getTime();
+    JSON.stringify({today:daysUntilDate("2026-12-14",now),
+      xmas:daysUntilDate("2026-12-25",now),
+      bday:daysUntilDate("2027-04-04",now),
+      past:daysUntilDate("2026-12-13",now),
+      bad:daysUntilDate("2027-02-31",now),
+      empty:daysUntilDate("",now)})`,context));
+  assert.deepEqual(out,{today:0,xmas:11,bday:111,past:-1,bad:null,empty:null});
+  assert.match(DASHBOARD_HTML,/Fill countdown/);
+  assert.match(DASHBOARD_HTML,/nothing starts until you Save/);
+});

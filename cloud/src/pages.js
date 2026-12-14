@@ -140,9 +140,12 @@ export function sharePage(view, origin, path, nowMs = Date.now()) {
   const custom = view.custom_status
     ? `<div class="custom-line">${view.custom_status.emoji ? esc(view.custom_status.emoji) + " " : ""}${esc(view.custom_status.message)}</div>` : "";
   const liveLabel = view.live ? "Live on Discord now" : view.quiet ? "Quiet hours — status hidden right now" : "Not live right now";
+  const slug = path.replace(/^\/u\//, "");
   return html(page({
     title, description, origin, path,
-    image: a?.large_image || view.avatar || "",
+    // Dynamic OG card (name + activity + live dot); 404s when sharing
+    // is off, exactly like this page.
+    image: origin + "/og/" + slug + ".svg",
     body: `<div class="card">
       <div class="banner"${bannerStyle}></div>
       <div class="body">
@@ -188,6 +191,7 @@ export function privacyPage(origin) {
 <ul>
 <li>Your Discord profile basics: user ID, username, display name, avatar and banner references.</li>
 <li>Your status settings: activity text, images, buttons, saved profiles, schedules and similar options you set in the dashboard.</li>
+<li>If you create a developer API token, only its SHA-256 hash — never the token itself.</li>
 <li>Your Discord OAuth tokens, <strong>encrypted</strong> (AES-GCM) before they are stored in Cloudflare KV. They are used only to post and refresh your own status.</li>
 </ul>
 <p>That is all. No analytics trackers, no advertising cookies, no selling or sharing of data. A single session cookie keeps you signed in to the dashboard.</p>
@@ -275,4 +279,97 @@ export function sitemapXml(origin) {
     + urls.map((u) => `  <url><loc>${origin}${u}</loc></url>`).join("\n")
     + `\n</urlset>\n`,
     { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=86400" } });
+}
+
+/** Iframe-friendly embed card (/embed/<slug>). Same opt-in gate and
+ * real data as the share page, compact layout, and the ONLY route that
+ * allows framing (frame-ancestors *; no X-Frame-Options DENY). */
+export function embedPage(view, origin, slug, nowMs = Date.now()) {
+  const a = view.activity;
+  const avatar = view.avatar
+    ? `<img class="avatar" src="${esc(view.avatar)}" alt="">`
+    : `<div class="avatar avatar-fallback">${esc((view.display_name || "?")[0].toUpperCase())}</div>`;
+  const line = a
+    ? `${TYPE_LABEL[a.type] || "Playing"} ${a.name}${a.details ? " — " + a.details : ""}`
+    : view.custom_status?.message || "Custom Discord status";
+  const liveLabel = view.live ? "Live on Discord now" : "Not live right now";
+  const body = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(view.display_name)} on Discord — Xyz RPC</title>
+<meta name="robots" content="noindex">
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;background:transparent}
+.card{display:flex;gap:12px;align-items:center;background:#19191f;color:#f2f3f5;border:1px solid #ffffff26;
+ border-radius:14px;padding:14px 16px;text-decoration:none;overflow-wrap:anywhere}
+.avatar-wrap{position:relative;flex:none}
+.avatar{width:52px;height:52px;border-radius:50%;background:#44376e;object-fit:cover;display:block}
+.avatar-fallback{display:grid;place-items:center;font-size:22px;font-weight:700;color:#fff}
+.presence{position:absolute;right:0;bottom:2px;width:14px;height:14px;border-radius:50%;background:#80848e;border:3px solid #19191f}
+.presence.on{background:#23a55a}
+.name{font-weight:700;font-size:16px;line-height:1.25}
+.line{color:#dbdee1;margin-top:2px}
+.meta{color:#b5bac1;font-size:12.5px;margin-top:3px}
+.meta .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#80848e;margin-right:5px}
+.meta.on{color:#63e4b1}.meta.on .dot{background:#23a55a}
+</style></head><body>
+<a class="card" href="${esc(origin)}/u/${esc(slug)}" target="_blank" rel="noopener">
+  <span class="avatar-wrap">${avatar}<span class="presence${view.live ? " on" : ""}"></span></span>
+  <span><span class="name">${esc(view.display_name)}</span>
+  <div class="line">${esc(line)}</div>
+  <div class="meta${view.live ? " on" : ""}"><span class="dot"></span>${liveLabel} · Xyz RPC</div></span>
+</a></body></html>`;
+  return new Response(body, { headers: {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "public, max-age=60",
+    "Content-Security-Policy": "frame-ancestors *",
+    "X-Content-Type-Options": "nosniff",
+  } });
+}
+
+/** Embed 404 (unknown slug or sharing off — never reveals which). Still
+ * frameable so an iframe shows this instead of a browser error. */
+export function embedNotFoundPage() {
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Status not shared — Xyz RPC</title><meta name="robots" content="noindex">
+<style>body{margin:0;font:14px/1.5 system-ui,sans-serif;background:transparent}
+.card{background:#19191f;color:#b5bac1;border:1px solid #ffffff26;border-radius:14px;padding:16px}
+a{color:#bba6ff}</style></head><body><div class="card">This status isn't shared.
+<a href="https://zero0.in/" target="_blank" rel="noopener">Make your own free status</a></div></body></html>`,
+  { status: 404, headers: { "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "public, max-age=60",
+    "Content-Security-Policy": "frame-ancestors *",
+    "X-Content-Type-Options": "nosniff" } });
+}
+
+/** Dynamic Open Graph image (/og/<slug>.svg, 1200x630): display name,
+ * real activity line and a live dot. Text only — no external images,
+ * so it renders everywhere and never goes stale-fake. */
+export function ogImageSvg(view) {
+  const a = view.activity;
+  const line = a
+    ? `${TYPE_LABEL[a.type] || "Playing"} ${a.name}${a.details ? " — " + a.details : ""}`
+    : view.custom_status?.message || "Custom Discord status";
+  const clip = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#100f20"/><stop offset="0.6" stop-color="#241b4d"/><stop offset="1" stop-color="#44376e"/>
+</linearGradient></defs>
+<rect width="1200" height="630" fill="url(#g)"/>
+<circle cx="1050" cy="90" r="260" fill="#ab92ff" opacity="0.14"/>
+<text x="80" y="150" font-family="Segoe UI, system-ui, sans-serif" font-size="34" font-weight="700" fill="#bba6ff">Xyz RPC</text>
+<text x="80" y="290" font-family="Segoe UI, system-ui, sans-serif" font-size="76" font-weight="700" fill="#f7f6ff">${esc(clip(view.display_name, 28))}</text>
+<text x="80" y="370" font-family="Segoe UI, system-ui, sans-serif" font-size="40" fill="#dbdee1">${esc(clip(line, 52))}</text>
+<circle cx="96" cy="470" r="13" fill="${view.live ? "#23a55a" : "#80848e"}"/>
+<text x="126" y="485" font-family="Segoe UI, system-ui, sans-serif" font-size="34" fill="${view.live ? "#63e4b1" : "#b6b4cb"}">${view.live ? "Live on Discord now" : "Not live right now"}</text>
+<text x="80" y="565" font-family="Segoe UI, system-ui, sans-serif" font-size="28" fill="#b6b4cb">Free 24/7 Discord Rich Presence — zero0.in</text>
+</svg>`;
+}
+
+export function ogImageResponse(view) {
+  return new Response(ogImageSvg(view), { headers: {
+    "Content-Type": "image/svg+xml; charset=utf-8",
+    "Cache-Control": "public, max-age=300",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+  } });
 }

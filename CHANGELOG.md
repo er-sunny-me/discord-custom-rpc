@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.40.0 — 2026-12-14
+
+- **Embed widget:** `/embed/<name>` is an iframe-friendly status card
+  (same opt-in gate as the share page; frameable only on this route).
+  The dashboard's Public share page section gives a copyable iframe
+  snippet for your website or blog.
+- **Dynamic OG image:** `/og/<name>.svg` (1200x630) renders your name,
+  real activity and a live dot; share-page link previews now use it.
+  Sharing off = 404, exactly like the share page.
+- **Developer API token:** generate/revoke a token in Profiles →
+  Developer API (shown once, only its SHA-256 hash is stored).
+  `GET /api/v1/status` with `Authorization: Bearer <token>` returns
+  your live status as JSON — activity name/type, profile name, active
+  state; never secrets. Rate-limited, CORS-open for GET.
+- **Birthday / Exam countdown preset:** pick a date in the Presets
+  section and the real days-to-go fill the activity fields — nothing
+  starts until you Save & Apply.
+
 ## v2.39.0 — 2026-12-14
 
 - **Theme picker:** dashboard accent colors (Mint default, Lavender,
