@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.32.0 — 2026-12-14
+
+- **Xtranslate landing page** at `/xtranslate` (real-time voice /
+  live-caption translator for Windows, Rust + Gemini Live, Microsoft
+  Store certification), linked from nav, footer and sitemap. Prepares
+  Xtranslate's move to nexusbot.in without displacing RPC.
+- **Domain swap runbook** `docs/domain-swap.md`: exact steps to move
+  Xtranslate → nexusbot.in and Xyz RPC → zero0.in (zone, Discord
+  redirect URIs, custom domains, rollback). Backup tag
+  `backup-2026-12-14`. Live domains/DNS unchanged.
+
 ## v2.31.1 — 2026-12-14
 
 - **New logo.** Owner-supplied lavender cat face, traced to clean SVG,

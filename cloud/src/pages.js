@@ -66,7 +66,7 @@ footer{border-top:1px solid var(--line)}
 `;
 
 const FOOTER = `<footer><div class="footer-in"><span>Xyz RPC · Free &amp; open source (GPLv3)</span><span class="spacer"></span>
-<a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
+<a href="/xtranslate">Xtranslate</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
 <a href="https://github.com/er-sunny-me/xyz-rpc">GitHub ↗</a></div></footer>`;
 
 function page({ title, description, origin, path, image, body }) {
@@ -91,7 +91,7 @@ function page({ title, description, origin, path, image, body }) {
 <style>${CSS}</style></head><body>
 <header class="topbar"><div class="topbar-in">
 <a class="logo" href="/">${mascot}Xyz RPC</a>
-<nav><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/">Open dashboard</a></nav>
+<nav><a href="/xtranslate">Xtranslate</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/">Open dashboard</a></nav>
 </div></header>
 <main>${body}</main>
 ${FOOTER}
@@ -255,6 +255,29 @@ export function aboutPage(origin) {
   }));
 }
 
+export function xtranslatePage(origin) {
+  return html(page({
+    title: "Xtranslate — Real-time voice translator for Windows",
+    description: "Xtranslate is a lightweight real-time voice and live-caption translator for Windows, built in Rust and powered by the Gemini Live API. Free and open source.",
+    origin, path: "/xtranslate",
+    body: `<h1>Speak your language.<br>They hear theirs.</h1>
+<p>Xtranslate is a lightweight <strong>real-time voice and live-caption translator for Windows</strong>. Talk into your mic and hear the translation spoken back — or read it as live captions on screen. Built in <strong>Rust</strong>, powered by the <strong>Gemini Live API</strong>, and small enough to forget it's running.</p>
+<h2>What it does</h2>
+<ul>
+<li><strong>Listen mode</strong> — live captions for whatever you hear: videos, calls, streams.</li>
+<li><strong>Speak mode</strong> — your voice, translated and spoken aloud in the other language.</li>
+<li><strong>Two-way mode</strong> — both directions at once, Hindi ⇄ English by default, many more language pairs available.</li>
+<li><strong>Zero-driver mode</strong> — works without virtual audio cables; VB-CABLE is optional if you want to route the translated voice into other apps.</li>
+<li><strong>Your own key</strong> — bring your free Google Gemini API key. Your audio goes straight to Google; there is no developer backend in between and no telemetry.</li>
+</ul>
+<h2>Coming to the Microsoft Store</h2>
+<p>Xtranslate 1.0 is currently in <strong>Microsoft Store certification</strong>. Once it passes, it will be a one-click install with automatic updates. Until then, you can build it from source or grab the code on GitHub.</p>
+<p><a class="cta" href="https://github.com/er-sunny-me/x-live-Translator">Get Xtranslate on GitHub →</a></p>
+<h2>Free and open source</h2>
+<p>Xtranslate is free and open source under GPLv3 — use it, change it, share it, keep your version open. Questions or feedback: <a href="mailto:hello@nexusbot.in">hello@nexusbot.in</a>. How your data is handled: <a href="/privacy">Privacy Policy</a>.</p>`,
+  }));
+}
+
 export function robotsTxt(origin) {
   return new Response(
     `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\n\nSitemap: ${origin}/sitemap.xml\n`,
@@ -262,7 +285,7 @@ export function robotsTxt(origin) {
 }
 
 export function sitemapXml(origin) {
-  const urls = ["/", "/about", "/privacy", "/terms"];
+  const urls = ["/", "/xtranslate", "/about", "/privacy", "/terms"];
   return new Response(
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
     + urls.map((u) => `  <url><loc>${origin}${u}</loc></url>`).join("\n")

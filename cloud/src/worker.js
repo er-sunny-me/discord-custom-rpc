@@ -11,7 +11,7 @@
 
 import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
-import { sharePage, shareNotFoundPage, privacyPage, termsPage, aboutPage, robotsTxt, sitemapXml } from "./pages.js";
+import { sharePage, shareNotFoundPage, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
 import { base64, copilot, limitedBytes } from "./copilot.js";
 export { CopilotQuota } from "./quota.js";
@@ -484,6 +484,7 @@ export default {
       if (path === "/privacy") return privacyPage(url.origin);
       if (path === "/terms") return termsPage(url.origin);
       if (path === "/about") return aboutPage(url.origin);
+      if (path === "/xtranslate") return xtranslatePage(url.origin);
       if (path === "/robots.txt") return robotsTxt(url.origin);
       if (path === "/sitemap.xml") return sitemapXml(url.origin);
       // Public share card. Opt-in only (default OFF): unknown names and

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { publicShareView, shareSlug, normalizeConfig } from "../src/lib.js";
-import { sharePage, shareNotFoundPage, privacyPage, termsPage, aboutPage, robotsTxt, sitemapXml } from "../src/pages.js";
+import { sharePage, shareNotFoundPage, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "../src/pages.js";
 import { DASHBOARD_HTML } from "../src/dashboard.js";
 
 const record = (over = {}) => ({
@@ -85,7 +85,7 @@ test("robots and sitemap point at the public pages", async () => {
   assert.match(robots, /Sitemap: https:\/\/nexusbot\.in\/sitemap\.xml/);
   assert.match(robots, /Disallow: \/api\//);
   const sitemap = await sitemapXml("https://nexusbot.in").text();
-  for (const path of ["/about", "/privacy", "/terms"])
+  for (const path of ["/xtranslate", "/about", "/privacy", "/terms"])
     assert.ok(sitemap.includes(`<loc>https://nexusbot.in${path}</loc>`));
 });
 
@@ -96,4 +96,15 @@ test("dashboard has share toggle, copy link, delete and footer links", () => {
   assert.match(DASHBOARD_HTML, /href="\/privacy"/);
   assert.match(DASHBOARD_HTML, /GPLv3/);
   assert.ok(!DASHBOARD_HTML.includes("Open source under MIT"));
+});
+
+test("xtranslate landing page is honest and linked", async () => {
+  const page = await xtranslatePage("https://nexusbot.in").text();
+  assert.match(page, /Xtranslate/);
+  assert.match(page, /Gemini Live/);
+  assert.match(page, /Microsoft Store certification/);
+  assert.match(page, /github\.com\/er-sunny-me\/x-live-Translator/);
+  assert.match(page, /hello@nexusbot\.in/);
+  assert.match(page, /href="\/privacy"/);
+  assert.match(DASHBOARD_HTML, /href="\/xtranslate"/);
 });
