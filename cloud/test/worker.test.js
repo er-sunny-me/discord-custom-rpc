@@ -21,7 +21,7 @@ function fixture(t) {
       }
     }
   };
-  const state = { deleteStatus:204 };
+  const state = { deleteStatus:204, postStatuses:[] };
   t.mock.method(globalThis, "fetch", async (url, init) => {
     if (url.endsWith("/oauth2/token"))
       return Response.json({ access_token:init.body.get("code"), refresh_token:"refresh", expires_in:3600 });
@@ -34,6 +34,8 @@ function fixture(t) {
       return new Response(null,{status:state.deleteStatus});
     }
     assert.ok(url.endsWith("/headless-sessions"));
+    const forced = state.postStatuses.shift();
+    if (forced) return new Response("discord boom",{status:forced});
     posts.push(body);
     return Response.json({activities:body.activities,token:body.token || "session-"+posts.length});
   });
@@ -95,7 +97,7 @@ test("Stop preserves the handle on network and HTTP errors and accepts already g
   }
   state.deleteStatus=404;
   assert.equal((await api("stop")).status,200);
-  assert.deepEqual(deletes,Array(4).fill("session-1"));
+  assert.deepEqual(deletes,Array(5).fill("session-1")); // 503 retried once
   assert.ok(!db.has("active:1"));
   const me=await (await api("me")).json();
   assert.equal(me.last_error,null);
@@ -129,7 +131,8 @@ test("Failed replacement never posts a second session before successful deletion
   assert.equal(posts.length,1);
   state.deleteStatus=204;
   assert.equal((await (await api("config",{name:"Workspace"})).json()).applied,true);
-  assert.deepEqual(deletes,["session-1","session-1"]);
+  // 503 delete is retried once (5xx), then the successful save deletes again.
+  assert.deepEqual(deletes,["session-1","session-1","session-1"]);
   assert.equal(posts.length,2);
 });
 
@@ -1203,4 +1206,40 @@ test("GitHub/Tetrio/JSR/WpTheme/OGS routes",async t=>{
   const og=await (await get("/api/ogs?user=anoek")).json();
   assert.equal(og.ogs.rating,1191);
   assert.equal((await get("/api/ogs?user=nope-xyz")).status,404);
+});
+
+test("New status while live restarts the elapsed timer at 00:00",async t=>{
+  const {login,posts}=fixture(t);
+  let now=Date.UTC(2026,11,16,4,0);
+  t.mock.method(Date,"now",()=>now);
+  const api=await login("91");
+  const start=await (await api("start",{name:"Old Game"})).json();
+  now+=15*3600_000+3*60_000; // 15h03 later, like X's ANANTA screenshot
+  const saved=await (await api("config",{name:"ANANTA",details:"Action, Adventure, RPG"})).json();
+  assert.equal(saved.applied,true);
+  assert.equal(saved.started_at,now);
+  assert.equal(posts.at(-1).activities[0].timestamps.start,String(now));
+  const me=await (await api("me")).json();
+  assert.equal(me.started_at,now);
+  // Saving the SAME status again must not restart the clock.
+  now+=60000;
+  const again=await (await api("config",{name:"ANANTA",details:"Action, Adventure, RPG"})).json();
+  assert.equal(again.started_at,now-60000);
+});
+
+test("Discord 500 on apply is retried once and never surfaces bare",async t=>{
+  const {login,state,posts}=fixture(t);
+  const api=await login("92");
+  await api("start",{name:"Studio"});
+  state.postStatuses=[500];
+  const saved=await (await api("config",{name:"ANANTA"})).json();
+  assert.equal(saved.applied,true);
+  assert.equal(saved.last_error,null);
+  assert.equal(posts.at(-1).activities[0].name,"ANANTA");
+  // Delete 500 also retries.
+  state.deleteStatus=500;
+  const stopped=await api("stop");
+  assert.equal(stopped.status,502); // second 500 still fails, clearly
+  state.deleteStatus=204;
+  assert.equal((await api("stop")).status,200);
 });

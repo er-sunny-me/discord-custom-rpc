@@ -198,3 +198,13 @@ test("quick settings parse locally: party, quiet, autostop, countdown, timer",as
   assert.deepEqual((await res.json()).plan.patch,{party_current:2,party_max:4});
   assert.equal(calls.length,0);
 });
+
+test("Transient Workers AI 500 is retried once and chat still answers",async()=>{
+  const {env,request}=fixture();
+  let tries=0;
+  env.AI.run=async()=>{ if(++tries===1)throw Error("500"); return {response:{reply:"Ready",action:"answer",patch:{}}}; };
+  const res=await request();
+  assert.equal(res.status,200);
+  assert.equal((await res.json()).plan.reply,"Ready");
+  assert.equal(tries,2);
+});

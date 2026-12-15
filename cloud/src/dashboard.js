@@ -433,7 +433,7 @@ async function api(path,opts){
   }
   const r=await fetch(path,opts);
   const d=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(new Error(d.error||(d.errors||[]).join("\\n")||r.status),{status:r.status});
+  if(!r.ok)throw Object.assign(new Error(d.error||(d.errors||[]).join("\\n")||("Server error ("+r.status+") — please try again in a moment.")),{status:r.status});
   return d;
 }
 function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
@@ -3643,6 +3643,7 @@ function setBusy(){
 }
 function syncResult(d){
   me.config_version=d.config_version??me.config_version;
+  if(d.started_at)me.started_at=d.started_at;
   me.active=d.active;
   me.quiet=!!d.quiet;
   me.last_error=d.last_error||null;

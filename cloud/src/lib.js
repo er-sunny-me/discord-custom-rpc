@@ -75,6 +75,25 @@ export const DEFAULT_CONFIG = {
 
 export const MAX_SCHEDULE = 20;
 
+/** Identity of what Discord shows. When this changes while live, it is a
+ * NEW status, so the elapsed timer restarts from 00:00 instead of
+ * carrying the old status's clock (X: ANANTA applied, timer showed
+ * 15:03:27 from the previous status). Settings that don't change the
+ * visible activity (quiet hours, autostop, schedule) are excluded. */
+export function activityIdentityKey(cfg) {
+  const c = cfg || {};
+  return JSON.stringify([
+    c.mode, c.type, c.platform, c.name, c.details, c.state,
+    c.large_image, c.large_text, c.small_image, c.small_text,
+    c.stream_url, c.party_current, c.party_max, c.buttons,
+    c.custom_status, c.rotator?.enabled ? c.rotator.entries : null,
+    c.spotify?.enabled ? ["spotify", c.spotify.fallback] : null,
+    c.playlist?.enabled
+      ? ["playlist", c.playlist.url, (c.playlist.tracks || []).length]
+      : null,
+  ]);
+}
+
 const MAX_TEXT = 128;
 const MAX_BUTTON_LABEL = 32;
 // Image fields accept an art-asset key ("logo") or a full https URL
@@ -1994,7 +2013,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.55.1" },
+        serverInfo: { name: "xyz-rpc", version: "2.55.2" },
       });
     case "ping":
       return reply({});

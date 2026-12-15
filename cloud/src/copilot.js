@@ -72,8 +72,10 @@ export async function copilot(request,env,id,record,path){
   // Fast path: clear button requests are parsed locally — instant, and
   // they don't burn AI quota or wait on the 70B model.
   if(!quota&&!voice&&!image){
-    const plan=parseButtonRequest(payload.message,payload.buttons)||parseGifRequest(payload.message)||parseSpotifyRequest(payload.message,payload.spotify)||parseQuickRequest(payload.message,payload.config);
-    if(plan)return json({plan});
+    try{
+      const plan=parseButtonRequest(payload.message,payload.buttons)||parseGifRequest(payload.message)||parseSpotifyRequest(payload.message,payload.spotify)||parseQuickRequest(payload.message,payload.config);
+      if(plan)return json({plan});
+    }catch{/* fast path must never 500 the chat; fall through to AI */}
   }
   let usage;
   try{
@@ -93,7 +95,13 @@ export async function copilot(request,env,id,record,path){
   }
   let output;
   try{output=await env.AI.run(voice?voiceModel:chatModel,payload.input);}
-  catch{return json({usage,error:"Cloudflare AI is unavailable. No changes were made."},502);}
+  catch{
+    // One retry: a transient Workers AI 5xx must not kill the chat.
+    try{
+      await new Promise(r=>setTimeout(r,900));
+      output=await env.AI.run(voice?voiceModel:chatModel,payload.input);
+    }catch{return json({usage,error:"Cloudflare AI is unavailable right now (500). No changes were made — try again in a moment."},502);}
+  }
   if(voice){
     const transcript=clean(output?.text);
     return transcript?json({usage,transcript}):json({usage,error:"No speech detected. Try again."},422);

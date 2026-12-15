@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.55.2 — 2026-12-16
+
+- **Fix: no more bare "500", and the timer restarts on a new status.**
+  Discord/Workers-AI 5xx errors are retried once automatically, and
+  any server error now answers with a clear message instead of a
+  naked "500" box. Applying a different status while live (Save &
+  Apply, Copilot Apply, profile switch, schedule switch) restarts
+  the elapsed timer from 00:00 instead of keeping the old status's
+  clock.
+
 ## v2.55.1 — 2026-12-16
 
 - **Fix: playlist import works with every link shape.** Single

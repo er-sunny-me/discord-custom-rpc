@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, parsePlaylistUrl, parseYouTubePlaylist, parseYouTubeVideo, parseSpotifyEmbed, normalizePlaylist, playlistNowPlaying, playlistActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject, parseSpigotResource, parseAudiusUser, parseINaturalistUser, parseOpenCollective, parsePuppetModule, parseGitHubUser, parseTetrioUser, parseJsrPackage, parseWordPressTheme, parseOgsPlayer } from "./lib.js";
+import { normalizeConfig, validateConfig, activityIdentityKey, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, parsePlaylistUrl, parseYouTubePlaylist, parseYouTubeVideo, parseSpotifyEmbed, normalizePlaylist, playlistNowPlaying, playlistActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject, parseSpigotResource, parseAudiusUser, parseINaturalistUser, parseOpenCollective, parsePuppetModule, parseGitHubUser, parseTetrioUser, parseJsrPackage, parseWordPressTheme, parseOgsPlayer } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -158,7 +158,19 @@ async function postOneSession(env, record, kind, activity) {
     headers: { Authorization: "Bearer " + record.tokens.access_token, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  let res = await doPost();
+  let res;
+  try { res = await doPost(); }
+  catch { // network blip: one retry before giving up
+    await new Promise((r) => setTimeout(r, 800));
+    res = await doPost();
+  }
+  // Discord 5xx is transient (X saw a bare "500" in the dashboard):
+  // retry once after a short wait instead of surfacing it.
+  if (res.status >= 500) {
+    await res.text().catch(() => "");
+    await new Promise((r) => setTimeout(r, 1200));
+    res = await doPost();
+  }
   if (res.status === 429) {
     const text = await res.text();
     const retrySec = parseRetryAfter(text, res.headers.get("Retry-After"));
@@ -300,11 +312,17 @@ async function applyStatus(env, id, record, forceReplace = false) {
 async function deleteOneSession(record, kind) {
   const [tokenKey, echoKey] = SESSION_KEYS[kind];
   if (!record[tokenKey]) return;
-  const res = await fetch(DISCORD_API + "/users/@me/headless-sessions/delete", {
+  const doDelete = () => fetch(DISCORD_API + "/users/@me/headless-sessions/delete", {
     method: "POST",
     headers: { Authorization: "Bearer " + record.tokens.access_token, "Content-Type": "application/json" },
     body: JSON.stringify({ token: record[tokenKey] }),
   });
+  let res = await doDelete();
+  if (res.status >= 500) { // transient Discord 5xx: one retry
+    await res.text().catch(() => "");
+    await new Promise((r) => setTimeout(r, 1200));
+    res = await doDelete();
+  }
   if (!res.ok && res.status !== 404) {
     const error = new Error("Discord could not clear the activity (" + res.status + "). Please retry.");
     error.status = res.status;
@@ -408,6 +426,14 @@ async function startPresence(env, id, record) {
     autostop_next: autostopDeadline(record.config, record.started_at, Date.now()) });
 }
 
+// A new visible status while live restarts the elapsed timer at
+// 00:00. Call BEFORE applyIfActive so Discord timestamps start now.
+function maybeResetTimer(record, prevConfig) {
+  if (record.active
+      && activityIdentityKey(prevConfig) !== activityIdentityKey(record.config))
+    record.started_at = Date.now();
+}
+
 // The model never calls this endpoint. The authenticated editor submits
 // a proposed change, previews it, then commits against the same revision.
 async function commitCopilot(request,env,id,record){
@@ -492,6 +518,7 @@ async function commitCopilot(request,env,id,record){
     }else{
       record.active=true;
       if(!wasActive)record.started_at=Date.now();
+      else maybeResetTimer(record,previous.config);
       await applyIfActive(env,id,record);
       if(record.last_error&&!wasActive&&!hasSession(record))record.active=false;
     }
@@ -578,8 +605,7 @@ async function fireWebhook(record, event) {
   } catch { return false; }
 }
 
-export default {
-  async fetch(request, env) {
+async function fetchHandler(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (/^\/art\/[a-f0-9-]{36}$/.test(path) && request.method==="GET") {
@@ -2273,17 +2299,19 @@ if (path === "/api/weather" && request.method === "GET") {
         if (JSON.stringify(cfg.profile_schedule)
             !== JSON.stringify(record.config?.profile_schedule || []))
           record.schedule_fired = null; // edited: catch up at next heartbeat
+        const prevConfig = record.config;
         record.config = cfg;
         record.config_updated_at = Date.now();
         const prevActive = !!record.active;
         if (starting) return startPresence(env, id, record);
+        maybeResetTimer(record, prevConfig);
         const { applied, retryAfter } = await applyIfActive(env, id, record);
         // Last-write-wins: if a newer save landed while we applied, keep it.
         const latestPut = await loadUser(env, id).catch(() => null);
         if (latestPut && isNewerConfig(latestPut, record)) {
           const merged = mergeHeartbeatRecord(record, latestPut).record;
           await saveUser(env, id, merged, prevActive);
-          return json({ ok: true, config: merged.config, config_version: merged.config_updated_at, applied, active: !!merged.active, quiet: !!merged.quiet,
+          return json({ ok: true, config: merged.config, config_version: merged.config_updated_at, applied, active: !!merged.active, quiet: !!merged.quiet, started_at: merged.started_at,
                         autostop_next: merged.active
                           ? autostopDeadline(merged.config, merged.started_at, Date.now())
                           : null,
@@ -2292,7 +2320,7 @@ if (path === "/api/weather" && request.method === "GET") {
         }
         if (applied) pushStatusHistory(record, "applied");
         await saveUser(env, id, record, prevActive);
-        return json({ ok: true, config: cfg, config_version: record.config_updated_at, applied, active: !!record.active, quiet: !!record.quiet,
+        return json({ ok: true, config: cfg, config_version: record.config_updated_at, applied, active: !!record.active, quiet: !!record.quiet, started_at: record.started_at,
                       autostop_next: record.active
                         ? autostopDeadline(cfg, record.started_at, Date.now())
                         : null,
@@ -2392,10 +2420,12 @@ if (path === "/api/weather" && request.method === "GET") {
         const profiles = normalizeProfiles(record.profiles);
         if (!(name in profiles)) return json({ error: "no such profile" }, 404);
         record.profiles = profiles;
+        const prevProfileConfig = record.config;
         // Manual switch must not delete the schedule; it fires again
         // at the next boundary, and until then this choice sticks.
         record.config = { ...profiles[name],
           profile_schedule: record.config?.profile_schedule || [] };
+        maybeResetTimer(record, prevProfileConfig);
         // A manual switch can land after the boundary but before cron.
         // Consume that boundary using the newly selected profile's timezone.
         record.schedule_fired = dueScheduleEntry(record.config, Date.now())?.key ?? null;
@@ -2407,6 +2437,7 @@ if (path === "/api/weather" && request.method === "GET") {
         await saveUser(env, id, record, prevActive);
         return json({ ok: true, config: record.config, config_version: record.config_updated_at, applied,
                       active: !!record.active, quiet: !!record.quiet, retry_after: retryAfter,
+                      started_at: record.started_at,
                       profiles: Object.keys(profiles),
                       last_error: record.last_error || null,
                       echoed: echoedOf(record), echoed_custom: record.last_echo_custom || null });
@@ -2451,7 +2482,9 @@ if (path === "/api/weather" && request.method === "GET") {
         catch { return json({ error: "backup file is not valid JSON" }, 400); }
         const result = parseBackup(parsed);
         if (result.errors) return json({ errors: result.errors }, 400);
+        const prevBackupConfig = record.config;
         record.config = result.config;
+        maybeResetTimer(record, prevBackupConfig);
         record.profiles = result.profiles;
         record.schedule_fired = null; // imported schedule catches up
         record.config_updated_at = Date.now();
@@ -2653,6 +2686,17 @@ if (path === "/api/weather" && request.method === "GET") {
     }
 
     return json({ error: "not found" }, 404);
+}
+
+export default {
+  // Never surface a bare Cloudflare 500 page: the dashboard showed
+  // just "500" with no reason. Always answer JSON with a clear error.
+  async fetch(request, env) {
+    try { return await fetchHandler(request, env); }
+    catch (e) {
+      return json({ error: "Server error (500) — please try again in a moment. "
+        + "Your saved status is safe." }, 500);
+    }
   },
 
   // Cron heartbeat: keep every active user's headless session alive,
@@ -2714,6 +2758,7 @@ if (path === "/api/weather" && request.method === "GET") {
         }
         const scheduleError = scheduleChanged && record.last_error?.startsWith("Profile schedule:")
           ? record.last_error : null;
+        if (scheduleChanged && !scheduleError) record.started_at = Date.now();
         record = await applyStatus(env, id, record, scheduleChanged && !scheduleError);
         record.quiet = false;
         record.last_error = scheduleError;

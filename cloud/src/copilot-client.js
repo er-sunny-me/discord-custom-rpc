@@ -74,7 +74,7 @@ async function aiRequest(route,body){
     body:body instanceof Blob?body:body?JSON.stringify(body):undefined});
   const data=await res.json().catch(()=>({}));
   if(data.usage){aiUsage=data.usage;aiDrawUsage()}
-  if(!res.ok)throw Error(data.error||data.errors?.join(" · ")||"Copilot is unavailable.");
+  if(!res.ok)throw Error(data.error||data.errors?.join(" · ")||("Copilot server error ("+res.status+") — please try again in a moment."));
   return data;
 }
 async function aiRefreshQuota(){
