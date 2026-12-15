@@ -171,10 +171,10 @@ Jikan/MyAnimeList API unreachable from VM — skipped, fake nahi.)
 76. **Hangar plugin downloads** real downloads + stars, slug or
     URL (v2.52.0).
 
-**Count: 76/50 shipped, live verify pending deploy** (v2.52.0,
-15 Dec 06:50 IST run; cloud 201 + python 230 tests pass.
-v2.51.0 marker 06:53 IST zero0.in par abhi nahi mila — deploy lag,
-agla run verify kare.)
+**Count: 76/50 live-verified** (v2.52.0 `91df558`, 15 Dec 06:58 IST
+`useDailymotionStatus` + v2.51 ka `useModrinthStatus` dono marker
+zero0.in par mile, zero0 + nexusbot dono 200, /api/health ok.
+Cloud 201 + python 230 tests pass.)
 
 ## Queue (next batches)
 
