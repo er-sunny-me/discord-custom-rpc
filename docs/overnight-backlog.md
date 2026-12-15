@@ -129,10 +129,20 @@ push + live verify. Count yahan badhta rahega.
 61. **Codeberg followers** public API, real followers +
     following, username or URL (v2.49.0).
 
-**Count: 61/50 live-verified** (v2.49.0 `6055c89`, 15 Dec 03:58 IST
-`useGitLabStatus` marker zero0.in par mila, zero0 + nexusbot dono
-200, /api/health ok; v2.48.0 bhi isi run me verify hua — 52-56
-confirm. Cloud 180 + python 230 tests pass.)
+62. **Discord server members** invite link/code, real members +
+    online, Join button (v2.50.0).
+63. **Open VSX downloads** real downloads + rating, namespace/name
+    or URL (v2.50.0).
+64. **Flathub installs** real total + last-day installs, app id
+    or URL (v2.50.0).
+65. **JetBrains plugin downloads** real downloads, id or URL
+    (v2.50.0).
+66. **AtCoder rating** real current/best rating + rated contests
+    (v2.50.0).
+
+**Count: 66/50 live-verified** (v2.50.0 `e2f978b`, 15 Dec 06:35 IST
+`useDiscordInviteStatus` marker zero0.in par mila, zero0 + nexusbot
+dono 200, /api/health ok. Cloud 187 + python 230 tests pass.)
 Target pura; 8 baje tak sirf asli 10/10.
 
 ## Queue (next batches)
