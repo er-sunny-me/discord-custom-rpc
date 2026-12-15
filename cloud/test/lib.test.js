@@ -4,7 +4,7 @@ import {
   validateActivity, validateConfig, normalizeConfig,
   pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, buildActivities, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
-  parseHHMM, parseSpotifyNowPlaying, spotifyActivity, parsePlaylistUrl, parseYouTubePlaylist, parseSpotifyEmbed, normalizePlaylist, playlistNowPlaying, playlistActivity, isQuietTime, nextQuietTransition, autostopDeadline,
+  parseHHMM, parseSpotifyNowPlaying, spotifyActivity, parsePlaylistUrl, parseYouTubePlaylist, parseYouTubeVideo, parseSpotifyEmbed, normalizePlaylist, playlistNowPlaying, playlistActivity, isQuietTime, nextQuietTransition, autostopDeadline,
   dueScheduleEntry, nextScheduleEntry, normalizeButtonLabel, activityEchoError,
   normalizeStatusHistory, pushStatusHistory, publicShareView,
   isApiTokenFormat, devStatusView, daysUntilDate, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, badgeMarkdown, normalizeShareTheme, shareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, avatarFrameCss,
@@ -1948,6 +1948,54 @@ test("playlist import: url parsing youtube + spotify", () => {
   assert.equal(parsePlaylistUrl("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M").id, "37i9dQZF1DXcBWIGoYBM5M");
   assert.equal(parsePlaylistUrl("https://example.com/playlist"), null);
   assert.equal(parsePlaylistUrl(""), null);
+  // single video / song shapes users actually paste
+  const vid = parsePlaylistUrl("https://youtu.be/NsJsGpVfT5Q?si=VJqQpzNSx1RcaED0");
+  assert.equal(vid.kind, "video"); assert.equal(vid.id, "NsJsGpVfT5Q");
+  assert.equal(parsePlaylistUrl("https://www.youtube.com/watch?v=NsJsGpVfT5Q").kind, "video");
+  assert.equal(parsePlaylistUrl("https://www.youtube.com/shorts/abc123XYZ_-").id, "abc123XYZ_-");
+  assert.equal(parsePlaylistUrl("https://music.youtube.com/watch?v=NsJsGpVfT5Q").kind, "video");
+  // watch + real list -> whole playlist; Mix list -> the video itself
+  assert.equal(parsePlaylistUrl(
+    "https://www.youtube.com/watch?v=NsJsGpVfT5Q&list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI").kind, "playlist");
+  assert.equal(parsePlaylistUrl(
+    "https://www.youtube.com/watch?v=NsJsGpVfT5Q&list=RDNsJsGpVfT5Q").kind, "video");
+  assert.equal(parsePlaylistUrl("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=x").kind, "track");
+  assert.equal(parsePlaylistUrl("https://open.spotify.com/intl-hi/album/4aawyAB9vmqN3uQ7FjRGTy").kind, "album");
+  assert.equal(parsePlaylistUrl("spotify:track:4uLU6hMCjMI75M1A2tKUQC").kind, "track");
+});
+
+test("playlist import: single youtube video loops itself, errors are clear", () => {
+  const data = { playabilityStatus: { status: "OK" }, videoDetails: {
+    videoId: "NsJsGpVfT5Q", title: "Chatpati playlist", author: "VibeForge",
+    lengthSeconds: "1348" } };
+  const html = "<script>var ytInitialPlayerResponse = "
+    + JSON.stringify(data) + ";var x=1;</script>";
+  const got = parseYouTubeVideo(html);
+  assert.equal(got.tracks.length, 1);
+  assert.equal(got.tracks[0].duration_ms, 1348000);
+  assert.equal(got.tracks[0].artist, "VibeForge");
+  const bad = parseYouTubeVideo("<script>var ytInitialPlayerResponse = "
+    + JSON.stringify({ playabilityStatus: { status: "LOGIN_REQUIRED",
+      reason: "This is a private video" },
+      videoDetails: { videoId: "x", title: "t", lengthSeconds: "10" } })
+    + ";</script>");
+  assert.match(bad.error, /private video/);
+  assert.ok(parseYouTubeVideo("<html></html>").error);
+});
+
+test("playlist import: spotify single track + album embed", () => {
+  const track = { props: { pageProps: { state: { data: { entity: {
+    type: "track", title: "Never Gonna Give You Up", duration: 213560,
+    uri: "spotify:track:4uLU6hMCjMI75M1A2tKUQC",
+    artists: [{ name: "Rick Astley" }],
+    visualIdentity: { image: [{ url: "https://i.scdn.co/image/big" }] },
+  } } } } } };
+  const got = parseSpotifyEmbed('<script id="__NEXT_DATA__">'
+    + JSON.stringify(track) + "</script>");
+  assert.equal(got.tracks.length, 1);
+  assert.equal(got.tracks[0].artist, "Rick Astley");
+  assert.equal(got.tracks[0].duration_ms, 213560);
+  assert.equal(got.tracks[0].art, "https://i.scdn.co/image/big");
 });
 
 test("playlist import: youtube page -> real tracks", () => {

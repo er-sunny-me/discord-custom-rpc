@@ -904,9 +904,10 @@ function renderDashboard(){
     +'<label class="switch-lbl"><input type="checkbox" id="f_spotify_btn" '+(cfg.spotify?.show_button!==false?"checked":"")+' onchange="onEdit()"> Listen on Spotify button</label></div>'
     +'</div>'
     +'<div class="subcard" style="margin-top:14px"><div class="subcard-head"><span class="subcard-title">Playlist playback — YouTube / Spotify import</span><span class="subcard-hint">Real songs, one by one, with progress</span></div>'
-    +'<p class="subcard-hint">Paste a public YouTube or Spotify playlist link. Real songs are imported with artist, cover and exact length, then your status plays them one by one like real playback — progress bar, next song on time, loops forever.</p>'
-    +'<div class="chips" style="margin-top:10px"><input aria-label="Playlist link" id="f_playlist_url" placeholder="https://www.youtube.com/playlist?list=… or https://open.spotify.com/playlist/…" value="'+esc(cfg.playlist?.url||"")+'" style="max-width:460px;flex:1">'
-    +'<button type="button" class="btn sm" onclick="importPlaylist()">Import playlist</button></div>'
+    +'<p class="subcard-hint">Paste any public YouTube or Spotify link — playlist, album, song, or a single video. Real songs are imported with artist, cover and exact length, then your status plays them one by one like real playback — progress bar, next song on time, loops forever. A single video/song loops itself.</p>'
+    +'<div class="chips" style="margin-top:10px"><input aria-label="Playlist link" id="f_playlist_url" placeholder="youtu.be/… · youtube.com/playlist?list=… · open.spotify.com/track/…" value="'+esc(cfg.playlist?.url||"")+'" style="max-width:460px;flex:1">'
+    +'<button type="button" class="btn sm" onclick="importPlaylist()">Import</button></div>'
+    +'<div id="playlist_msg" class="subcard-hint" style="margin-top:8px" role="status"></div>'
     +(cfg.playlist?.tracks?.length
       ?'<div class="subcard-hint" style="margin-top:12px"><b>'+esc(cfg.playlist.name||"Playlist")+'</b> · '+cfg.playlist.tracks.length+' songs · '+(cfg.playlist.provider==="youtube"?"YouTube":"Spotify")+'</div>'
        +'<div id="playlist_now" class="subcard-hint" style="margin-top:6px">'+esc(playlistNowText())+'</div>'
@@ -2023,19 +2024,24 @@ function playlistNowText(){
   for(const t of p.tracks){if(el<t.duration_ms)return "▶ Now: "+t.title+(t.artist?" — "+t.artist:"")+" ("+fmtTrackDur(el)+" / "+fmtTrackDur(t.duration_ms)+")";el-=t.duration_ms}
   return "";
 }
+function playlistMsg(text,ok){
+  const el=document.getElementById("playlist_msg");
+  if(el){el.textContent=text;el.style.color=ok?"":"#ff8a8a"}
+  toast(text,ok);
+}
 async function importPlaylist(){
   const url=document.getElementById("f_playlist_url")?.value?.trim();
-  if(!url){showMsg("Paste a YouTube or Spotify playlist link first.");return}
-  showMsg("Importing real songs…");
+  if(!url){playlistMsg("Paste a YouTube or Spotify link first — playlist, album, song or single video.");return}
+  playlistMsg("Importing real songs…",true);
   try{
     const r=await api("/api/playlist/import",{method:"POST",body:JSON.stringify({url})});
     me.config.playlist=r.playlist;renderDashboard();switchTab("spotify");
-    showMsg("Imported "+r.playlist.tracks.length+" songs. Press Start and it plays one by one.");
-  }catch(e){showMsg(e.message||"Import failed. Is the playlist public?")}
+    playlistMsg("Imported "+r.playlist.tracks.length+" song"+(r.playlist.tracks.length===1?"":"s")+". Press Start and it plays one by one.",true);
+  }catch(e){playlistMsg("Import failed: "+(e.message||"unknown error"))}
 }
 async function disconnectSpotify(){
   try{await api("/api/spotify/disconnect",{method:"POST"});me.spotify={configured:me.spotify?.configured,connected:false};renderDashboard();switchTab("spotify")}
-  catch(e){showMsg(e.message||"Could not disconnect Spotify.")}
+  catch(e){toast(e.message||"Could not disconnect Spotify.")}
 }
 function collect(){
   const v=id=>(document.getElementById(id)?.value||"").trim();

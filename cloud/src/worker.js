@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, parsePlaylistUrl, parseYouTubePlaylist, parseSpotifyEmbed, normalizePlaylist, playlistNowPlaying, playlistActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject, parseSpigotResource, parseAudiusUser, parseINaturalistUser, parseOpenCollective, parsePuppetModule, parseGitHubUser, parseTetrioUser, parseJsrPackage, parseWordPressTheme, parseOgsPlayer } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, parsePlaylistUrl, parseYouTubePlaylist, parseYouTubeVideo, parseSpotifyEmbed, normalizePlaylist, playlistNowPlaying, playlistActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject, parseSpigotResource, parseAudiusUser, parseINaturalistUser, parseOpenCollective, parsePuppetModule, parseGitHubUser, parseTetrioUser, parseJsrPackage, parseWordPressTheme, parseOgsPlayer } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -2581,7 +2581,8 @@ if (path === "/api/weather" && request.method === "GET") {
         const body = await request.json().catch(() => ({}));
         const parsed = parsePlaylistUrl(body.url);
         if (!parsed)
-          return json({ error: "Paste a public YouTube or Spotify playlist link." }, 400);
+          return json({ error: "That link is not recognized. Paste a YouTube "
+            + "or Spotify playlist, album, song or video link." }, 400);
         let html = "";
         try {
           const res = await fetch(parsed.fetchUrl, { headers: {
@@ -2589,13 +2590,20 @@ if (path === "/api/weather" && request.method === "GET") {
             "Accept-Language": "en-US,en;q=0.9" } });
           if (!res.ok) throw new Error("fetch " + res.status);
           html = await res.text();
-        } catch {
-          return json({ error: "Could not load that playlist. Make sure it is public and try again." }, 502);
+        } catch (e) {
+          return json({ error: "Could not load that link ("
+            + (e?.message || "network error") + "). Check it opens in your "
+            + "browser, make sure it is public, and try again." }, 502);
         }
-        const got = parsed.provider === "youtube"
-          ? parseYouTubePlaylist(html) : parseSpotifyEmbed(html);
+        const got = parsed.provider === "spotify"
+          ? parseSpotifyEmbed(html)
+          : parsed.kind === "video"
+            ? parseYouTubeVideo(html) : parseYouTubePlaylist(html);
+        if (got?.error) return json({ error: got.error }, 422);
         if (!got?.tracks?.length)
-          return json({ error: "No songs found. The playlist may be private or empty." }, 422);
+          return json({ error: "No songs found at that link. It may be "
+            + "private, empty, or region-locked — open it in your browser "
+            + "to check, then try again." }, 422);
         const playlist = normalizePlaylist({ enabled: true,
           provider: parsed.provider, url: String(body.url).trim(),
           name: got.name, anchor_ms: Date.now(), shuffle: !!body.shuffle,

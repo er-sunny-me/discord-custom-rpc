@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.55.1 — 2026-12-16
+
+- **Fix: playlist import works with every link shape.** Single
+  YouTube videos (youtu.be, watch, Shorts, live), Spotify tracks and
+  albums now import too — a single song/video loops itself. Also
+  fixed the Import button silently doing nothing, and import errors
+  now show the real reason on screen.
+
 ## v2.55.0 — 2026-12-16
 
 - **Playlist playback — YouTube / Spotify import.** Paste a public

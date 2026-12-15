@@ -1532,12 +1532,12 @@ export function normalizePlaylist(input) {
   const p = input && typeof input === "object" ? input : {};
   const tracks = (Array.isArray(p.tracks) ? p.tracks : [])
     .filter((t) => t && String(t.title || "").trim()
-      && Number(t.duration_ms) >= 10000)
+      && Number(t.duration_ms) >= 3000)
     .slice(0, MAX_PLAYLIST_TRACKS)
     .map((t) => ({
       title: String(t.title).trim().slice(0, MAX_TEXT),
       artist: String(t.artist || "").trim().slice(0, MAX_TEXT),
-      duration_ms: Math.min(3600000, Math.floor(Number(t.duration_ms))),
+      duration_ms: Math.min(4 * 3600000, Math.floor(Number(t.duration_ms))),
       art: isHttpUrl(t.art) ? String(t.art).slice(0, MAX_IMAGE) : "",
       url: isHttpUrl(t.url) ? String(t.url).slice(0, MAX_IMAGE) : "",
     }));
@@ -1553,29 +1553,87 @@ export function normalizePlaylist(input) {
   };
 }
 
-/** Playlist link -> { provider, id, fetchUrl } or null. Accepts
- * youtube.com/playlist?list=, watch?v=&list=, music.youtube.com,
- * open.spotify.com/playlist/<id> (intl- prefix ok), spotify:playlist:. */
+/** Music link -> { provider, kind, id, fetchUrl } or null. Accepts
+ * every shape users actually paste: YouTube playlist (list=), single
+ * video (youtu.be/<id>, watch?v=, shorts/, live/, embed/,
+ * music.youtube.com), Spotify playlist / album / track (intl- prefix
+ * ok) and spotify: URIs. A watch link with a real list= imports the
+ * whole playlist; a Mix list (RD…) has no playlist page, so the
+ * single video itself loops. */
 export function parsePlaylistUrl(raw) {
   const s = String(raw || "").trim();
-  const spUri = s.match(/^spotify:playlist:([A-Za-z0-9]{10,40})$/);
-  if (spUri) return { provider: "spotify", id: spUri[1],
-    fetchUrl: "https://open.spotify.com/embed/playlist/" + spUri[1] };
+  const spUri = s.match(/^spotify:(playlist|album|track):([A-Za-z0-9]{10,40})$/);
+  if (spUri) return { provider: "spotify", kind: spUri[1], id: spUri[2],
+    fetchUrl: "https://open.spotify.com/embed/" + spUri[1] + "/" + spUri[2] };
   let u; try { u = new URL(s); } catch { return null; }
   const host = u.hostname.toLowerCase();
   if (/(^|\.)spotify\.com$/.test(host)) {
-    const m = u.pathname.match(/\/(?:intl-[a-z-]+\/)?playlist\/([A-Za-z0-9]{10,40})/);
-    if (m) return { provider: "spotify", id: m[1],
-      fetchUrl: "https://open.spotify.com/embed/playlist/" + m[1] };
+    const m = u.pathname.match(
+      /\/(?:intl-[a-z-]+\/)?(playlist|album|track)\/([A-Za-z0-9]{10,40})/);
+    if (m) return { provider: "spotify", kind: m[1], id: m[2],
+      fetchUrl: "https://open.spotify.com/embed/" + m[1] + "/" + m[2] };
     return null;
   }
-  if (/(^|\.)youtube\.com$/.test(host) || host === "youtu.be") {
+  if (/(^|\.)youtube\.com$/.test(host) || host === "youtu.be"
+      || host === "youtube-nocookie.com") {
     const list = u.searchParams.get("list") || "";
-    if (/^[A-Za-z0-9_-]{10,60}$/.test(list))
-      return { provider: "youtube", id: list,
+    if (/^[A-Za-z0-9_-]{10,60}$/.test(list) && !/^RD/.test(list))
+      return { provider: "youtube", kind: "playlist", id: list,
         fetchUrl: "https://www.youtube.com/playlist?list=" + list };
+    let vid = "";
+    if (host === "youtu.be") vid = u.pathname.split("/")[1] || "";
+    else if (u.pathname === "/watch") vid = u.searchParams.get("v") || "";
+    else vid = u.pathname.match(/^\/(?:shorts|live|embed|v)\/([\w-]{6,20})/)?.[1] || "";
+    if (/^[\w-]{6,20}$/.test(vid))
+      return { provider: "youtube", kind: "video", id: vid,
+        fetchUrl: "https://www.youtube.com/watch?v=" + vid };
   }
   return null;
+}
+
+/** Balanced-brace JSON object starting at the first "{" at/after idx. */
+function extractJsonObject(text, idx) {
+  const start = text.indexOf("{", idx);
+  if (start < 0) return null;
+  let depth = 0, inStr = false, esc = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') inStr = true;
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) {
+      try { return JSON.parse(text.slice(start, i + 1)); }
+      catch { return null; }
+    }
+  }
+  return null;
+}
+
+/** Single YouTube video page -> { name, tracks:[one] } looping that
+ * video, or { error } with YouTube's own reason (private, removed…). */
+export function parseYouTubeVideo(html) {
+  const text = String(html || "");
+  const at = text.indexOf("ytInitialPlayerResponse");
+  const data = at >= 0 ? extractJsonObject(text, at) : null;
+  const v = data?.videoDetails;
+  if (!v?.videoId || !v.title)
+    return { error: "Could not read that video. It may be private or removed." };
+  const status = data.playabilityStatus?.status;
+  if (status && status !== "OK")
+    return { error: "YouTube says this video is not playable: "
+      + (data.playabilityStatus?.reason || status) };
+  const secs = Number(v.lengthSeconds) || 0;
+  if (secs < 3)
+    return { error: "That looks like a live stream with no fixed length, "
+      + "so it cannot loop as a song." };
+  return { name: String(v.title).slice(0, MAX_TEXT), tracks: [{
+    title: String(v.title), artist: String(v.author || ""),
+    duration_ms: secs * 1000,
+    art: "https://i.ytimg.com/vi/" + v.videoId + "/hqdefault.jpg",
+    url: "https://www.youtube.com/watch?v=" + v.videoId }] };
 }
 
 function* walkJson(o) {
@@ -1637,8 +1695,25 @@ export function parseSpotifyEmbed(html) {
   let entity = null;
   for (const node of walkJson(data))
     if (Array.isArray(node.trackList) && node.trackList.length) { entity = node; break; }
-  if (!entity) return null;
-  const cover = entity.coverArt?.sources?.[0]?.url || "";
+  if (!entity) {
+    // Single-track embed: no trackList, the entity IS the song.
+    for (const node of walkJson(data))
+      if (node.type === "track" && node.title && Number(node.duration) >= 3000) {
+        const id = String(node.uri || "").match(/^spotify:track:([A-Za-z0-9]+)$/)?.[1];
+        const imgs = node.visualIdentity?.image || [];
+        return { name: String(node.title).slice(0, MAX_TEXT), tracks: [{
+          title: String(node.title),
+          artist: (node.artists || []).map((a) => a?.name).filter(Boolean)
+            .join(", ") || String(node.subtitle || ""),
+          duration_ms: Number(node.duration),
+          art: node.coverArt?.sources?.[0]?.url
+            || imgs[imgs.length - 1]?.url || "",
+          url: id ? "https://open.spotify.com/track/" + id : "" }] };
+      }
+    return null;
+  }
+  const cover = entity.coverArt?.sources?.[0]?.url
+    || entity.visualIdentity?.image?.at(-1)?.url || "";
   const tracks = [];
   for (const t of entity.trackList) {
     const id = String(t.uri || "").match(/^spotify:track:([A-Za-z0-9]+)$/)?.[1];
@@ -1919,7 +1994,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.55.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.55.1" },
       });
     case "ping":
       return reply({});
