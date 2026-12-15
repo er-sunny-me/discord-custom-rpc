@@ -25,6 +25,8 @@ import {
   parsePubDevScore, parseTerraformModule, parseHangarProject,
   parseSpigotResource, parseAudiusUser, parseINaturalistUser,
   parseOpenCollective, parsePuppetModule,
+  parseGitHubUser, parseTetrioUser, parseJsrPackage,
+  parseWordPressTheme, parseOgsPlayer,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1873,4 +1875,57 @@ test("parsePuppetModule downloads/followers, bad -> null", () => {
     "https://forge.puppet.com/modules/puppetlabs/stdlib");
   assert.equal(parsePuppetModule({ slug: "x" }), null);
   assert.equal(parsePuppetModule(null), null);
+});
+
+test("parseGitHubUser followers/repos, bad -> null", () => {
+  const g = parseGitHubUser({ login: "er-sunny-me", name: null,
+    followers: 4, following: 1, public_repos: 15,
+    avatar_url: "https://avatars.githubusercontent.com/u/1?v=4" });
+  assert.equal(g.followers, 4);
+  assert.equal(g.repos, 15);
+  assert.equal(g.url, "https://github.com/er-sunny-me");
+  assert.equal(parseGitHubUser({ login: "x" }), null);
+  assert.equal(parseGitHubUser(null), null);
+});
+
+test("parseTetrioUser xp/games, bad -> null", () => {
+  const t = parseTetrioUser({ success: true, data: {
+    _id: "abc", username: "osk", xp: 1525202.49,
+    gamesplayed: 1936, gameswon: 240, avatar_revision: 123 } });
+  assert.equal(t.xp, 1525202);
+  assert.equal(t.gamesWon, 240);
+  assert.equal(t.url, "https://ch.tetr.io/u/osk");
+  assert.equal(parseTetrioUser({ data: { username: "x" } }), null);
+  assert.equal(parseTetrioUser(null), null);
+});
+
+test("parseJsrPackage score/dependents, bad -> null", () => {
+  const j = parseJsrPackage({ scope: "std", name: "path", score: 92,
+    dependentCount: 1234, versionCount: 50, latestVersion: "1.0.0" });
+  assert.equal(j.dependents, 1234);
+  assert.equal(j.url, "https://jsr.io/@std/path");
+  assert.equal(parseJsrPackage({ scope: "std", name: "x" }), null);
+  assert.equal(parseJsrPackage(null), null);
+});
+
+test("parseWordPressTheme installs, bad -> null", () => {
+  const t = parseWordPressTheme({ slug: "astra", name: "Astra",
+    active_installs: 1000000, downloaded: 28240343, rating: 98,
+    version: "4.14.4",
+    screenshot_url: "https://example.com/s.png" });
+  assert.equal(t.activeInstalls, 1000000);
+  assert.equal(t.url, "https://wordpress.org/themes/astra/");
+  assert.equal(parseWordPressTheme({ slug: "x" }), null);
+  assert.equal(parseWordPressTheme(null), null);
+});
+
+test("parseOgsPlayer rating, bad -> null", () => {
+  const o = parseOgsPlayer({ results: [{ id: 1, username: "anoek",
+    icon: "https://example.com/i.png",
+    ratings: { overall: { rating: 1191.35, deviation: 62.88 } } }] });
+  assert.equal(o.rating, 1191);
+  assert.equal(o.deviation, 63);
+  assert.equal(o.url, "https://online-go.com/player/1/anoek");
+  assert.equal(parseOgsPlayer({ results: [] }), null);
+  assert.equal(parseOgsPlayer(null), null);
 });

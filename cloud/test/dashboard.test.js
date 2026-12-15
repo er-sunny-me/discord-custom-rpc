@@ -243,3 +243,12 @@ test("spigot, audius, inaturalist, opencollective, puppet ship",()=>{
     /Puppet Forge downloads/,/usePuppetStatus/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("github, tetrio, jsr, wp-theme, ogs ship",()=>{
+  for(const marker of [/GitHub followers/,/useGitHubUserStatus/,
+    /TETR\.IO XP/,/useTetrioStatus/,
+    /JSR package score/,/useJsrStatus/,
+    /WordPress theme installs/,/useWpThemeStatus/,
+    /OGS Go rating/,/useOgsStatus/])
+    assert.match(DASHBOARD_HTML,marker);
+});

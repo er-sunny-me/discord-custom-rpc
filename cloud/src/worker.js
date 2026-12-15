@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject, parseSpigotResource, parseAudiusUser, parseINaturalistUser, parseOpenCollective, parsePuppetModule } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject, parseSpigotResource, parseAudiusUser, parseINaturalistUser, parseOpenCollective, parsePuppetModule, parseGitHubUser, parseTetrioUser, parseJsrPackage, parseWordPressTheme, parseOgsPlayer } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -2067,6 +2067,125 @@ if (path === "/api/weather" && request.method === "GET") {
         if (!puppet)
           return json({ error: "Module not found on Puppet Forge." }, 404);
         return json({ puppet });
+      }
+
+
+      if (path === "/api/github-user" && request.method === "GET") {
+        // Real GitHub followers/repos (public API, no key).
+        // Accepts a username or a github.com URL.
+        const user = (url.searchParams.get("user") || "").trim()
+          .replace(/^https?:\/\/(www\.)?github\.com\//i, "")
+          .replace(/[/?#].*$/, "").replace(/^@/, "");
+        if (!/^[A-Za-z0-9-]{1,39}$/.test(user))
+          return json({ error: "Enter a GitHub username or URL." }, 400);
+        const r = await fetch("https://api.github.com/users/"
+          + encodeURIComponent(user),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)",
+              Accept: "application/vnd.github+json" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "User not found on GitHub." }, 404);
+        if (!r?.ok)
+          return json({ error: "GitHub lookup unavailable right now." }, 502);
+        const github = parseGitHubUser(await r.json().catch(() => null));
+        if (!github)
+          return json({ error: "User not found on GitHub." }, 404);
+        return json({ github });
+      }
+
+      if (path === "/api/tetrio" && request.method === "GET") {
+        // Real TETR.IO XP/games (public API, no key).
+        // Accepts a username or a ch.tetr.io URL.
+        const user = (url.searchParams.get("user") || "").trim()
+          .replace(/^https?:\/\/ch\.tetr\.io\/u\//i, "")
+          .replace(/[/?#].*$/, "").toLowerCase();
+        if (!/^[a-z0-9_-]{1,64}$/.test(user))
+          return json({ error: "Enter a TETR.IO username or URL." }, 400);
+        const r = await fetch("https://ch.tetr.io/api/users/"
+          + encodeURIComponent(user),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "User not found on TETR.IO." }, 404);
+        if (!r?.ok)
+          return json({ error: "TETR.IO lookup unavailable right now." }, 502);
+        const tetrio = parseTetrioUser(await r.json().catch(() => null));
+        if (!tetrio)
+          return json({ error: "User not found on TETR.IO." }, 404);
+        return json({ tetrio });
+      }
+
+      if (path === "/api/jsr" && request.method === "GET") {
+        // Real JSR package score/dependents (public API, no key).
+        // Accepts @scope/name or a jsr.io URL.
+        const pkg = (url.searchParams.get("package") || "").trim()
+          .replace(/^https?:\/\/jsr\.io\//i, "")
+          .replace(/[?#].*$/, "").replace(/\/+$/, "");
+        const m = pkg.match(/^@([a-z0-9_-]+)\/([a-z0-9_-]+)$/i);
+        if (!m)
+          return json({ error: "Enter a JSR package as @scope/name or a jsr.io URL." }, 400);
+        const r = await fetch("https://api.jsr.io/scopes/"
+          + encodeURIComponent(m[1].toLowerCase()) + "/packages/"
+          + encodeURIComponent(m[2].toLowerCase()),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Package not found on JSR." }, 404);
+        if (!r?.ok)
+          return json({ error: "JSR lookup unavailable right now." }, 502);
+        const jsr = parseJsrPackage(await r.json().catch(() => null));
+        if (!jsr)
+          return json({ error: "Package not found on JSR." }, 404);
+        return json({ jsr });
+      }
+
+      if (path === "/api/wp-theme" && request.method === "GET") {
+        // Real WordPress.org theme installs (public API, no key).
+        // Accepts a theme slug or a wordpress.org/themes URL.
+        const slug = (url.searchParams.get("theme") || "").trim()
+          .replace(/^https?:\/\/wordpress\.org\/themes\//i, "")
+          .replace(/[/?#].*$/, "").toLowerCase();
+        if (!/^[a-z0-9_-]{1,128}$/.test(slug))
+          return json({ error: "Enter a WordPress theme slug or URL." }, 400);
+        const r = await fetch("https://api.wordpress.org/themes/info/1.2/"
+          + "?action=theme_information&request%5Bslug%5D="
+          + encodeURIComponent(slug)
+          + "&request%5Bfields%5D%5Bactive_installs%5D=1"
+          + "&request%5Bfields%5D%5Bdownloaded%5D=1",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (!r?.ok)
+          return json({ error: "WordPress lookup unavailable right now." }, 502);
+        const theme = parseWordPressTheme(
+          await r.json().catch(() => null));
+        if (!theme)
+          return json({ error: "Theme not found on WordPress.org." }, 404);
+        return json({ theme });
+      }
+
+      if (path === "/api/ogs" && request.method === "GET") {
+        // Real Online Go Server rating (public API, no key).
+        // Accepts a username or an online-go.com URL.
+        const user = (url.searchParams.get("user") || "").trim()
+          .replace(/^https?:\/\/(www\.)?online-go\.com\/player\/\d+\//i, "")
+          .replace(/[/?#].*$/, "");
+        if (!/^[A-Za-z0-9_.-]{1,64}$/.test(user))
+          return json({ error: "Enter an OGS username or profile URL." }, 400);
+        const r = await fetch("https://online-go.com/api/v1/players?username="
+          + encodeURIComponent(user),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (!r?.ok)
+          return json({ error: "OGS lookup unavailable right now." }, 502);
+        const ogs = parseOgsPlayer(await r.json().catch(() => null));
+        if (!ogs)
+          return json({ error: "Player not found on OGS." }, 404);
+        return json({ ogs });
       }
 
       if (path === "/api/city" && request.method === "GET") {

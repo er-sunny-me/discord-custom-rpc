@@ -1269,6 +1269,36 @@ function renderDashboard(){
     +'<input aria-label="Puppet Forge downloads" id="f_puppet_module" placeholder="owner-module or forge.puppet.com URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')usePuppetStatus()">'
     +'<button type="button" class="btn ghost sm" onclick="usePuppetStatus()">Use download count</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">GitHub followers</span></div>'
+    +'<div class="subcard-hint">Your real GitHub follower and repository counts.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="GitHub followers" id="f_github_user" placeholder="GitHub username or github.com URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useGitHubUserStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useGitHubUserStatus()">Use my GitHub</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">TETR.IO XP</span></div>'
+    +'<div class="subcard-hint">Your real TETR.IO XP and games played.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="TETR.IO XP" id="f_tetrio_user" placeholder="TETR.IO username or ch.tetr.io URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useTetrioStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useTetrioStatus()">Use my TETR.IO</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">JSR package score</span></div>'
+    +'<div class="subcard-hint">Real score and dependents for your JSR package.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="JSR package score" id="f_jsr_package" placeholder="@scope/name or jsr.io URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useJsrStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useJsrStatus()">Use package score</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">WordPress theme installs</span></div>'
+    +'<div class="subcard-hint">Real active installs for your WordPress.org theme.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="WordPress theme installs" id="f_wptheme_slug" placeholder="Theme slug or wordpress.org/themes URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useWpThemeStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useWpThemeStatus()">Use install count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">OGS Go rating</span></div>'
+    +'<div class="subcard-hint">Your real Online Go Server rating.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="OGS Go rating" id="f_ogs_user" placeholder="OGS username or profile URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useOgsStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useOgsStatus()">Use my rating</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -3310,6 +3340,85 @@ async function usePuppetStatus(){
     setField("f_btn1","Puppet Forge"); setField("f_btn1u",p.url);
     markDirty(true); preview();
     toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useGitHubUserStatus(){
+  const user=($("#f_github_user")?.value||"").trim();
+  if(!user){ toast("Enter your GitHub username first",false); return; }
+  try{
+    const d=await api("/api/github-user?user="+encodeURIComponent(user));
+    const g=d.github;
+    setType("playing");
+    setField("f_name",g.name);
+    setField("f_details",g.followers.toLocaleString()+" followers on GitHub");
+    setField("f_state",g.repos.toLocaleString()+" public repos · "+g.following.toLocaleString()+" following");
+    if(g.avatar) setField("f_large",g.avatar);
+    setField("f_btn1","GitHub"); setField("f_btn1u",g.url);
+    markDirty(true); preview();
+    toast("GitHub set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useTetrioStatus(){
+  const user=($("#f_tetrio_user")?.value||"").trim();
+  if(!user){ toast("Enter your TETR.IO username first",false); return; }
+  try{
+    const d=await api("/api/tetrio?user="+encodeURIComponent(user));
+    const t=d.tetrio;
+    setType("playing");
+    setField("f_name","TETR.IO");
+    setField("f_details",t.xp.toLocaleString()+" XP");
+    setField("f_state",t.gamesPlayed.toLocaleString()+" games played · "+t.gamesWon.toLocaleString()+" won");
+    if(t.avatar) setField("f_large",t.avatar);
+    setField("f_btn1","TETR.IO"); setField("f_btn1u",t.url);
+    markDirty(true); preview();
+    toast("TETR.IO set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useJsrStatus(){
+  const pkg=($("#f_jsr_package")?.value||"").trim();
+  if(!pkg){ toast("Enter your JSR package first",false); return; }
+  try{
+    const d=await api("/api/jsr?package="+encodeURIComponent(pkg));
+    const j=d.jsr;
+    setType("playing");
+    setField("f_name","@"+j.scope+"/"+j.name);
+    setField("f_details",j.score+" score on JSR");
+    setField("f_state",j.dependents.toLocaleString()+" dependents"+(j.latestVersion?" · v"+j.latestVersion:""));
+    setField("f_btn1","JSR"); setField("f_btn1u",j.url);
+    markDirty(true); preview();
+    toast("Package score set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useWpThemeStatus(){
+  const theme=($("#f_wptheme_slug")?.value||"").trim();
+  if(!theme){ toast("Enter your WordPress theme first",false); return; }
+  try{
+    const d=await api("/api/wp-theme?theme="+encodeURIComponent(theme));
+    const t=d.theme;
+    setType("playing");
+    setField("f_name",t.name);
+    setField("f_details",t.activeInstalls.toLocaleString()+"+ active installs");
+    setField("f_state",t.downloaded.toLocaleString()+" downloads on WordPress.org"+(t.rating?" · "+t.rating+" rating":""));
+    if(t.screenshot) setField("f_large",t.screenshot);
+    setField("f_btn1","WordPress.org"); setField("f_btn1u",t.url);
+    markDirty(true); preview();
+    toast("Install count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useOgsStatus(){
+  const user=($("#f_ogs_user")?.value||"").trim();
+  if(!user){ toast("Enter your OGS username first",false); return; }
+  try{
+    const d=await api("/api/ogs?user="+encodeURIComponent(user));
+    const o=d.ogs;
+    setType("playing");
+    setField("f_name","Online Go");
+    setField("f_details",o.rating.toLocaleString()+" rating on OGS");
+    setField("f_state","±"+o.deviation+" deviation");
+    if(o.avatar) setField("f_large",o.avatar);
+    setField("f_btn1","OGS"); setField("f_btn1u",o.url);
+    markDirty(true); preview();
+    toast("Rating set — press Start or Save",true);
   }catch(e){ toast(e.message,false); }
 }
 async function importBackupUrl(){

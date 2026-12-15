@@ -1144,3 +1144,63 @@ test("Spigot/Audius/iNaturalist/OpenCollective/Puppet routes",async t=>{
   assert.equal((await get("/api/puppet?module=nope-nope")).status,404);
   assert.equal((await get("/api/puppet?module=onlyone")).status,400);
 });
+
+test("GitHub/Tetrio/JSR/WpTheme/OGS routes",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("15");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("api.github.com/users/"))
+      return url.endsWith("/er-sunny-me")
+        ? Response.json({login:"er-sunny-me",followers:4,following:1,
+            public_repos:15})
+        : Response.json({message:"Not Found"},{status:404});
+    if(url.includes("ch.tetr.io/api/users/"))
+      return url.endsWith("/osk")
+        ? Response.json({success:true,data:{_id:"abc",username:"osk",
+            xp:1525202.49,gamesplayed:1936,gameswon:240,
+            avatar_revision:123}})
+        : Response.json({success:false},{status:404});
+    if(url.includes("api.jsr.io/scopes/"))
+      return url.endsWith("/std/packages/path")
+        ? Response.json({scope:"std",name:"path",score:92,
+            dependentCount:1234,versionCount:50,
+            latestVersion:"1.0.0"})
+        : Response.json({code:"packageNotFound"},{status:404});
+    if(url.includes("api.wordpress.org/themes/"))
+      return url.includes("slug%5D=astra")
+        ? Response.json({slug:"astra",name:"Astra",
+            active_installs:1000000,downloaded:28240343,rating:98})
+        : Response.json(false);
+    if(url.includes("online-go.com/api/v1/players"))
+      return url.includes("username=anoek")
+        ? Response.json({results:[{id:1,username:"anoek",
+            ratings:{overall:{rating:1191.35,deviation:62.88}}}]})
+        : Response.json({results:[]});
+    return new Response("nope",{status:404});
+  });
+  const gh=await (await get("/api/github-user?user="
+    +encodeURIComponent("https://github.com/er-sunny-me"))).json();
+  assert.equal(gh.github.followers,4);
+  assert.equal((await get("/api/github-user?user=nope-xyz")).status,404);
+  assert.equal((await get("/api/github-user?user=!!")).status,400);
+  const tt=await (await get("/api/tetrio?user="
+    +encodeURIComponent("https://ch.tetr.io/u/osk"))).json();
+  assert.equal(tt.tetrio.xp,1525202);
+  assert.equal((await get("/api/tetrio?user=nope-xyz")).status,404);
+  const js=await (await get("/api/jsr?package="
+    +encodeURIComponent("https://jsr.io/@std/path"))).json();
+  assert.equal(js.jsr.dependents,1234);
+  assert.equal((await get("/api/jsr?package="
+    +encodeURIComponent("@std/nope-xyz"))).status,404);
+  assert.equal((await get("/api/jsr?package=path")).status,400);
+  const wp=await (await get("/api/wp-theme?theme="
+    +encodeURIComponent("https://wordpress.org/themes/astra/"))).json();
+  assert.equal(wp.theme.activeInstalls,1000000);
+  assert.equal((await get("/api/wp-theme?theme=nope-xyz")).status,404);
+  const og=await (await get("/api/ogs?user=anoek")).json();
+  assert.equal(og.ogs.rating,1191);
+  assert.equal((await get("/api/ogs?user=nope-xyz")).status,404);
+});

@@ -191,6 +191,23 @@ Cloud 201 + python 230 tests pass.)
 15 Dec 07:20 IST run. Thunderstore downloads API -1 deta hai —
 skipped, fake nahi.)
 
+82. **GitHub followers** real followers + repos, username or URL
+    (v2.54.0).
+83. **TETR.IO XP** real XP + games played/won, username or URL
+    (v2.54.0).
+84. **JSR package score** real score + dependents, @scope/name
+    or URL (v2.54.0).
+85. **WordPress theme installs** real active installs + downloads,
+    slug or URL (v2.54.0).
+86. **OGS Go rating** real rating + deviation, username or URL
+    (v2.54.0).
+
+**Count: 86/50 shipped, live verify pending deploy** (v2.54.0,
+15 Dec 07:50 IST final run; cloud 215 + python 230 tests pass.
+v2.53.0 markers 07:50 par zero0 par nahi mile the — deploy lag.
+OSM display-name lookup API me nahi, Jenkins installations null,
+Anaconda/Obsidian payload bahut bade — skipped, fake nahi.)
+
 ## Queue (next batches)
 
 6. YouTube now-playing? (browser extension route research)

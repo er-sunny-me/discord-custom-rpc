@@ -1715,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.53.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.54.0" },
       });
     case "ping":
       return reply({});
@@ -2847,5 +2847,100 @@ export function parsePuppetModule(json) {
       ? rel.version.slice(0, 64) : "",
     url: "https://forge.puppet.com/modules/"
       + String(json.slug).split("-").map(encodeURIComponent).join("/"),
+  };
+}
+
+/** GitHub user JSON -> real followers/repos. */
+export function parseGitHubUser(json) {
+  if (!json || typeof json !== "object" || !json.login
+    || !Number.isFinite(json.followers)) return null;
+  return {
+    login: String(json.login).slice(0, 64),
+    name: typeof json.name === "string" && json.name
+      ? json.name.slice(0, 128) : String(json.login).slice(0, 64),
+    followers: json.followers,
+    following: Number.isFinite(json.following) ? json.following : 0,
+    repos: Number.isFinite(json.public_repos) ? json.public_repos : 0,
+    avatar: typeof json.avatar_url === "string"
+      && /^https:\/\//.test(json.avatar_url)
+      ? json.avatar_url.slice(0, 512) : null,
+    url: "https://github.com/" + encodeURIComponent(json.login),
+  };
+}
+
+/** TETR.IO user JSON -> real XP/games. */
+export function parseTetrioUser(json) {
+  const d = json && typeof json === "object" ? json.data : null;
+  if (!d || typeof d !== "object" || !d.username
+    || !Number.isFinite(d.xp)) return null;
+  return {
+    username: String(d.username).slice(0, 64),
+    xp: Math.floor(d.xp),
+    gamesPlayed: Number.isFinite(d.gamesplayed) ? d.gamesplayed : 0,
+    gamesWon: Number.isFinite(d.gameswon) ? d.gameswon : 0,
+    avatar: Number.isFinite(d.avatar_revision) && d._id
+      ? "https://tetr.io/user-content/avatars/"
+        + encodeURIComponent(String(d._id)) + ".jpg?rv="
+        + d.avatar_revision
+      : null,
+    url: "https://ch.tetr.io/u/" + encodeURIComponent(d.username),
+  };
+}
+
+/** JSR package JSON -> real score/dependents. */
+export function parseJsrPackage(json) {
+  if (!json || typeof json !== "object" || !json.scope || !json.name
+    || !Number.isFinite(json.dependentCount)) return null;
+  return {
+    scope: String(json.scope).slice(0, 64),
+    name: String(json.name).slice(0, 128),
+    score: Number.isFinite(json.score) ? json.score : 0,
+    dependents: json.dependentCount,
+    versions: Number.isFinite(json.versionCount) ? json.versionCount : 0,
+    latestVersion: typeof json.latestVersion === "string"
+      ? json.latestVersion.slice(0, 64) : "",
+    url: "https://jsr.io/@" + encodeURIComponent(json.scope)
+      + "/" + encodeURIComponent(json.name),
+  };
+}
+
+/** WordPress.org theme JSON -> real active installs/downloads. */
+export function parseWordPressTheme(json) {
+  if (!json || typeof json !== "object" || !json.slug
+    || !Number.isFinite(json.active_installs)) return null;
+  return {
+    slug: String(json.slug).slice(0, 128),
+    name: typeof json.name === "string" && json.name
+      ? json.name.slice(0, 128) : String(json.slug).slice(0, 128),
+    activeInstalls: json.active_installs,
+    downloaded: Number.isFinite(json.downloaded) ? json.downloaded : 0,
+    rating: Number.isFinite(json.rating) ? json.rating : 0,
+    version: typeof json.version === "string"
+      ? json.version.slice(0, 64) : "",
+    screenshot: typeof json.screenshot_url === "string"
+      && /^https:\/\//.test(json.screenshot_url)
+      ? json.screenshot_url.slice(0, 512) : null,
+    url: "https://wordpress.org/themes/"
+      + encodeURIComponent(json.slug) + "/",
+  };
+}
+
+/** OGS player search JSON -> real Go rating. */
+export function parseOgsPlayer(json) {
+  const p = json && Array.isArray(json.results) ? json.results[0] : null;
+  const overall = p && p.ratings && typeof p.ratings === "object"
+    ? p.ratings.overall : null;
+  if (!p || !p.username || !overall
+    || !Number.isFinite(overall.rating)) return null;
+  return {
+    username: String(p.username).slice(0, 64),
+    rating: Math.round(overall.rating),
+    deviation: Number.isFinite(overall.deviation)
+      ? Math.round(overall.deviation) : 0,
+    avatar: typeof p.icon === "string" && /^https:\/\//.test(p.icon)
+      ? p.icon.slice(0, 512) : null,
+    url: "https://online-go.com/player/"
+      + encodeURIComponent(String(p.id || "")) + "/"
+      + encodeURIComponent(p.username),
   };
 }

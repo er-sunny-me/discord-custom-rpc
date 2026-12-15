@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.54.0 — 2026-12-15
+
+- **GitHub followers:** your real GitHub follower and repository
+  counts (username or URL), with your avatar.
+- **TETR.IO XP:** your real TETR.IO XP and games played/won
+  (username or URL).
+- **JSR package score:** real score and dependent count for your
+  JSR package (@scope/name or URL).
+- **WordPress theme installs:** real active installs and downloads
+  for your WordPress.org theme (slug or URL).
+- **OGS Go rating:** your real Online Go Server rating
+  (username or profile URL).
+
 ## v2.53.0 — 2026-12-15
 
 - **SpigotMC plugin downloads:** real downloads, likes and rating
