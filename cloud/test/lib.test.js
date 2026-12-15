@@ -18,6 +18,8 @@ import {
   parseHuggingFaceOverview, parseFirefoxAddon,
   parseWordPressPlugin, parseRubyGems, parseGitLabProject,
   parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser,
+  parseDiscordInvite, parseOpenVsx, parseFlathub,
+  parseJetBrainsPlugin, parseAtCoderHistory,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1641,4 +1643,67 @@ test("parseCodebergUser followers + following, junk -> null", () => {
   assert.equal(c.url, "https://codeberg.org/forgejo");
   assert.equal(parseCodebergUser({ login: "x" }), null);
   assert.equal(parseCodebergUser(null), null);
+});
+
+test("parseDiscordInvite members + online, no counts -> null", () => {
+  const d = parseDiscordInvite({ code: "discord-developers",
+    approximate_member_count: 314501,
+    approximate_presence_count: 68739,
+    guild: { name: "Discord Developers" } });
+  assert.equal(d.members, 314501);
+  assert.equal(d.online, 68739);
+  assert.equal(d.url, "https://discord.gg/discord-developers");
+  assert.equal(parseDiscordInvite({ code: "x",
+    guild: { name: "y" } }), null);
+  assert.equal(parseDiscordInvite(null), null);
+});
+
+test("parseOpenVsx downloads + rating, junk -> null", () => {
+  const o = parseOpenVsx({ namespace: "eamodio", name: "gitlens",
+    displayName: "GitLens", version: "2026.12.1",
+    downloadCount: 20165185, averageRating: 2.9047 });
+  assert.equal(o.downloads, 20165185);
+  assert.equal(o.rating, 2.9);
+  assert.equal(o.url, "https://open-vsx.org/extension/eamodio/gitlens");
+  assert.equal(parseOpenVsx({ namespace: "a", name: "b" }), null);
+  assert.equal(parseOpenVsx(null), null);
+});
+
+test("parseFlathub installs + last day, junk -> null", () => {
+  const f = parseFlathub({ installs_total: 12820561,
+      installs_per_day: { "2026-12-13": 7000, "2026-12-14": 7500 } },
+    { name: "Firefox" }, "org.mozilla.firefox");
+  assert.equal(f.name, "Firefox");
+  assert.equal(f.installs, 12820561);
+  assert.equal(f.installs_last_day, 7500);
+  assert.equal(f.url, "https://flathub.org/apps/org.mozilla.firefox");
+  const bare = parseFlathub({ installs_total: 5 }, null, "org.x.Y");
+  assert.equal(bare.name, "org.x.Y");
+  assert.equal(bare.installs_last_day, 0);
+  assert.equal(parseFlathub({}, null, "org.x.Y"), null);
+  assert.equal(parseFlathub(null, null, "org.x.Y"), null);
+});
+
+test("parseJetBrainsPlugin downloads, junk -> null", () => {
+  const j = parseJetBrainsPlugin({ id: 164, name: "IdeaVim",
+    downloads: 22761670, link: "/plugin/164-ideavim" });
+  assert.equal(j.downloads, 22761670);
+  assert.equal(j.url,
+    "https://plugins.jetbrains.com/plugin/164-ideavim");
+  assert.equal(parseJetBrainsPlugin({ name: "x" }), null);
+  assert.equal(parseJetBrainsPlugin(null), null);
+});
+
+test("parseAtCoderHistory rated only, unrated -> null", () => {
+  const a = parseAtCoderHistory([
+    { IsRated: true, NewRating: 2720 },
+    { IsRated: false, NewRating: 9999 },
+    { IsRated: true, NewRating: 2851 },
+  ], "tourist");
+  assert.equal(a.rating, 2851);
+  assert.equal(a.max_rating, 2851);
+  assert.equal(a.contests, 2);
+  assert.equal(a.url, "https://atcoder.jp/users/tourist");
+  assert.equal(parseAtCoderHistory([], "nobody"), null);
+  assert.equal(parseAtCoderHistory(null, "nobody"), null);
 });

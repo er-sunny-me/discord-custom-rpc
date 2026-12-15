@@ -1149,6 +1149,36 @@ function renderDashboard(){
     +'<input aria-label="Codeberg followers" id="f_codeberg_user" placeholder="Username or codeberg.org URL" maxlength="128" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useCodebergStatus()">'
     +'<button type="button" class="btn ghost sm" onclick="useCodebergStatus()">Use follower count</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Discord server members</span></div>'
+    +'<div class="subcard-hint">Real member and online counts for your Discord server from its invite link.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Discord server members" id="f_discord_invite" placeholder="Invite link (e.g. discord.gg/yourserver)" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useDiscordInviteStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useDiscordInviteStatus()">Use member count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Open VSX downloads</span></div>'
+    +'<div class="subcard-hint">Real download count for your Open VSX extension on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Open VSX downloads" id="f_openvsx_ext" placeholder="Extension (e.g. namespace/name) or URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useOpenVsxStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useOpenVsxStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Flathub installs</span></div>'
+    +'<div class="subcard-hint">Real total install count for your Flathub app on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Flathub installs" id="f_flathub_app" placeholder="App id (e.g. org.mozilla.firefox) or URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useFlathubStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useFlathubStatus()">Use install count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">JetBrains plugin downloads</span></div>'
+    +'<div class="subcard-hint">Real download count for your JetBrains Marketplace plugin.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="JetBrains plugin downloads" id="f_jetbrains_plugin" placeholder="Plugin id or plugins.jetbrains.com URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useJetBrainsStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useJetBrainsStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">AtCoder rating</span></div>'
+    +'<div class="subcard-hint">Your real AtCoder rating and best rating on your status.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="AtCoder rating" id="f_atcoder_user" placeholder="AtCoder username or URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useAtCoderStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useAtCoderStatus()">Use my rating</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -2875,6 +2905,85 @@ async function useCodebergStatus(){
     setField("f_btn1","Codeberg"); setField("f_btn1u",c.url);
     markDirty(true); preview();
     toast("Follower count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useDiscordInviteStatus(){
+  const invite=($("#f_discord_invite")?.value||"").trim();
+  if(!invite){ toast("Paste your Discord invite link first",false); return; }
+  try{
+    const d=await api("/api/discord-invite?invite="+encodeURIComponent(invite));
+    const s=d.discord;
+    setType("playing");
+    setField("f_name",s.name);
+    setField("f_details",s.members.toLocaleString()+" members");
+    setField("f_state",s.online.toLocaleString()+" online on Discord");
+    setField("f_btn1","Join Discord"); setField("f_btn1u",s.url);
+    markDirty(true); preview();
+    toast("Member count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useOpenVsxStatus(){
+  const ext=($("#f_openvsx_ext")?.value||"").trim();
+  if(!ext){ toast("Enter an Open VSX extension first",false); return; }
+  try{
+    const d=await api("/api/openvsx?extension="+encodeURIComponent(ext));
+    const o=d.openvsx;
+    setType("playing");
+    setField("f_name",o.name);
+    setField("f_details",o.downloads.toLocaleString()+" downloads");
+    setField("f_state",(o.version?"v"+o.version+" · ":"")
+      +(o.rating?o.rating+" stars on Open VSX":"on Open VSX"));
+    setField("f_btn1","Open VSX"); setField("f_btn1u",o.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useFlathubStatus(){
+  const app=($("#f_flathub_app")?.value||"").trim();
+  if(!app){ toast("Enter a Flathub app id first",false); return; }
+  try{
+    const d=await api("/api/flathub?app="+encodeURIComponent(app));
+    const f=d.flathub;
+    setType("playing");
+    setField("f_name",f.name);
+    setField("f_details",f.installs.toLocaleString()+" installs");
+    setField("f_state",f.installs_last_day
+      ? f.installs_last_day.toLocaleString()+" installs in the last day on Flathub"
+      : "on Flathub");
+    setField("f_btn1","Flathub"); setField("f_btn1u",f.url);
+    markDirty(true); preview();
+    toast("Install count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useJetBrainsStatus(){
+  const plugin=($("#f_jetbrains_plugin")?.value||"").trim();
+  if(!plugin){ toast("Enter a JetBrains plugin id or URL first",false); return; }
+  try{
+    const d=await api("/api/jetbrains?plugin="+encodeURIComponent(plugin));
+    const j=d.jetbrains;
+    setType("playing");
+    setField("f_name",j.name);
+    setField("f_details",j.downloads.toLocaleString()+" downloads");
+    setField("f_state","on JetBrains Marketplace");
+    setField("f_btn1","JetBrains"); setField("f_btn1u",j.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useAtCoderStatus(){
+  const user=($("#f_atcoder_user")?.value||"").trim();
+  if(!user){ toast("Enter your AtCoder username first",false); return; }
+  try{
+    const d=await api("/api/atcoder?user="+encodeURIComponent(user));
+    const a=d.atcoder;
+    setType("playing");
+    setField("f_name","AtCoder");
+    setField("f_details",a.rating.toLocaleString()+" rating");
+    setField("f_state","@"+a.user+" · best "+a.max_rating.toLocaleString()
+      +" · "+a.contests.toLocaleString()+" rated contests");
+    setField("f_btn1","AtCoder"); setField("f_btn1u",a.url);
+    markDirty(true); preview();
+    toast("Rating set — press Start or Save",true);
   }catch(e){ toast(e.message,false); }
 }
 async function importBackupUrl(){

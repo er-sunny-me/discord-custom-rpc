@@ -1715,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.49.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.50.0" },
       });
     case "ping":
       return reply({});
@@ -2480,5 +2480,90 @@ export function parseCodebergUser(json) {
     url: /^https:\/\//.test(json.html_url || "")
       ? String(json.html_url).slice(0, 500)
       : "https://codeberg.org/" + encodeURIComponent(json.login),
+  };
+}
+
+/** Discord invite JSON -> real approximate member + online counts.
+ * Counts only exist when the lookup asks with_counts=true; without
+ * them this is null, never a guessed number. */
+export function parseDiscordInvite(json) {
+  const g = (json && typeof json === "object") ? json.guild : null;
+  if (!g || typeof g !== "object" || !g.name || !json.code
+    || !Number.isFinite(json.approximate_member_count)) return null;
+  return {
+    name: String(g.name).slice(0, 128),
+    code: String(json.code).slice(0, 64),
+    members: json.approximate_member_count,
+    online: Number.isFinite(json.approximate_presence_count)
+      ? json.approximate_presence_count : 0,
+    url: "https://discord.gg/" + encodeURIComponent(json.code),
+  };
+}
+
+/** Open VSX extension JSON -> real download count + rating. */
+export function parseOpenVsx(json) {
+  if (!json || typeof json !== "object" || !json.namespace
+    || !json.name || !Number.isFinite(json.downloadCount)) return null;
+  return {
+    name: String(json.displayName || json.name).slice(0, 128),
+    downloads: json.downloadCount,
+    version: String(json.version || "").slice(0, 32),
+    rating: Number.isFinite(json.averageRating)
+      ? Math.round(json.averageRating * 10) / 10 : 0,
+    url: "https://open-vsx.org/extension/"
+      + encodeURIComponent(json.namespace) + "/"
+      + encodeURIComponent(json.name),
+  };
+}
+
+/** Flathub stats + appstream JSON -> real total installs. The
+ * appstream name is optional; installs must be a real number. */
+export function parseFlathub(stats, appstream, appId) {
+  if (!stats || typeof stats !== "object"
+    || !Number.isFinite(stats.installs_total) || !appId) return null;
+  const name = (appstream && typeof appstream === "object"
+    && appstream.name) ? String(appstream.name).slice(0, 128)
+    : String(appId).slice(0, 128);
+  const perDay = (stats.installs_per_day
+    && typeof stats.installs_per_day === "object")
+    ? Object.entries(stats.installs_per_day)
+      .filter(([, v]) => Number.isFinite(v))
+      .sort((a, b) => a[0] < b[0] ? -1 : 1) : [];
+  return {
+    name,
+    installs: stats.installs_total,
+    installs_last_day: perDay.length ? perDay[perDay.length - 1][1] : 0,
+    url: "https://flathub.org/apps/" + encodeURIComponent(appId),
+  };
+}
+
+/** JetBrains Marketplace plugin JSON -> real download count. */
+export function parseJetBrainsPlugin(json) {
+  if (!json || typeof json !== "object" || !json.name
+    || !Number.isFinite(json.downloads)) return null;
+  const link = typeof json.link === "string"
+    && /^\/plugin\//.test(json.link) ? json.link.slice(0, 256) : null;
+  return {
+    name: String(json.name).slice(0, 128),
+    downloads: json.downloads,
+    url: link ? "https://plugins.jetbrains.com" + link
+      : "https://plugins.jetbrains.com/plugin/"
+        + encodeURIComponent(json.id ?? ""),
+  };
+}
+
+/** AtCoder rating-history JSON -> current + max real rating.
+ * Only rated contests count; no rated contest -> null. */
+export function parseAtCoderHistory(json, user) {
+  if (!Array.isArray(json) || !user) return null;
+  const rated = json.filter((c) => c && typeof c === "object"
+    && c.IsRated && Number.isFinite(c.NewRating));
+  if (!rated.length) return null;
+  return {
+    user: String(user).slice(0, 64),
+    rating: rated[rated.length - 1].NewRating,
+    max_rating: Math.max(...rated.map((c) => c.NewRating)),
+    contests: rated.length,
+    url: "https://atcoder.jp/users/" + encodeURIComponent(user),
   };
 }

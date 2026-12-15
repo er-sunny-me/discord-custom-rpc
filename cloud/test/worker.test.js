@@ -899,3 +899,68 @@ test("GitLab/Packagist/NuGet/Homebrew/Codeberg lookup routes",async t=>{
   assert.equal(cb.codeberg.followers,1200);
   assert.equal((await get("/api/codeberg?user=nope-user-xyz")).status,404);
 });
+
+test("Discord invite/Open VSX/Flathub/JetBrains/AtCoder lookup routes",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("11");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("discord.com/api/v10/invites/"))
+      return url.includes("/discord-developers?")
+        ? Response.json({code:"discord-developers",
+            approximate_member_count:314501,
+            approximate_presence_count:68739,
+            guild:{name:"Discord Developers"}})
+        : Response.json({message:"Unknown Invite"},{status:404});
+    if(url.includes("open-vsx.org/api/"))
+      return url.includes("/eamodio/gitlens")
+        ? Response.json({namespace:"eamodio",name:"gitlens",
+            displayName:"GitLens",version:"2026.12.1",
+            downloadCount:20165185,averageRating:2.9})
+        : Response.json({error:"not found"},{status:404});
+    if(url.includes("flathub.org/api/v2/stats/"))
+      return url.includes("org.mozilla.firefox")
+        ? Response.json({installs_total:12820561,
+            installs_per_day:{"2026-12-14":7500}})
+        : Response.json({detail:"not found"},{status:404});
+    if(url.includes("flathub.org/api/v2/appstream/"))
+      return Response.json({name:"Firefox"});
+    if(url.includes("plugins.jetbrains.com/api/plugins/"))
+      return url.endsWith("/164")
+        ? Response.json({id:164,name:"IdeaVim",downloads:22761670,
+            link:"/plugin/164-ideavim"})
+        : Response.json({statusCode:404},{status:404});
+    if(url.includes("atcoder.jp/users/"))
+      return url.includes("/tourist/")
+        ? Response.json([{IsRated:true,NewRating:2720},
+            {IsRated:true,NewRating:2851}])
+        : Response.json([]);
+    return new Response("nope",{status:404});
+  });
+  const dc=await (await get("/api/discord-invite?invite="
+    +encodeURIComponent("https://discord.gg/discord-developers"))).json();
+  assert.equal(dc.discord.members,314501);
+  assert.equal((await get("/api/discord-invite?invite=nope-invite-xyz")).status,404);
+  assert.equal((await get("/api/discord-invite?invite=!!")).status,400);
+  const ov=await (await get("/api/openvsx?extension="
+    +encodeURIComponent("https://open-vsx.org/extension/eamodio/gitlens"))).json();
+  assert.equal(ov.openvsx.downloads,20165185);
+  assert.equal((await get("/api/openvsx?extension=gitlens")).status,400);
+  assert.equal((await get("/api/openvsx?extension=nope/nope")).status,404);
+  const fh=await (await get("/api/flathub?app=org.mozilla.firefox")).json();
+  assert.equal(fh.flathub.installs,12820561);
+  assert.equal(fh.flathub.name,"Firefox");
+  assert.equal((await get("/api/flathub?app=firefox")).status,400);
+  assert.equal((await get("/api/flathub?app=org.nope.Nope")).status,404);
+  const jb=await (await get("/api/jetbrains?plugin="
+    +encodeURIComponent("https://plugins.jetbrains.com/plugin/164-ideavim"))).json();
+  assert.equal(jb.jetbrains.downloads,22761670);
+  assert.equal((await get("/api/jetbrains?plugin=ideavim")).status,400);
+  assert.equal((await get("/api/jetbrains?plugin=999999999")).status,404);
+  const ac=await (await get("/api/atcoder?user=tourist")).json();
+  assert.equal(ac.atcoder.rating,2851);
+  assert.equal((await get("/api/atcoder?user=nobody-xyz")).status,400);
+  assert.equal((await get("/api/atcoder?user=nobody_xyz")).status,404);
+});

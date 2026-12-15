@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -1586,6 +1586,129 @@ if (path === "/api/weather" && request.method === "GET") {
         if (!codeberg)
           return json({ error: "Codeberg user not found." }, 404);
         return json({ codeberg });
+      }
+
+      if (path === "/api/discord-invite" && request.method === "GET") {
+        // Real Discord server member + online counts from a public
+        // invite (official API, no key). Accepts an invite code,
+        // a discord.gg link or a discord.com/invite link.
+        const code = (url.searchParams.get("invite") || "").trim()
+          .replace(/^https?:\/\/(?:www\.)?discord(?:\.gg|\.com\/invite)\//i, "")
+          .replace(/[/?#].*$/, "");
+        if (!/^[A-Za-z0-9-]{2,64}$/.test(code))
+          return json({ error: "Enter a Discord invite link or code." }, 400);
+        const r = await fetch("https://discord.com/api/v10/invites/"
+          + encodeURIComponent(code) + "?with_counts=true",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 900, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Discord invite not found or expired." }, 404);
+        if (!r?.ok)
+          return json({ error: "Discord lookup unavailable right now." }, 502);
+        const discord = parseDiscordInvite(
+          await r.json().catch(() => null));
+        if (!discord)
+          return json({ error: "Discord invite not found or expired." }, 404);
+        return json({ discord });
+      }
+
+      if (path === "/api/openvsx" && request.method === "GET") {
+        // Real Open VSX extension download count (public API, no
+        // key). Accepts namespace/name or an open-vsx.org URL.
+        const ext = (url.searchParams.get("extension") || "").trim()
+          .replace(/^https?:\/\/open-vsx\.org\/extension\//i, "")
+          .replace(/\/+$/, "");
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(ext))
+          return json({ error: "Enter an Open VSX extension (e.g. namespace/name) or URL." }, 400);
+        const r = await fetch("https://open-vsx.org/api/"
+          + ext.split("/").map(encodeURIComponent).join("/"),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Extension not found on Open VSX." }, 404);
+        if (!r?.ok)
+          return json({ error: "Open VSX lookup unavailable right now." }, 502);
+        const openvsx = parseOpenVsx(await r.json().catch(() => null));
+        if (!openvsx)
+          return json({ error: "Extension not found on Open VSX." }, 404);
+        return json({ openvsx });
+      }
+
+      if (path === "/api/flathub" && request.method === "GET") {
+        // Real Flathub total install count (public API, no key).
+        // Accepts an app id or a flathub.org URL. The appstream
+        // name lookup is best-effort; installs decide success.
+        const app = (url.searchParams.get("app") || "").trim()
+          .replace(/^https?:\/\/flathub\.org\/(?:apps\/|app\/)?/i, "")
+          .replace(/[/?#].*$/, "");
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{2,127}$/.test(app)
+          || !app.includes("."))
+          return json({ error: "Enter a Flathub app id (e.g. org.mozilla.firefox) or URL." }, 400);
+        const opts = { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+          cf: { cacheTtl: 3600, cacheEverything: true } };
+        const [r, meta] = await Promise.all([
+          fetch("https://flathub.org/api/v2/stats/"
+            + encodeURIComponent(app), opts).catch(() => null),
+          fetch("https://flathub.org/api/v2/appstream/"
+            + encodeURIComponent(app), opts).catch(() => null),
+        ]);
+        if (r?.status === 404)
+          return json({ error: "App not found on Flathub." }, 404);
+        if (!r?.ok)
+          return json({ error: "Flathub lookup unavailable right now." }, 502);
+        const flathub = parseFlathub(await r.json().catch(() => null),
+          meta?.ok ? await meta.json().catch(() => null) : null, app);
+        if (!flathub)
+          return json({ error: "App not found on Flathub." }, 404);
+        return json({ flathub });
+      }
+
+      if (path === "/api/jetbrains" && request.method === "GET") {
+        // Real JetBrains Marketplace plugin download count (public
+        // API, no key). Accepts a plugin id or a
+        // plugins.jetbrains.com/plugin/<id>-<name> URL.
+        const raw = (url.searchParams.get("plugin") || "").trim();
+        const m = raw.match(/(?:plugins\.jetbrains\.com\/plugin\/)?(\d{1,10})(?:[-/?#].*)?$/);
+        if (!m)
+          return json({ error: "Enter a JetBrains plugin id or URL." }, 400);
+        const r = await fetch("https://plugins.jetbrains.com/api/plugins/"
+          + m[1],
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Plugin not found on JetBrains Marketplace." }, 404);
+        if (!r?.ok)
+          return json({ error: "JetBrains lookup unavailable right now." }, 502);
+        const jetbrains = parseJetBrainsPlugin(
+          await r.json().catch(() => null));
+        if (!jetbrains)
+          return json({ error: "Plugin not found on JetBrains Marketplace." }, 404);
+        return json({ jetbrains });
+      }
+
+      if (path === "/api/atcoder" && request.method === "GET") {
+        // Real AtCoder rating from the public rating history (no
+        // key). Accepts a username or an atcoder.jp/users URL.
+        const user = (url.searchParams.get("user") || "").trim()
+          .replace(/^https?:\/\/atcoder\.jp\/users\//i, "")
+          .replace(/[/?#].*$/, "");
+        if (!/^[A-Za-z0-9_]{1,64}$/.test(user))
+          return json({ error: "Enter an AtCoder username or URL." }, 400);
+        const r = await fetch("https://atcoder.jp/users/"
+          + encodeURIComponent(user) + "/history/json",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (!r?.ok)
+          return json({ error: "AtCoder lookup unavailable right now." }, 502);
+        const atcoder = parseAtCoderHistory(
+          await r.json().catch(() => null), user);
+        if (!atcoder)
+          return json({ error: "No rated AtCoder contests found for that user." }, 404);
+        return json({ atcoder });
       }
 
       if (path === "/api/city" && request.method === "GET") {

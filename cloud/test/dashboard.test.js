@@ -207,3 +207,12 @@ test("gitlab, packagist, nuget, homebrew, codeberg ship in dashboard",()=>{
     /Codeberg followers/,/useCodebergStatus/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("discord invite, openvsx, flathub, jetbrains, atcoder ship in dashboard",()=>{
+  for(const marker of [/Discord server members/,/useDiscordInviteStatus/,
+    /Open VSX downloads/,/useOpenVsxStatus/,
+    /Flathub installs/,/useFlathubStatus/,
+    /JetBrains plugin downloads/,/useJetBrainsStatus/,
+    /AtCoder rating/,/useAtCoderStatus/])
+    assert.match(DASHBOARD_HTML,marker);
+});

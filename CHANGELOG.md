@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.50.0 — 2026-12-15
+
+- **Discord server members:** real member and online counts for
+  your Discord server from its invite link, with a Join button.
+- **Open VSX downloads:** real download count and rating for your
+  Open VSX extension (namespace/name or URL).
+- **Flathub installs:** real total install count for your Flathub
+  app (app id or URL).
+- **JetBrains plugin downloads:** real download count for your
+  JetBrains Marketplace plugin (id or URL).
+- **AtCoder rating:** your real AtCoder rating, best rating and
+  rated-contest count.
+
 ## v2.49.0 — 2026-12-15
 
 - **GitLab project stars:** real star and fork counts for your
