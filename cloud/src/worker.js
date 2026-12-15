@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject, parseSpigotResource, parseAudiusUser, parseINaturalistUser, parseOpenCollective, parsePuppetModule, parseGitHubUser, parseTetrioUser, parseJsrPackage, parseWordPressTheme, parseOgsPlayer } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, parsePlaylistUrl, parseYouTubePlaylist, parseSpotifyEmbed, normalizePlaylist, playlistNowPlaying, playlistActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject, parseSpigotResource, parseAudiusUser, parseINaturalistUser, parseOpenCollective, parsePuppetModule, parseGitHubUser, parseTetrioUser, parseJsrPackage, parseWordPressTheme, parseOgsPlayer } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -235,6 +235,15 @@ async function postHeadlessSession(env, record) {
   ctx.partyId = record.profile?.id;
   let wanted = buildActivities(config, env.DISCORD_CLIENT_ID,
                                  record.started_at, now, ctx);
+  // Imported playlist: plays track by track on the clock with real
+  // durations + progress bar. Spotify-live below still wins when a
+  // song is actually playing on the user's Spotify.
+  if (config.playlist?.enabled && config.playlist.tracks?.length) {
+    const track = playlistNowPlaying(config.playlist, now);
+    if (track) wanted = wanted.map((w) => w.kind === "rpc"
+      ? { kind: "rpc", activity: playlistActivity(track, config.playlist, env.DISCORD_CLIENT_ID) }
+      : w);
+  }
   // Spotify live: a playing track replaces the RPC activity (custom
   // status in "both" mode stays). Nothing playing + fallback "hide"
   // clears the RPC session; "keep" leaves the saved status up.
@@ -2566,6 +2575,37 @@ if (path === "/api/weather" && request.method === "GET") {
           headers: { "Content-Type": "application/json", "Cache-Control": "no-store",
                      "Set-Cookie": "rpc_session=; Path=/; HttpOnly; Secure; Max-Age=0" },
         });
+      }
+
+      if (path === "/api/playlist/import" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const parsed = parsePlaylistUrl(body.url);
+        if (!parsed)
+          return json({ error: "Paste a public YouTube or Spotify playlist link." }, 400);
+        let html = "";
+        try {
+          const res = await fetch(parsed.fetchUrl, { headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9" } });
+          if (!res.ok) throw new Error("fetch " + res.status);
+          html = await res.text();
+        } catch {
+          return json({ error: "Could not load that playlist. Make sure it is public and try again." }, 502);
+        }
+        const got = parsed.provider === "youtube"
+          ? parseYouTubePlaylist(html) : parseSpotifyEmbed(html);
+        if (!got?.tracks?.length)
+          return json({ error: "No songs found. The playlist may be private or empty." }, 422);
+        const playlist = normalizePlaylist({ enabled: true,
+          provider: parsed.provider, url: String(body.url).trim(),
+          name: got.name, anchor_ms: Date.now(), shuffle: !!body.shuffle,
+          show_button: true, tracks: got.tracks });
+        record.config = normalizeConfig({ ...record.config, playlist });
+        record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
+        const prevActive = !!record.active;
+        const { record: r2 } = await applyIfActive(env, id, record);
+        await saveUser(env, id, r2, prevActive);
+        return json({ ok: true, playlist, config_version: record.config_updated_at });
       }
 
       if (path === "/api/spotify/disconnect" && request.method === "POST") {

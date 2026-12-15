@@ -65,6 +65,12 @@ export const DEFAULT_CONFIG = {
   // the track playing right now instead of the saved activity.
   // fallback "keep" = normal status when nothing plays, "hide" = no status.
   spotify: { enabled: false, fallback: "keep", show_button: true },
+  // Imported playlist playback: real tracks imported from a public
+  // YouTube/Spotify playlist link, played one by one on the clock —
+  // anchor_ms is when track 1 started, each track lasts its real
+  // duration, then it loops. Progress bar = Discord timestamps.
+  playlist: { enabled: false, provider: "", url: "", name: "",
+    anchor_ms: 0, shuffle: false, show_button: true, tracks: [] },
 };
 
 export const MAX_SCHEDULE = 20;
@@ -412,6 +418,7 @@ export function normalizeConfig(input = {}) {
   cfg.spotify = { enabled: !!sp.enabled,
     fallback: sp.fallback === "hide" ? "hide" : "keep",
     show_button: sp.show_button !== false };
+  cfg.playlist = normalizePlaylist(cfg.playlist);
   const q = cfg.quiet_hours || {};
   cfg.quiet_hours = {
     enabled: !!q.enabled,
@@ -1512,6 +1519,190 @@ export function spotifyActivity(track, applicationId, showButton = true) {
   return activity;
 }
 
+
+/** ---- Imported playlist playback (YouTube / Spotify) ----
+ * Real tracks only: imported from a public playlist link (title,
+ * artist, real duration, cover art). Playback is a clock, not a
+ * preset: anchor_ms = when track 1 started; the current track is
+ * wherever elapsed time lands inside the real track lengths, looping
+ * forever. Discord timestamps give a live progress bar, so it looks
+ * exactly like the song is playing. */
+export const MAX_PLAYLIST_TRACKS = 100;
+export function normalizePlaylist(input) {
+  const p = input && typeof input === "object" ? input : {};
+  const tracks = (Array.isArray(p.tracks) ? p.tracks : [])
+    .filter((t) => t && String(t.title || "").trim()
+      && Number(t.duration_ms) >= 10000)
+    .slice(0, MAX_PLAYLIST_TRACKS)
+    .map((t) => ({
+      title: String(t.title).trim().slice(0, MAX_TEXT),
+      artist: String(t.artist || "").trim().slice(0, MAX_TEXT),
+      duration_ms: Math.min(3600000, Math.floor(Number(t.duration_ms))),
+      art: isHttpUrl(t.art) ? String(t.art).slice(0, MAX_IMAGE) : "",
+      url: isHttpUrl(t.url) ? String(t.url).slice(0, MAX_IMAGE) : "",
+    }));
+  return {
+    enabled: !!p.enabled && tracks.length > 0,
+    provider: ["youtube", "spotify"].includes(p.provider) ? p.provider : "",
+    url: isHttpUrl(p.url) ? String(p.url).slice(0, MAX_IMAGE) : "",
+    name: String(p.name || "").trim().slice(0, MAX_TEXT),
+    anchor_ms: Math.max(0, Math.floor(Number(p.anchor_ms) || 0)),
+    shuffle: !!p.shuffle,
+    show_button: p.show_button !== false,
+    tracks,
+  };
+}
+
+/** Playlist link -> { provider, id, fetchUrl } or null. Accepts
+ * youtube.com/playlist?list=, watch?v=&list=, music.youtube.com,
+ * open.spotify.com/playlist/<id> (intl- prefix ok), spotify:playlist:. */
+export function parsePlaylistUrl(raw) {
+  const s = String(raw || "").trim();
+  const spUri = s.match(/^spotify:playlist:([A-Za-z0-9]{10,40})$/);
+  if (spUri) return { provider: "spotify", id: spUri[1],
+    fetchUrl: "https://open.spotify.com/embed/playlist/" + spUri[1] };
+  let u; try { u = new URL(s); } catch { return null; }
+  const host = u.hostname.toLowerCase();
+  if (/(^|\.)spotify\.com$/.test(host)) {
+    const m = u.pathname.match(/\/(?:intl-[a-z-]+\/)?playlist\/([A-Za-z0-9]{10,40})/);
+    if (m) return { provider: "spotify", id: m[1],
+      fetchUrl: "https://open.spotify.com/embed/playlist/" + m[1] };
+    return null;
+  }
+  if (/(^|\.)youtube\.com$/.test(host) || host === "youtu.be") {
+    const list = u.searchParams.get("list") || "";
+    if (/^[A-Za-z0-9_-]{10,60}$/.test(list))
+      return { provider: "youtube", id: list,
+        fetchUrl: "https://www.youtube.com/playlist?list=" + list };
+  }
+  return null;
+}
+
+function* walkJson(o) {
+  if (o && typeof o === "object") {
+    yield o;
+    for (const v of Object.values(o)) yield* walkJson(v);
+  }
+}
+function durationTextToMs(t) {
+  const parts = String(t || "").trim().split(":").map(Number);
+  if (parts.length < 2 || parts.length > 3 || parts.some((n) => !Number.isFinite(n))) return 0;
+  return parts.reduce((a, n) => a * 60 + n, 0) * 1000;
+}
+
+/** YouTube playlist page HTML -> { name, tracks } with real titles,
+ * channel (artist), duration badge and thumbnail per video. */
+export function parseYouTubePlaylist(html) {
+  const m = String(html || "").match(/var ytInitialData = (\{.*?\});<\/script>/s);
+  if (!m) return null;
+  let data; try { data = JSON.parse(m[1]); } catch { return null; }
+  let name = "";
+  const tracks = []; const seen = new Set();
+  for (const node of walkJson(data)) {
+    if (!name && node.playlistHeaderRenderer?.title?.simpleText)
+      name = node.playlistHeaderRenderer.title.simpleText;
+    if (!name && node.pageHeaderRenderer?.pageTitle)
+      name = node.pageHeaderRenderer.pageTitle;
+    const l = node.lockupViewModel;
+    if (!l || l.contentType !== "LOCKUP_CONTENT_TYPE_VIDEO") continue;
+    const id = String(l.contentId || "");
+    if (!/^[\w-]{6,20}$/.test(id) || seen.has(id)) continue;
+    const meta = l.metadata?.lockupMetadataViewModel;
+    const title = meta?.title?.content || "";
+    let artist = "", duration = 0;
+    for (const row of meta?.metadata?.contentMetadataViewModel?.metadataRows || [])
+      for (const part of row.metadataParts || [])
+        if (part.text?.content && !artist) artist = part.text.content;
+    for (const ov of l.contentImage?.thumbnailViewModel?.overlays || [])
+      for (const b of ov.thumbnailBottomOverlayViewModel?.badges || []) {
+        const d = durationTextToMs(b.thumbnailBadgeViewModel?.text);
+        if (d) duration = d;
+      }
+    if (!title || !duration) continue;
+    seen.add(id);
+    tracks.push({ title, artist, duration_ms: duration,
+      art: "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg",
+      url: "https://www.youtube.com/watch?v=" + id });
+    if (tracks.length >= MAX_PLAYLIST_TRACKS) break;
+  }
+  return tracks.length ? { name: String(name).slice(0, MAX_TEXT), tracks } : null;
+}
+
+/** Spotify embed page HTML -> { name, tracks } (real title, artists,
+ * duration ms, playlist cover). Works without any API key. */
+export function parseSpotifyEmbed(html) {
+  const m = String(html || "").match(/<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s);
+  if (!m) return null;
+  let data; try { data = JSON.parse(m[1]); } catch { return null; }
+  let entity = null;
+  for (const node of walkJson(data))
+    if (Array.isArray(node.trackList) && node.trackList.length) { entity = node; break; }
+  if (!entity) return null;
+  const cover = entity.coverArt?.sources?.[0]?.url || "";
+  const tracks = [];
+  for (const t of entity.trackList) {
+    const id = String(t.uri || "").match(/^spotify:track:([A-Za-z0-9]+)$/)?.[1];
+    if (!t.title || !(Number(t.duration) >= 10000)) continue;
+    tracks.push({ title: String(t.title),
+      artist: String(t.subtitle || "").replace(/ /g, " "),
+      duration_ms: Number(t.duration), art: cover,
+      url: id ? "https://open.spotify.com/track/" + id : "" });
+    if (tracks.length >= MAX_PLAYLIST_TRACKS) break;
+  }
+  return tracks.length
+    ? { name: String(entity.name || entity.title || "").slice(0, MAX_TEXT), tracks }
+    : null;
+}
+
+/** Which track is "playing" right now + its real start/end. Shuffle
+ * uses a deterministic order per loop round so every heartbeat agrees. */
+export function playlistNowPlaying(playlist, nowMs = Date.now()) {
+  const p = normalizePlaylist(playlist);
+  if (!p.tracks.length) return null;
+  const total = p.tracks.reduce((a, t) => a + t.duration_ms, 0);
+  const anchor = p.anchor_ms || nowMs;
+  let elapsed = (nowMs - anchor) % total;
+  if (elapsed < 0) elapsed += total;
+  const round = Math.floor((nowMs - anchor) / total);
+  let order = p.tracks.map((_, i) => i);
+  if (p.shuffle) {
+    let seed = (anchor ^ (round * 2654435761)) >>> 0;
+    const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+  }
+  for (const i of order) {
+    const t = p.tracks[i];
+    if (elapsed < t.duration_ms)
+      return { ...t, index: i, count: p.tracks.length,
+        started_at: nowMs - elapsed, ends_at: nowMs - elapsed + t.duration_ms };
+    elapsed -= t.duration_ms;
+  }
+  return null;
+}
+
+/** Playlist track -> Discord Listening activity, shaped exactly like
+ * real Spotify/YouTube presence: song, artist, cover, progress bar. */
+export function playlistActivity(track, playlist, applicationId) {
+  const isYt = playlist?.provider === "youtube";
+  const activity = {
+    name: isYt ? "YouTube" : "Spotify",
+    type: ACTIVITY_TYPES.listening, platform: "desktop",
+    application_id: String(applicationId),
+    details: track.title,
+    timestamps: { start: String(track.started_at), end: String(track.ends_at) },
+  };
+  if (track.artist) activity.state = "by " + track.artist;
+  if (track.art) activity.assets = { large_image: track.art,
+    large_text: (playlist?.name || track.title).slice(0, MAX_TEXT) };
+  if (playlist?.show_button !== false && track.url)
+    activity.buttons = [{ label: isYt ? "Watch on YouTube" : "Listen on Spotify",
+      url: track.url }];
+  return activity;
+}
+
 /** Status history (private, owner-only): last 20 start/stop/apply events
  * on the user record. Never part of the public share view. */
 export const MAX_HISTORY = 20;
@@ -1728,7 +1919,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.54.1" },
+        serverInfo: { name: "xyz-rpc", version: "2.55.0" },
       });
     case "ping":
       return reply({});

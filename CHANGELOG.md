@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.55.0 — 2026-12-16
+
+- **Playlist playback — YouTube / Spotify import.** Paste a public
+  YouTube or Spotify playlist link in the Spotify section; real songs
+  are imported (title, artist, cover, exact length) and your status
+  plays them one by one like real playback — Listening activity,
+  live progress bar, next song exactly on time, loops forever.
+  Shuffle and Watch/Listen button included. Spotify live status
+  still wins while a song is really playing on your Spotify.
+
 ## v2.54.1 — 2026-12-15
 
 - **Fix: empty custom status no longer blocks changes.** In Both mode

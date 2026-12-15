@@ -4,7 +4,7 @@ import {
   validateActivity, validateConfig, normalizeConfig,
   pickRotatorEntry, rotatorDurations, shuffleOrder, buildActivity, buildActivities, fillPlaceholders, recordSnapshot, recordChanged,
   isPermanentAuthError, PLATFORMS, weatherLabel, gameInfoFromSteam,
-  parseHHMM, parseSpotifyNowPlaying, spotifyActivity, isQuietTime, nextQuietTransition, autostopDeadline,
+  parseHHMM, parseSpotifyNowPlaying, spotifyActivity, parsePlaylistUrl, parseYouTubePlaylist, parseSpotifyEmbed, normalizePlaylist, playlistNowPlaying, playlistActivity, isQuietTime, nextQuietTransition, autostopDeadline,
   dueScheduleEntry, nextScheduleEntry, normalizeButtonLabel, activityEchoError,
   normalizeStatusHistory, pushStatusHistory, publicShareView,
   isApiTokenFormat, devStatusView, daysUntilDate, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, badgeMarkdown, normalizeShareTheme, shareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, avatarFrameCss,
@@ -1939,4 +1939,75 @@ test("parseOgsPlayer rating, bad -> null", () => {
   assert.equal(o.url, "https://online-go.com/player/1/anoek");
   assert.equal(parseOgsPlayer({ results: [] }), null);
   assert.equal(parseOgsPlayer(null), null);
+});
+
+test("playlist import: url parsing youtube + spotify", () => {
+  assert.equal(parsePlaylistUrl("https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI").provider, "youtube");
+  assert.equal(parsePlaylistUrl("https://music.youtube.com/watch?v=abc&list=PL1234567890ab").provider, "youtube");
+  assert.equal(parsePlaylistUrl("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x").provider, "spotify");
+  assert.equal(parsePlaylistUrl("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M").id, "37i9dQZF1DXcBWIGoYBM5M");
+  assert.equal(parsePlaylistUrl("https://example.com/playlist"), null);
+  assert.equal(parsePlaylistUrl(""), null);
+});
+
+test("playlist import: youtube page -> real tracks", () => {
+  const data = { contents: [{ lockupViewModel: {
+    contentType: "LOCKUP_CONTENT_TYPE_VIDEO", contentId: "fOT0BUpITw8",
+    contentImage: { thumbnailViewModel: { overlays: [{ thumbnailBottomOverlayViewModel:
+      { badges: [{ thumbnailBadgeViewModel: { text: "3:55" } }] } }] } },
+    metadata: { lockupMetadataViewModel: { title: { content: "Song One" },
+      metadata: { contentMetadataViewModel: { metadataRows: [
+        { metadataParts: [{ text: { content: "Artist A" } }] }] } } } },
+  }}]};
+  const html = "<script>var ytInitialData = " + JSON.stringify(data) + ";</script>";
+  const got = parseYouTubePlaylist(html);
+  assert.equal(got.tracks.length, 1);
+  assert.equal(got.tracks[0].title, "Song One");
+  assert.equal(got.tracks[0].artist, "Artist A");
+  assert.equal(got.tracks[0].duration_ms, 235000);
+  assert.match(got.tracks[0].art, /i\.ytimg\.com\/vi\/fOT0BUpITw8/);
+  assert.equal(parseYouTubePlaylist("<html></html>"), null);
+});
+
+test("playlist import: spotify embed -> real tracks", () => {
+  const data = { props: { pageProps: { state: { data: { entity: {
+    name: "Top Hits", coverArt: { sources: [{ url: "https://i.scdn.co/image/x" }] },
+    trackList: [{ uri: "spotify:track:0KZi2EIPlUGzm75Mcp9MGo", title: "VOGUE",
+      subtitle: "Don Toliver", duration: 187906 }] } } } } } };
+  const html = '<script id="__NEXT_DATA__" type="application/json">'
+    + JSON.stringify(data) + "</script>";
+  const got = parseSpotifyEmbed(html);
+  assert.equal(got.name, "Top Hits");
+  assert.equal(got.tracks[0].duration_ms, 187906);
+  assert.equal(got.tracks[0].url, "https://open.spotify.com/track/0KZi2EIPlUGzm75Mcp9MGo");
+  assert.equal(parseSpotifyEmbed("nope"), null);
+});
+
+test("playlist playback: one by one on real durations, loops, progress", () => {
+  const p = { enabled: true, provider: "youtube", name: "Mix", anchor_ms: 1000000,
+    tracks: [
+      { title: "A", artist: "X", duration_ms: 180000, art: "https://i.ytimg.com/vi/a/hqdefault.jpg", url: "https://www.youtube.com/watch?v=a" },
+      { title: "B", artist: "Y", duration_ms: 240000, url: "https://www.youtube.com/watch?v=b" },
+    ] };
+  let now = playlistNowPlaying(p, 1000000 + 60000);
+  assert.equal(now.title, "A");
+  assert.equal(now.started_at, 1000000);
+  assert.equal(now.ends_at, 1180000);
+  now = playlistNowPlaying(p, 1000000 + 180000 + 30000);
+  assert.equal(now.title, "B");
+  assert.equal(now.started_at, 1180000);
+  // loops back to A after the whole playlist
+  now = playlistNowPlaying(p, 1000000 + 420000 + 5000);
+  assert.equal(now.title, "A");
+  const act = playlistActivity(now, normalizePlaylist(p), "123");
+  assert.equal(act.name, "YouTube");
+  assert.equal(act.type, 2);
+  assert.equal(act.details, "A");
+  assert.equal(act.state, "by X");
+  assert.equal(act.buttons[0].label, "Watch on YouTube");
+  assert.ok(Number(act.timestamps.end) > Number(act.timestamps.start));
+  // config round-trip keeps tracks, drops junk
+  const cfg = normalizeConfig({ playlist: { ...p, tracks: [...p.tracks, { title: "", duration_ms: 5 }] } });
+  assert.equal(cfg.playlist.tracks.length, 2);
+  assert.equal(cfg.playlist.enabled, true);
 });
