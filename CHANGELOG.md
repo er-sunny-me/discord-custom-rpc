@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.53.0 — 2026-12-15
+
+- **SpigotMC plugin downloads:** real downloads, likes and rating
+  for your SpigotMC resource (resource id or URL).
+- **Audius followers:** your real Audius follower and track counts
+  (handle or URL), with your avatar.
+- **iNaturalist observations:** your real observations, species and
+  identification counts (login or profile URL).
+- **Open Collective backers:** your real collective balance and
+  backer count (slug or URL).
+- **Puppet Forge downloads:** real download count for your Puppet
+  Forge module (owner-module or URL).
+
 ## v2.52.0 — 2026-12-15
 
 - **Dailymotion channel:** your real Dailymotion follower, video and

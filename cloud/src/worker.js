@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject, parseSpigotResource, parseAudiusUser, parseINaturalistUser, parseOpenCollective, parsePuppetModule } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -1948,6 +1948,125 @@ if (path === "/api/weather" && request.method === "GET") {
         if (!hangar)
           return json({ error: "Project not found on Hangar." }, 404);
         return json({ hangar });
+      }
+
+      if (path === "/api/spigot" && request.method === "GET") {
+        // Real SpigotMC resource downloads (Spiget public API, no
+        // key). Accepts a resource id or a spigotmc.org URL.
+        const raw = (url.searchParams.get("resource") || "").trim();
+        const m = raw.match(/(?:^|\.)(\d{1,10})(?:\/|$)/)
+          || raw.match(/^(\d{1,10})$/);
+        if (!m)
+          return json({ error: "Enter a SpigotMC resource id or URL." }, 400);
+        const r = await fetch("https://api.spiget.org/v2/resources/" + m[1],
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Resource not found on SpigotMC." }, 404);
+        if (!r?.ok)
+          return json({ error: "SpigotMC lookup unavailable right now." }, 502);
+        const spigot = parseSpigotResource(
+          await r.json().catch(() => null), m[1]);
+        if (!spigot)
+          return json({ error: "Resource not found on SpigotMC." }, 404);
+        return json({ spigot });
+      }
+
+      if (path === "/api/audius" && request.method === "GET") {
+        // Real Audius followers/tracks (public API, no key).
+        // Accepts a handle or an audius.co URL.
+        const handle = (url.searchParams.get("user") || "").trim()
+          .replace(/^https?:\/\/(www\.)?audius\.co\//i, "")
+          .replace(/[/?#].*$/, "").replace(/^@/, "");
+        if (!/^[A-Za-z0-9_.-]{1,64}$/.test(handle))
+          return json({ error: "Enter an Audius handle or URL." }, 400);
+        const r = await fetch("https://api.audius.co/v1/users/handle/"
+          + encodeURIComponent(handle),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "User not found on Audius." }, 404);
+        if (!r?.ok)
+          return json({ error: "Audius lookup unavailable right now." }, 502);
+        const audius = parseAudiusUser(await r.json().catch(() => null));
+        if (!audius)
+          return json({ error: "User not found on Audius." }, 404);
+        return json({ audius });
+      }
+
+      if (path === "/api/inaturalist" && request.method === "GET") {
+        // Real iNaturalist observations/species (public API, no key).
+        // Accepts a login or an inaturalist.org/people URL.
+        const login = (url.searchParams.get("user") || "").trim()
+          .replace(/^https?:\/\/(www\.)?inaturalist\.org\/people\//i, "")
+          .replace(/[/?#].*$/, "").toLowerCase();
+        if (!/^[a-z0-9_-]{1,64}$/.test(login))
+          return json({ error: "Enter an iNaturalist login or URL." }, 400);
+        const r = await fetch("https://api.inaturalist.org/v1/users/"
+          + encodeURIComponent(login),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "User not found on iNaturalist." }, 404);
+        if (!r?.ok)
+          return json({ error: "iNaturalist lookup unavailable right now." }, 502);
+        const inaturalist = parseINaturalistUser(
+          await r.json().catch(() => null));
+        if (!inaturalist)
+          return json({ error: "User not found on iNaturalist." }, 404);
+        return json({ inaturalist });
+      }
+
+      if (path === "/api/opencollective" && request.method === "GET") {
+        // Real Open Collective balance/backers (public JSON, no key).
+        // Accepts a collective slug or an opencollective.com URL.
+        const slug = (url.searchParams.get("collective") || "").trim()
+          .replace(/^https?:\/\/opencollective\.com\//i, "")
+          .replace(/[/?#].*$/, "").toLowerCase();
+        if (!/^[a-z0-9_-]{1,128}$/.test(slug))
+          return json({ error: "Enter an Open Collective slug or URL." }, 400);
+        const r = await fetch("https://opencollective.com/"
+          + encodeURIComponent(slug) + ".json",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Collective not found on Open Collective." }, 404);
+        if (!r?.ok)
+          return json({ error: "Open Collective lookup unavailable right now." }, 502);
+        const opencollective = parseOpenCollective(
+          await r.json().catch(() => null));
+        if (!opencollective)
+          return json({ error: "Collective not found on Open Collective." }, 404);
+        return json({ opencollective });
+      }
+
+      if (path === "/api/puppet" && request.method === "GET") {
+        // Real Puppet Forge module downloads (public API, no key).
+        // Accepts owner-module, owner/module, or a forge URL.
+        const slug = (url.searchParams.get("module") || "").trim()
+          .replace(/^https?:\/\/forge\.puppet\.com\/modules\//i, "")
+          .replace(/[?#].*$/, "").replace(/\/+$/, "")
+          .split("/").filter(Boolean).join("-").toLowerCase();
+        if (!/^[a-z0-9_]+-[a-z0-9_]+$/.test(slug))
+          return json({ error: "Enter a Puppet module as owner-module or a Forge URL." }, 400);
+        const r = await fetch("https://forgeapi.puppet.com/v3/modules/"
+          + encodeURIComponent(slug),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Module not found on Puppet Forge." }, 404);
+        if (!r?.ok)
+          return json({ error: "Puppet Forge lookup unavailable right now." }, 502);
+        const puppet = parsePuppetModule(
+          await r.json().catch(() => null));
+        if (!puppet)
+          return json({ error: "Module not found on Puppet Forge." }, 404);
+        return json({ puppet });
       }
 
       if (path === "/api/city" && request.method === "GET") {

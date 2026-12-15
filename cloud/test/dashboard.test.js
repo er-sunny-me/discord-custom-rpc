@@ -234,3 +234,12 @@ test("dailymotion, hex, pubdev, terraform, hangar ship in dashboard",()=>{
     /Hangar plugin downloads/,/useHangarStatus/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("spigot, audius, inaturalist, opencollective, puppet ship",()=>{
+  for(const marker of [/SpigotMC plugin downloads/,/useSpigotStatus/,
+    /Audius followers/,/useAudiusStatus/,
+    /iNaturalist observations/,/useINaturalistStatus/,
+    /Open Collective backers/,/useOpenCollectiveStatus/,
+    /Puppet Forge downloads/,/usePuppetStatus/])
+    assert.match(DASHBOARD_HTML,marker);
+});

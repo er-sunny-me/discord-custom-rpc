@@ -1239,6 +1239,36 @@ function renderDashboard(){
     +'<input aria-label="Hangar plugin downloads" id="f_hangar_project" placeholder="Project slug or hangar.papermc.io URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useHangarStatus()">'
     +'<button type="button" class="btn ghost sm" onclick="useHangarStatus()">Use download count</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">SpigotMC plugin downloads</span></div>'
+    +'<div class="subcard-hint">Real downloads, likes and rating for your SpigotMC resource.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="SpigotMC plugin downloads" id="f_spigot_resource" placeholder="Resource id or spigotmc.org URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useSpigotStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useSpigotStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Audius followers</span></div>'
+    +'<div class="subcard-hint">Your real Audius follower and track counts.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Audius followers" id="f_audius_user" placeholder="Audius handle or audius.co URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useAudiusStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useAudiusStatus()">Use my Audius</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">iNaturalist observations</span></div>'
+    +'<div class="subcard-hint">Your real iNaturalist observations, species and identifications.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="iNaturalist observations" id="f_inat_user" placeholder="iNaturalist login or profile URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useINaturalistStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useINaturalistStatus()">Use my observations</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Open Collective backers</span></div>'
+    +'<div class="subcard-hint">Your real Open Collective balance and backer count.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Open Collective backers" id="f_oc_collective" placeholder="Collective slug or opencollective.com URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useOpenCollectiveStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useOpenCollectiveStatus()">Use my collective</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Puppet Forge downloads</span></div>'
+    +'<div class="subcard-hint">Real download count for your Puppet Forge module.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Puppet Forge downloads" id="f_puppet_module" placeholder="owner-module or forge.puppet.com URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')usePuppetStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="usePuppetStatus()">Use download count</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -3201,6 +3231,83 @@ async function useHangarStatus(){
     setField("f_details",h.downloads.toLocaleString()+" downloads");
     setField("f_state",h.stars.toLocaleString()+" stars on Hangar");
     setField("f_btn1","Hangar"); setField("f_btn1u",h.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useSpigotStatus(){
+  const resource=($("#f_spigot_resource")?.value||"").trim();
+  if(!resource){ toast("Enter your SpigotMC resource first",false); return; }
+  try{
+    const d=await api("/api/spigot?resource="+encodeURIComponent(resource));
+    const s=d.spigot;
+    setType("playing");
+    setField("f_name",s.name);
+    setField("f_details",s.downloads.toLocaleString()+" downloads");
+    setField("f_state",(s.rating?s.rating+" rating ("+s.ratingCount.toLocaleString()+") · ":"")+s.likes.toLocaleString()+" likes on SpigotMC");
+    setField("f_btn1","SpigotMC"); setField("f_btn1u",s.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useAudiusStatus(){
+  const user=($("#f_audius_user")?.value||"").trim();
+  if(!user){ toast("Enter your Audius handle first",false); return; }
+  try{
+    const d=await api("/api/audius?user="+encodeURIComponent(user));
+    const a=d.audius;
+    setType("listening");
+    setField("f_name",a.name);
+    setField("f_details",a.followers.toLocaleString()+" followers on Audius");
+    setField("f_state",a.tracks.toLocaleString()+" tracks");
+    if(a.avatar) setField("f_large",a.avatar);
+    setField("f_btn1","Audius"); setField("f_btn1u",a.url);
+    markDirty(true); preview();
+    toast("Audius set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useINaturalistStatus(){
+  const user=($("#f_inat_user")?.value||"").trim();
+  if(!user){ toast("Enter your iNaturalist login first",false); return; }
+  try{
+    const d=await api("/api/inaturalist?user="+encodeURIComponent(user));
+    const n=d.inaturalist;
+    setType("playing");
+    setField("f_name",n.name);
+    setField("f_details",n.observations.toLocaleString()+" observations");
+    setField("f_state",n.species.toLocaleString()+" species · "+n.identifications.toLocaleString()+" identifications on iNaturalist");
+    if(n.avatar) setField("f_large",n.avatar);
+    setField("f_btn1","iNaturalist"); setField("f_btn1u",n.url);
+    markDirty(true); preview();
+    toast("Observations set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useOpenCollectiveStatus(){
+  const collective=($("#f_oc_collective")?.value||"").trim();
+  if(!collective){ toast("Enter your Open Collective slug first",false); return; }
+  try{
+    const d=await api("/api/opencollective?collective="+encodeURIComponent(collective));
+    const o=d.opencollective;
+    setType("playing");
+    setField("f_name",o.slug);
+    setField("f_details",o.backers.toLocaleString()+" backers on Open Collective");
+    setField("f_state",(o.balance/100).toLocaleString(undefined,{style:"currency",currency:o.currency})+" balance");
+    setField("f_btn1","Open Collective"); setField("f_btn1u",o.url);
+    markDirty(true); preview();
+    toast("Collective set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function usePuppetStatus(){
+  const mod=($("#f_puppet_module")?.value||"").trim();
+  if(!mod){ toast("Enter your Puppet module first",false); return; }
+  try{
+    const d=await api("/api/puppet?module="+encodeURIComponent(mod));
+    const p=d.puppet;
+    setType("playing");
+    setField("f_name",p.slug);
+    setField("f_details",p.downloads.toLocaleString()+" downloads");
+    setField("f_state",p.followers.toLocaleString()+" followers on Puppet Forge"+(p.version?" · v"+p.version:""));
+    setField("f_btn1","Puppet Forge"); setField("f_btn1u",p.url);
     markDirty(true); preview();
     toast("Download count set — press Start or Save",true);
   }catch(e){ toast(e.message,false); }

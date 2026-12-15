@@ -1715,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.52.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.53.0" },
       });
     case "ping":
       return reply({});
@@ -2751,5 +2751,101 @@ export function parseHangarProject(json) {
     url: "https://hangar.papermc.io/"
       + encodeURIComponent(ns.owner) + "/"
       + encodeURIComponent(ns.slug),
+  };
+}
+
+/** Spiget resource JSON -> real SpigotMC downloads/likes/rating. */
+export function parseSpigotResource(json, id) {
+  if (!json || typeof json !== "object" || !json.name
+    || !Number.isFinite(json.downloads)) return null;
+  const rating = json.rating && typeof json.rating === "object"
+    ? json.rating : {};
+  return {
+    name: String(json.name).slice(0, 128),
+    downloads: json.downloads,
+    likes: Number.isFinite(json.likes) ? json.likes : 0,
+    rating: Number.isFinite(rating.average) ? rating.average : 0,
+    ratingCount: Number.isFinite(rating.count) ? rating.count : 0,
+    url: "https://www.spigotmc.org/resources/"
+      + encodeURIComponent(String(id)) + "/",
+  };
+}
+
+/** Audius user JSON -> real followers/tracks. */
+export function parseAudiusUser(json) {
+  const d = json && typeof json === "object" ? json.data : null;
+  if (!d || typeof d !== "object" || !d.handle
+    || !Number.isFinite(d.follower_count)) return null;
+  const pic = d.profile_picture && typeof d.profile_picture === "object"
+    ? d.profile_picture["150x150"] : null;
+  return {
+    handle: String(d.handle).slice(0, 64),
+    name: typeof d.name === "string" && d.name
+      ? d.name.slice(0, 128) : String(d.handle).slice(0, 64),
+    followers: d.follower_count,
+    tracks: Number.isFinite(d.track_count) ? d.track_count : 0,
+    verified: d.is_verified === true,
+    avatar: typeof pic === "string" && /^https:\/\//.test(pic)
+      ? pic.slice(0, 512) : null,
+    url: "https://audius.co/" + encodeURIComponent(d.handle),
+  };
+}
+
+/** iNaturalist user JSON -> real observations/species/identifications. */
+export function parseINaturalistUser(json) {
+  const u = json && Array.isArray(json.results) ? json.results[0] : null;
+  if (!u || typeof u !== "object" || !u.login
+    || !Number.isFinite(u.observations_count)) return null;
+  return {
+    login: String(u.login).slice(0, 64),
+    name: typeof u.name === "string" && u.name
+      ? u.name.slice(0, 128) : String(u.login).slice(0, 64),
+    observations: u.observations_count,
+    species: Number.isFinite(u.species_count) ? u.species_count : 0,
+    identifications: Number.isFinite(u.identifications_count)
+      ? u.identifications_count : 0,
+    avatar: typeof u.icon === "string" && /^https:\/\//.test(u.icon)
+      ? u.icon.slice(0, 512) : null,
+    url: "https://www.inaturalist.org/people/"
+      + encodeURIComponent(u.login),
+  };
+}
+
+/** Open Collective JSON -> real balance (cents) + backers. */
+export function parseOpenCollective(json) {
+  if (!json || typeof json !== "object" || !json.slug
+    || !Number.isFinite(json.balance)
+    || !Number.isFinite(json.backersCount)) return null;
+  return {
+    slug: String(json.slug).slice(0, 128),
+    currency: typeof json.currency === "string"
+      ? json.currency.slice(0, 8) : "USD",
+    balance: json.balance,
+    backers: json.backersCount,
+    yearlyIncome: Number.isFinite(json.yearlyIncome)
+      ? json.yearlyIncome : 0,
+    url: "https://opencollective.com/"
+      + encodeURIComponent(json.slug),
+  };
+}
+
+/** Puppet Forge module JSON -> real downloads/followers. */
+export function parsePuppetModule(json) {
+  if (!json || typeof json !== "object" || !json.slug
+    || !Number.isFinite(json.downloads)) return null;
+  const rel = json.current_release
+    && typeof json.current_release === "object"
+    ? json.current_release : null;
+  return {
+    slug: String(json.slug).slice(0, 128),
+    name: typeof json.name === "string" && json.name
+      ? json.name.slice(0, 128) : String(json.slug).slice(0, 128),
+    downloads: json.downloads,
+    followers: Number.isFinite(json.followers_count)
+      ? json.followers_count : 0,
+    version: rel && typeof rel.version === "string"
+      ? rel.version.slice(0, 64) : "",
+    url: "https://forge.puppet.com/modules/"
+      + String(json.slug).split("-").map(encodeURIComponent).join("/"),
   };
 }

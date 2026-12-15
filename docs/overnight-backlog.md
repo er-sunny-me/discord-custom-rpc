@@ -176,6 +176,21 @@ Jikan/MyAnimeList API unreachable from VM — skipped, fake nahi.)
 zero0.in par mile, zero0 + nexusbot dono 200, /api/health ok.
 Cloud 201 + python 230 tests pass.)
 
+77. **SpigotMC plugin downloads** real downloads + likes + rating,
+    resource id or URL (v2.53.0).
+78. **Audius followers** real followers + tracks + avatar,
+    handle or URL (v2.53.0).
+79. **iNaturalist observations** real observations + species +
+    identifications, login or URL (v2.53.0).
+80. **Open Collective backers** real balance + backers,
+    slug or URL (v2.53.0).
+81. **Puppet Forge downloads** real downloads + followers,
+    owner-module or URL (v2.53.0).
+
+**Count: 81/50 shipped, live verify pending deploy** (v2.53.0,
+15 Dec 07:20 IST run. Thunderstore downloads API -1 deta hai —
+skipped, fake nahi.)
+
 ## Queue (next batches)
 
 6. YouTube now-playing? (browser extension route research)

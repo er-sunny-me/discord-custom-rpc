@@ -1083,3 +1083,64 @@ test("Dailymotion/Hex/pub.dev/Terraform/Hangar lookup routes",async t=>{
   assert.equal(hg.hangar.downloads,545069);
   assert.equal((await get("/api/hangar?project=nope-xyz")).status,404);
 });
+
+test("Spigot/Audius/iNaturalist/OpenCollective/Puppet routes",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("14");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("api.spiget.org/v2/resources/"))
+      return url.endsWith("/2124")
+        ? Response.json({name:"SkinsRestorer",downloads:18874454,
+            likes:37,rating:{count:1031,average:4.3}})
+        : Response.json({error:"not found"},{status:404});
+    if(url.includes("api.audius.co/v1/users/handle/"))
+      return url.endsWith("/skrillex")
+        ? Response.json({data:{handle:"Skrillex",name:"Skrillex",
+            follower_count:393019,track_count:1,is_verified:true}})
+        : Response.json({error:"not found"},{status:404});
+    if(url.includes("api.inaturalist.org/v1/users/"))
+      return url.endsWith("/kueda")
+        ? Response.json({results:[{login:"kueda",name:"Ken-ichi Ueda",
+            observations_count:56436,species_count:11721,
+            identifications_count:122248}]})
+        : Response.json({results:[]});
+    if(url.includes("opencollective.com/"))
+      return url.endsWith("/webpack.json")
+        ? Response.json({slug:"webpack",currency:"USD",
+            balance:8954097,backersCount:3188})
+        : Response.json({error:"not found"},{status:404});
+    if(url.includes("forgeapi.puppet.com/v3/modules/"))
+      return url.endsWith("/puppetlabs-stdlib")
+        ? Response.json({slug:"puppetlabs-stdlib",name:"stdlib",
+            downloads:120718277,followers_count:19,
+            current_release:{version:"9.7.0"}})
+        : Response.json({error:"not found"},{status:404});
+    return new Response("nope",{status:404});
+  });
+  const sp=await (await get("/api/spigot?resource="
+    +encodeURIComponent("https://www.spigotmc.org/resources/skinsrestorer.2124/"))).json();
+  assert.equal(sp.spigot.downloads,18874454);
+  assert.equal((await get("/api/spigot?resource=999999999")).status,404);
+  assert.equal((await get("/api/spigot?resource=abc")).status,400);
+  const au=await (await get("/api/audius?user="
+    +encodeURIComponent("https://audius.co/skrillex"))).json();
+  assert.equal(au.audius.followers,393019);
+  assert.equal((await get("/api/audius?user=nope-xyz")).status,404);
+  assert.equal((await get("/api/audius?user=!!")).status,400);
+  const ina=await (await get("/api/inaturalist?user="
+    +encodeURIComponent("https://www.inaturalist.org/people/kueda"))).json();
+  assert.equal(ina.inaturalist.observations,56436);
+  assert.equal((await get("/api/inaturalist?user=nope-xyz")).status,404);
+  const oc=await (await get("/api/opencollective?collective="
+    +encodeURIComponent("https://opencollective.com/webpack"))).json();
+  assert.equal(oc.opencollective.backers,3188);
+  assert.equal((await get("/api/opencollective?collective=nope-xyz")).status,404);
+  const pp=await (await get("/api/puppet?module="
+    +encodeURIComponent("https://forge.puppet.com/modules/puppetlabs/stdlib"))).json();
+  assert.equal(pp.puppet.downloads,120718277);
+  assert.equal((await get("/api/puppet?module=nope-nope")).status,404);
+  assert.equal((await get("/api/puppet?module=onlyone")).status,400);
+});

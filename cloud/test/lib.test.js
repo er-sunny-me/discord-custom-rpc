@@ -23,6 +23,8 @@ import {
   parseMinecraftServer, parseAurPackage, parseKickChannel,
   parseMixcloudUser, parseDailymotionUser, parseHexPackage,
   parsePubDevScore, parseTerraformModule, parseHangarProject,
+  parseSpigotResource, parseAudiusUser, parseINaturalistUser,
+  parseOpenCollective, parsePuppetModule,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1819,4 +1821,56 @@ test("parseHangarProject downloads/stars, bad -> null", () => {
   assert.equal(h.url, "https://hangar.papermc.io/ViaVersion/ViaVersion");
   assert.equal(parseHangarProject({ name: "x" }), null);
   assert.equal(parseHangarProject(null), null);
+});
+
+test("parseSpigotResource downloads/rating, bad -> null", () => {
+  const s = parseSpigotResource({ name: "SkinsRestorer",
+    downloads: 18874454, likes: 37,
+    rating: { count: 1031, average: 4.3 } }, "2124");
+  assert.equal(s.downloads, 18874454);
+  assert.equal(s.rating, 4.3);
+  assert.equal(s.url, "https://www.spigotmc.org/resources/2124/");
+  assert.equal(parseSpigotResource({ name: "x" }, "1"), null);
+  assert.equal(parseSpigotResource(null, "1"), null);
+});
+
+test("parseAudiusUser followers/tracks, bad -> null", () => {
+  const a = parseAudiusUser({ data: { handle: "Skrillex",
+    name: "Skrillex", follower_count: 393019, track_count: 1,
+    is_verified: true,
+    profile_picture: { "150x150": "https://example.com/a.jpg" } } });
+  assert.equal(a.followers, 393019);
+  assert.equal(a.url, "https://audius.co/Skrillex");
+  assert.equal(parseAudiusUser({ data: { handle: "x" } }), null);
+  assert.equal(parseAudiusUser(null), null);
+});
+
+test("parseINaturalistUser observations/species, bad -> null", () => {
+  const n = parseINaturalistUser({ results: [{ login: "kueda",
+    name: "Ken-ichi Ueda", observations_count: 56436,
+    species_count: 11721, identifications_count: 122248 }] });
+  assert.equal(n.observations, 56436);
+  assert.equal(n.url, "https://www.inaturalist.org/people/kueda");
+  assert.equal(parseINaturalistUser({ results: [] }), null);
+  assert.equal(parseINaturalistUser(null), null);
+});
+
+test("parseOpenCollective balance/backers, bad -> null", () => {
+  const o = parseOpenCollective({ slug: "webpack", currency: "USD",
+    balance: 8954097, backersCount: 3188, yearlyIncome: 16533190 });
+  assert.equal(o.backers, 3188);
+  assert.equal(o.url, "https://opencollective.com/webpack");
+  assert.equal(parseOpenCollective({ slug: "x" }), null);
+  assert.equal(parseOpenCollective(null), null);
+});
+
+test("parsePuppetModule downloads/followers, bad -> null", () => {
+  const p = parsePuppetModule({ slug: "puppetlabs-stdlib",
+    name: "stdlib", downloads: 120718277, followers_count: 19,
+    current_release: { version: "9.7.0" } });
+  assert.equal(p.downloads, 120718277);
+  assert.equal(p.url,
+    "https://forge.puppet.com/modules/puppetlabs/stdlib");
+  assert.equal(parsePuppetModule({ slug: "x" }), null);
+  assert.equal(parsePuppetModule(null), null);
 });
