@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.51.0 — 2026-12-15
+
+- **Modrinth downloads:** real download and follower counts for your
+  Modrinth project (slug or URL), with the project icon.
+- **Minecraft server players:** real online player count for a
+  Minecraft server address; an offline server is reported honestly.
+- **AUR package votes:** real vote count and popularity for your
+  Arch User Repository package (name or URL).
+- **Kick channel:** your real Kick follower count, or your live
+  stream title and viewer count when you are live.
+- **Mixcloud followers:** your real Mixcloud follower and show
+  counts (username or URL).
+
 ## v2.50.0 — 2026-12-15
 
 - **Discord server members:** real member and online counts for

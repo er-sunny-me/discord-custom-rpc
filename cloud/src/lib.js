@@ -1715,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.50.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.51.0" },
       });
     case "ping":
       return reply({});
@@ -2565,5 +2565,100 @@ export function parseAtCoderHistory(json, user) {
     max_rating: Math.max(...rated.map((c) => c.NewRating)),
     contests: rated.length,
     url: "https://atcoder.jp/users/" + encodeURIComponent(user),
+  };
+}
+
+/** Modrinth project JSON -> real downloads + followers. */
+export function parseModrinthProject(json) {
+  if (!json || typeof json !== "object" || !json.title || !json.slug
+    || !Number.isFinite(json.downloads)) return null;
+  const type = /^[a-z]+$/.test(json.project_type || "")
+    ? json.project_type : "mod";
+  const icon = typeof json.icon_url === "string"
+    && /^https:\/\//.test(json.icon_url)
+    ? json.icon_url.slice(0, 512) : null;
+  return {
+    title: String(json.title).slice(0, 128),
+    slug: String(json.slug).slice(0, 128),
+    downloads: json.downloads,
+    followers: Number.isFinite(json.followers) ? json.followers : 0,
+    icon,
+    url: "https://modrinth.com/" + type + "/"
+      + encodeURIComponent(json.slug),
+  };
+}
+
+/** mcsrvstat.us JSON -> real online state + player count.
+ * Offline server is honest data (online:false), not an error. */
+export function parseMinecraftServer(json, address) {
+  if (!json || typeof json !== "object"
+    || typeof json.online !== "boolean" || !address) return null;
+  const players = json.players && typeof json.players === "object"
+    ? json.players : {};
+  const motd = json.motd && Array.isArray(json.motd.clean)
+    ? String(json.motd.clean[0] || "").trim().slice(0, 128) : "";
+  return {
+    address: String(address).slice(0, 128),
+    online: json.online,
+    players: Number.isFinite(players.online) ? players.online : 0,
+    max: Number.isFinite(players.max) ? players.max : 0,
+    version: typeof json.version === "string"
+      ? json.version.slice(0, 64) : "",
+    motd,
+  };
+}
+
+/** AUR RPC info JSON -> real votes + popularity. */
+export function parseAurPackage(json) {
+  const r = json && Array.isArray(json.results) ? json.results[0] : null;
+  if (!r || !r.Name || !Number.isFinite(r.NumVotes)) return null;
+  return {
+    name: String(r.Name).slice(0, 128),
+    votes: r.NumVotes,
+    popularity: Number.isFinite(r.Popularity)
+      ? Math.round(r.Popularity * 100) / 100 : 0,
+    version: typeof r.Version === "string"
+      ? r.Version.slice(0, 64) : "",
+    maintainer: typeof r.Maintainer === "string"
+      ? r.Maintainer.slice(0, 64) : "",
+    url: "https://aur.archlinux.org/packages/"
+      + encodeURIComponent(r.Name),
+  };
+}
+
+/** Kick channel JSON -> real follower count + live state. */
+export function parseKickChannel(json) {
+  if (!json || typeof json !== "object" || !json.slug) return null;
+  const followers = Number(json.followers_count);
+  if (!Number.isFinite(followers)) return null;
+  const live = json.livestream && typeof json.livestream === "object"
+    ? json.livestream : null;
+  return {
+    slug: String(json.slug).slice(0, 64),
+    username: json.user && typeof json.user.username === "string"
+      ? json.user.username.slice(0, 64) : String(json.slug).slice(0, 64),
+    followers,
+    live: !!live,
+    title: live && typeof live.session_title === "string"
+      ? live.session_title.slice(0, 128) : "",
+    viewers: live && Number.isFinite(live.viewer_count)
+      ? live.viewer_count : 0,
+    url: "https://kick.com/" + encodeURIComponent(json.slug),
+  };
+}
+
+/** Mixcloud user JSON -> real followers + show count. */
+export function parseMixcloudUser(json) {
+  if (!json || typeof json !== "object" || !json.username
+    || !Number.isFinite(json.follower_count)) return null;
+  return {
+    name: typeof json.name === "string"
+      ? json.name.slice(0, 128) : String(json.username).slice(0, 64),
+    username: String(json.username).slice(0, 64),
+    followers: json.follower_count,
+    shows: Number.isFinite(json.cloudcast_count)
+      ? json.cloudcast_count : 0,
+    url: "https://www.mixcloud.com/"
+      + encodeURIComponent(json.username) + "/",
   };
 }

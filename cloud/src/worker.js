@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -1709,6 +1709,120 @@ if (path === "/api/weather" && request.method === "GET") {
         if (!atcoder)
           return json({ error: "No rated AtCoder contests found for that user." }, 404);
         return json({ atcoder });
+      }
+
+      if (path === "/api/modrinth" && request.method === "GET") {
+        // Real Modrinth downloads/followers (public API, no key).
+        // Accepts a project slug or a modrinth.com URL.
+        const project = (url.searchParams.get("project") || "").trim()
+          .replace(/^https?:\/\/modrinth\.com\/[a-z]+\//i, "")
+          .replace(/[/?#].*$/, "");
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(project))
+          return json({ error: "Enter a Modrinth project slug or URL." }, 400);
+        const r = await fetch("https://api.modrinth.com/v2/project/"
+          + encodeURIComponent(project),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Project not found on Modrinth." }, 404);
+        if (!r?.ok)
+          return json({ error: "Modrinth lookup unavailable right now." }, 502);
+        const modrinth = parseModrinthProject(
+          await r.json().catch(() => null));
+        if (!modrinth)
+          return json({ error: "Project not found on Modrinth." }, 404);
+        return json({ modrinth });
+      }
+
+      if (path === "/api/minecraft" && request.method === "GET") {
+        // Real Minecraft server state + player count (mcsrvstat.us,
+        // no key). Accepts a server address, optional :port.
+        const server = (url.searchParams.get("server") || "").trim()
+          .toLowerCase();
+        if (!/^[a-z0-9][a-z0-9.-]{0,127}(:\d{1,5})?$/.test(server)
+          || server.includes(".."))
+          return json({ error: "Enter a Minecraft server address." }, 400);
+        const r = await fetch("https://api.mcsrvstat.us/3/"
+          + encodeURIComponent(server),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 120, cacheEverything: true } })
+          .catch(() => null);
+        if (!r?.ok)
+          return json({ error: "Minecraft lookup unavailable right now." }, 502);
+        const minecraft = parseMinecraftServer(
+          await r.json().catch(() => null), server);
+        if (!minecraft)
+          return json({ error: "Minecraft lookup unavailable right now." }, 502);
+        return json({ minecraft });
+      }
+
+      if (path === "/api/aur" && request.method === "GET") {
+        // Real AUR votes/popularity (public RPC, no key). Accepts a
+        // package name or an aur.archlinux.org URL.
+        const pkg = (url.searchParams.get("package") || "").trim()
+          .replace(/^https?:\/\/aur\.archlinux\.org\/packages\//i, "")
+          .replace(/[/?#].*$/, "");
+        if (!/^[A-Za-z0-9@._+-]{1,128}$/.test(pkg))
+          return json({ error: "Enter an AUR package name or URL." }, 400);
+        const r = await fetch("https://aur.archlinux.org/rpc/v5/info/"
+          + encodeURIComponent(pkg),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (!r?.ok)
+          return json({ error: "AUR lookup unavailable right now." }, 502);
+        const aur = parseAurPackage(await r.json().catch(() => null));
+        if (!aur)
+          return json({ error: "Package not found on the AUR." }, 404);
+        return json({ aur });
+      }
+
+      if (path === "/api/kick" && request.method === "GET") {
+        // Real Kick follower count + live state (public API, no key).
+        // Accepts a channel slug or a kick.com URL.
+        const channel = (url.searchParams.get("channel") || "").trim()
+          .replace(/^https?:\/(\/)?(www\.)?kick\.com\//i, "")
+          .replace(/[/?#].*$/, "");
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(channel))
+          return json({ error: "Enter a Kick channel name or URL." }, 400);
+        const r = await fetch("https://kick.com/api/v2/channels/"
+          + encodeURIComponent(channel),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 300, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Channel not found on Kick." }, 404);
+        if (!r?.ok)
+          return json({ error: "Kick lookup unavailable right now." }, 502);
+        const kick = parseKickChannel(await r.json().catch(() => null));
+        if (!kick)
+          return json({ error: "Channel not found on Kick." }, 404);
+        return json({ kick });
+      }
+
+      if (path === "/api/mixcloud" && request.method === "GET") {
+        // Real Mixcloud followers/shows (public API, no key).
+        // Accepts a username or a mixcloud.com URL.
+        const user = (url.searchParams.get("user") || "").trim()
+          .replace(/^https?:\/(\/)?(www\.)?mixcloud\.com\//i, "")
+          .replace(/[/?#].*$/, "");
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(user))
+          return json({ error: "Enter a Mixcloud username or URL." }, 400);
+        const r = await fetch("https://api.mixcloud.com/"
+          + encodeURIComponent(user) + "/",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "User not found on Mixcloud." }, 404);
+        if (!r?.ok)
+          return json({ error: "Mixcloud lookup unavailable right now." }, 502);
+        const mixcloud = parseMixcloudUser(
+          await r.json().catch(() => null));
+        if (!mixcloud)
+          return json({ error: "User not found on Mixcloud." }, 404);
+        return json({ mixcloud });
       }
 
       if (path === "/api/city" && request.method === "GET") {

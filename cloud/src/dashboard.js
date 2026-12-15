@@ -1179,6 +1179,36 @@ function renderDashboard(){
     +'<input aria-label="AtCoder rating" id="f_atcoder_user" placeholder="AtCoder username or URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useAtCoderStatus()">'
     +'<button type="button" class="btn ghost sm" onclick="useAtCoderStatus()">Use my rating</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Modrinth downloads</span></div>'
+    +'<div class="subcard-hint">Real download and follower counts for your Modrinth project.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Modrinth downloads" id="f_modrinth_project" placeholder="Project slug or modrinth.com URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useModrinthStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useModrinthStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Minecraft server players</span></div>'
+    +'<div class="subcard-hint">Real online player count for a Minecraft server.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Minecraft server players" id="f_minecraft_server" placeholder="Server address (e.g. mc.hypixel.net)" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useMinecraftStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useMinecraftStatus()">Use player count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">AUR package votes</span></div>'
+    +'<div class="subcard-hint">Real vote count and popularity for your AUR package.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="AUR package votes" id="f_aur_package" placeholder="Package name or aur.archlinux.org URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useAurStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useAurStatus()">Use vote count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Kick channel</span></div>'
+    +'<div class="subcard-hint">Your real Kick follower count, or your live stream when you are live.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Kick channel" id="f_kick_channel" placeholder="Kick channel name or URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useKickStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useKickStatus()">Use my channel</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Mixcloud followers</span></div>'
+    +'<div class="subcard-hint">Your real Mixcloud follower and show counts.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Mixcloud followers" id="f_mixcloud_user" placeholder="Mixcloud username or URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useMixcloudStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useMixcloudStatus()">Use my followers</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -2984,6 +3014,89 @@ async function useAtCoderStatus(){
     setField("f_btn1","AtCoder"); setField("f_btn1u",a.url);
     markDirty(true); preview();
     toast("Rating set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useModrinthStatus(){
+  const project=($("#f_modrinth_project")?.value||"").trim();
+  if(!project){ toast("Enter your Modrinth project first",false); return; }
+  try{
+    const d=await api("/api/modrinth?project="+encodeURIComponent(project));
+    const m=d.modrinth;
+    setType("playing");
+    setField("f_name",m.title);
+    setField("f_details",m.downloads.toLocaleString()+" downloads");
+    setField("f_state",m.followers.toLocaleString()+" followers on Modrinth");
+    if(m.icon) setField("f_large_image",m.icon);
+    setField("f_btn1","Modrinth"); setField("f_btn1u",m.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useMinecraftStatus(){
+  const server=($("#f_minecraft_server")?.value||"").trim();
+  if(!server){ toast("Enter a Minecraft server address first",false); return; }
+  try{
+    const d=await api("/api/minecraft?server="+encodeURIComponent(server));
+    const m=d.minecraft;
+    if(!m.online){ toast("That server is offline right now",false); return; }
+    setType("playing");
+    setField("f_name","Minecraft");
+    setField("f_details",m.players.toLocaleString()+" players online");
+    setField("f_state",m.address+(m.version?" · "+m.version:""));
+    markDirty(true); preview();
+    toast("Player count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useAurStatus(){
+  const pkg=($("#f_aur_package")?.value||"").trim();
+  if(!pkg){ toast("Enter your AUR package first",false); return; }
+  try{
+    const d=await api("/api/aur?package="+encodeURIComponent(pkg));
+    const a=d.aur;
+    setType("playing");
+    setField("f_name",a.name);
+    setField("f_details",a.votes.toLocaleString()+" AUR votes");
+    setField("f_state","popularity "+a.popularity+(a.version?" · v"+a.version:""));
+    setField("f_btn1","AUR"); setField("f_btn1u",a.url);
+    markDirty(true); preview();
+    toast("Vote count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useKickStatus(){
+  const channel=($("#f_kick_channel")?.value||"").trim();
+  if(!channel){ toast("Enter your Kick channel first",false); return; }
+  try{
+    const d=await api("/api/kick?channel="+encodeURIComponent(channel));
+    const k=d.kick;
+    if(k.live){
+      setType("streaming");
+      setField("f_name",k.username);
+      setField("f_details",k.title||"Live on Kick");
+      setField("f_state",k.viewers.toLocaleString()+" watching");
+    }else{
+      setType("watching");
+      setField("f_name",k.username);
+      setField("f_details",k.followers.toLocaleString()+" followers");
+      setField("f_state","on Kick");
+    }
+    setField("f_btn1","Kick"); setField("f_btn1u",k.url);
+    markDirty(true); preview();
+    toast("Channel set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useMixcloudStatus(){
+  const user=($("#f_mixcloud_user")?.value||"").trim();
+  if(!user){ toast("Enter your Mixcloud username first",false); return; }
+  try{
+    const d=await api("/api/mixcloud?user="+encodeURIComponent(user));
+    const m=d.mixcloud;
+    setType("listening");
+    setField("f_name",m.name);
+    setField("f_details",m.followers.toLocaleString()+" followers");
+    setField("f_state",m.shows.toLocaleString()+" shows on Mixcloud");
+    setField("f_btn1","Mixcloud"); setField("f_btn1u",m.url);
+    markDirty(true); preview();
+    toast("Followers set — press Start or Save",true);
   }catch(e){ toast(e.message,false); }
 }
 async function importBackupUrl(){

@@ -216,3 +216,12 @@ test("discord invite, openvsx, flathub, jetbrains, atcoder ship in dashboard",()
     /AtCoder rating/,/useAtCoderStatus/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("modrinth, minecraft, aur, kick, mixcloud ship in dashboard",()=>{
+  for(const marker of [/Modrinth downloads/,/useModrinthStatus/,
+    /Minecraft server players/,/useMinecraftStatus/,
+    /AUR package votes/,/useAurStatus/,
+    /Kick channel/,/useKickStatus/,
+    /Mixcloud followers/,/useMixcloudStatus/])
+    assert.match(DASHBOARD_HTML,marker);
+});

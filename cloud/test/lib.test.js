@@ -19,7 +19,9 @@ import {
   parseWordPressPlugin, parseRubyGems, parseGitLabProject,
   parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser,
   parseDiscordInvite, parseOpenVsx, parseFlathub,
-  parseJetBrainsPlugin, parseAtCoderHistory,
+  parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject,
+  parseMinecraftServer, parseAurPackage, parseKickChannel,
+  parseMixcloudUser,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1706,4 +1708,61 @@ test("parseAtCoderHistory rated only, unrated -> null", () => {
   assert.equal(a.url, "https://atcoder.jp/users/tourist");
   assert.equal(parseAtCoderHistory([], "nobody"), null);
   assert.equal(parseAtCoderHistory(null, "nobody"), null);
+});
+
+test("parseModrinthProject real downloads, bad -> null", () => {
+  const m = parseModrinthProject({ title: "Sodium", slug: "sodium",
+    project_type: "mod", downloads: 264817475, followers: 43704,
+    icon_url: "https://cdn.modrinth.com/x.webp" });
+  assert.equal(m.downloads, 264817475);
+  assert.equal(m.url, "https://modrinth.com/mod/sodium");
+  assert.equal(parseModrinthProject({ title: "x" }), null);
+  assert.equal(parseModrinthProject(null), null);
+});
+
+test("parseMinecraftServer online + honest offline", () => {
+  const m = parseMinecraftServer({ online: true,
+    players: { online: 21602, max: 200000 }, version: "1.21",
+    motd: { clean: [" Hypixel Network "] } }, "mc.hypixel.net");
+  assert.equal(m.players, 21602);
+  assert.equal(m.motd, "Hypixel Network");
+  const off = parseMinecraftServer({ online: false }, "play.example.com");
+  assert.equal(off.online, false);
+  assert.equal(off.players, 0);
+  assert.equal(parseMinecraftServer({}, "x"), null);
+  assert.equal(parseMinecraftServer(null, "x"), null);
+});
+
+test("parseAurPackage votes/popularity, empty -> null", () => {
+  const a = parseAurPackage({ resultcount: 1, results: [{ Name: "yay",
+    NumVotes: 2652, Popularity: 9.564828, Version: "12.5.0-1",
+    Maintainer: "jguer" }] });
+  assert.equal(a.votes, 2652);
+  assert.equal(a.popularity, 9.56);
+  assert.equal(a.url, "https://aur.archlinux.org/packages/yay");
+  assert.equal(parseAurPackage({ resultcount: 0, results: [] }), null);
+  assert.equal(parseAurPackage(null), null);
+});
+
+test("parseKickChannel followers string + live state", () => {
+  const k = parseKickChannel({ slug: "xqc", followers_count: "1995920",
+    user: { username: "xQc" }, livestream: null });
+  assert.equal(k.followers, 1995920);
+  assert.equal(k.live, false);
+  const live = parseKickChannel({ slug: "xqc", followers_count: "10",
+    user: { username: "xQc" },
+    livestream: { session_title: "Ranked", viewer_count: 42000 } });
+  assert.equal(live.live, true);
+  assert.equal(live.viewers, 42000);
+  assert.equal(parseKickChannel({ slug: "x" }), null);
+  assert.equal(parseKickChannel(null), null);
+});
+
+test("parseMixcloudUser followers/shows, bad -> null", () => {
+  const m = parseMixcloudUser({ name: "Spartacus",
+    username: "spartacus", follower_count: 774, cloudcast_count: 5 });
+  assert.equal(m.followers, 774);
+  assert.equal(m.url, "https://www.mixcloud.com/spartacus/");
+  assert.equal(parseMixcloudUser({ username: "x" }), null);
+  assert.equal(parseMixcloudUser(null), null);
 });

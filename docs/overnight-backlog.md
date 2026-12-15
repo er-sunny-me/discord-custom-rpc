@@ -145,6 +145,21 @@ push + live verify. Count yahan badhta rahega.
 dono 200, /api/health ok. Cloud 187 + python 230 tests pass.)
 Target pura; 8 baje tak sirf asli 10/10.
 
+67. **Modrinth downloads** real downloads + followers + icon,
+    slug or URL (v2.51.0).
+68. **Minecraft server players** real online count, offline
+    honest toast (v2.51.0).
+69. **AUR package votes** real votes + popularity, name or URL
+    (v2.51.0).
+70. **Kick channel** real followers, live = stream title +
+    viewers (v2.51.0).
+71. **Mixcloud followers** real followers + shows, username or
+    URL (v2.51.0).
+
+**Count: 71/50 shipped, live verify pending deploy** (v2.51.0,
+15 Dec 06:20 IST run; cloud 194 + python 230 tests pass.
+Jikan/MyAnimeList API unreachable from VM — skipped, fake nahi.)
+
 ## Queue (next batches)
 
 6. YouTube now-playing? (browser extension route research)

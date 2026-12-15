@@ -964,3 +964,62 @@ test("Discord invite/Open VSX/Flathub/JetBrains/AtCoder lookup routes",async t=>
   assert.equal((await get("/api/atcoder?user=nobody-xyz")).status,400);
   assert.equal((await get("/api/atcoder?user=nobody_xyz")).status,404);
 });
+
+test("Modrinth/Minecraft/AUR/Kick/Mixcloud lookup routes",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("12");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("api.modrinth.com/v2/project/"))
+      return url.endsWith("/sodium")
+        ? Response.json({title:"Sodium",slug:"sodium",project_type:"mod",
+            downloads:264817475,followers:43704})
+        : Response.json({error:"not found"},{status:404});
+    if(url.includes("api.mcsrvstat.us/3/"))
+      return url.includes("mc.hypixel.net")
+        ? Response.json({online:true,players:{online:21602,max:200000},
+            version:"1.21",motd:{clean:["Hypixel"]}})
+        : Response.json({online:false});
+    if(url.includes("aur.archlinux.org/rpc/v5/info/"))
+      return url.endsWith("/yay")
+        ? Response.json({resultcount:1,results:[{Name:"yay",
+            NumVotes:2652,Popularity:9.56,Version:"12.5.0-1"}]})
+        : Response.json({resultcount:0,results:[]});
+    if(url.includes("kick.com/api/v2/channels/"))
+      return url.endsWith("/xqc")
+        ? Response.json({slug:"xqc",followers_count:"1995920",
+            user:{username:"xQc"},livestream:null})
+        : Response.json({message:"not found"},{status:404});
+    if(url.includes("api.mixcloud.com/"))
+      return url.includes("/spartacus/")
+        ? Response.json({name:"Spartacus",username:"spartacus",
+            follower_count:774,cloudcast_count:5})
+        : Response.json({error:"not found"},{status:404});
+    return new Response("nope",{status:404});
+  });
+  const mr=await (await get("/api/modrinth?project="
+    +encodeURIComponent("https://modrinth.com/mod/sodium"))).json();
+  assert.equal(mr.modrinth.downloads,264817475);
+  assert.equal((await get("/api/modrinth?project=nope-xyz")).status,404);
+  assert.equal((await get("/api/modrinth?project=!!")).status,400);
+  const mc=await (await get("/api/minecraft?server=mc.hypixel.net")).json();
+  assert.equal(mc.minecraft.players,21602);
+  const off=await (await get("/api/minecraft?server=play.example.com")).json();
+  assert.equal(off.minecraft.online,false);
+  assert.equal((await get("/api/minecraft?server=!!bad")).status,400);
+  const aur=await (await get("/api/aur?package="
+    +encodeURIComponent("https://aur.archlinux.org/packages/yay"))).json();
+  assert.equal(aur.aur.votes,2652);
+  assert.equal((await get("/api/aur?package=nope-xyz")).status,404);
+  const kick=await (await get("/api/kick?channel="
+    +encodeURIComponent("https://kick.com/xqc"))).json();
+  assert.equal(kick.kick.followers,1995920);
+  assert.equal((await get("/api/kick?channel=nope-xyz")).status,404);
+  assert.equal((await get("/api/kick?channel=!!")).status,400);
+  const mx=await (await get("/api/mixcloud?user="
+    +encodeURIComponent("https://www.mixcloud.com/spartacus/"))).json();
+  assert.equal(mx.mixcloud.followers,774);
+  assert.equal((await get("/api/mixcloud?user=nope-xyz")).status,404);
+});
