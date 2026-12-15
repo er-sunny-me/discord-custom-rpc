@@ -10,7 +10,7 @@
 // SESSION_SECRET. Optional var: DISCORD_SCOPES (default below).
 // KV binding: RPC_KV.
 
-import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser } from "./lib.js";
+import { normalizeConfig, validateConfig, pickRotatorEntry, buildActivities, recordSnapshot, recordChanged, isPermanentAuthError, searchGames, mergeGameResults, activityEchoError, mergeHeartbeatRecord, isNewerConfig, gameInfoFromSteam, gameInfoFromDiscord, gameRichExtras, weatherLabel, parseRetryAfter, isQuietTime, nextQuietTransition, autostopDeadline, dueScheduleEntry, nextScheduleEntry, validateProfileName, normalizeProfiles, MAX_PROFILES, renameProfile, duplicateProfile, deleteProfile, makeBackup, parseBackup, publicShareView, shareSlug, isApiTokenFormat, devStatusView, parseSpotifyNowPlaying, spotifyActivity, normalizeStatusHistory, pushStatusHistory, validateCustomSlug, validateWebhookUrl, webhookPayload, parseAniListMedia, parseGitHubActivity, normalizeShareTheme, mcpHandle, parseWeatherNow, parseSteamProfileXml, parseReverseGeo, normalizeAvatarFrame, validatePublicHttpsUrl, parseTwitchUser, parseRssFeed, parseLichessUser, parseChessComStats, parseIcalEvents, parseCodeforcesUser, parseLeetCodeUser, parseLetterboxdFeed, parseOpenLibraryBooks, parseDuolingoUser, parseStackOverflowUser, parseNpmDownloads, parseBlueskyFeed, parseDevToArticles, parseYouTubeFeed, parseHackerNewsUser, parsePyPiDownloads, parseCratesIo, parseDockerHub, parseWikipediaUser, parseMastodonStatus, parseHuggingFaceOverview, parseFirefoxAddon, parseWordPressPlugin, parseRubyGems, parseGitLabProject, parsePackagist, parseNuGet, parseHomebrew, parseCodebergUser, parseDiscordInvite, parseOpenVsx, parseFlathub, parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject, parseMinecraftServer, parseAurPackage, parseKickChannel, parseMixcloudUser, parseDailymotionUser, parseHexPackage, parsePubDevScore, parseTerraformModule, parseHangarProject } from "./lib.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { sharePage, shareNotFoundPage, embedPage, embedNotFoundPage, ogImageResponse, privacyPage, termsPage, aboutPage, xtranslatePage, robotsTxt, sitemapXml } from "./pages.js";
 import { LOGO_SVG } from "./art.js";
@@ -1823,6 +1823,131 @@ if (path === "/api/weather" && request.method === "GET") {
         if (!mixcloud)
           return json({ error: "User not found on Mixcloud." }, 404);
         return json({ mixcloud });
+      }
+
+
+      if (path === "/api/dailymotion" && request.method === "GET") {
+        // Real Dailymotion followers/videos/views (public API, no key).
+        // Accepts a username or a dailymotion.com URL.
+        const user = (url.searchParams.get("user") || "").trim()
+          .replace(/^https?:\/\/(www\.)?dailymotion\.com\//i, "")
+          .replace(/[/?#].*$/, "");
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(user))
+          return json({ error: "Enter a Dailymotion username or URL." }, 400);
+        const r = await fetch("https://api.dailymotion.com/user/"
+          + encodeURIComponent(user)
+          + "?fields=username,screenname,followers_total,videos_total,"
+          + "views_total,avatar_240_url",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "User not found on Dailymotion." }, 404);
+        if (!r?.ok)
+          return json({ error: "Dailymotion lookup unavailable right now." }, 502);
+        const dailymotion = parseDailymotionUser(
+          await r.json().catch(() => null));
+        if (!dailymotion)
+          return json({ error: "User not found on Dailymotion." }, 404);
+        return json({ dailymotion });
+      }
+
+      if (path === "/api/hex" && request.method === "GET") {
+        // Real Hex.pm download counts (public API, no key). Accepts a
+        // package name or a hex.pm URL.
+        const pkg = (url.searchParams.get("package") || "").trim()
+          .replace(/^https?:\/\/hex\.pm\/packages\//i, "")
+          .replace(/[/?#].*$/, "").toLowerCase();
+        if (!/^[a-z0-9_]{1,64}$/.test(pkg))
+          return json({ error: "Enter a Hex.pm package name or URL." }, 400);
+        const r = await fetch("https://hex.pm/api/packages/"
+          + encodeURIComponent(pkg),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Package not found on Hex.pm." }, 404);
+        if (!r?.ok)
+          return json({ error: "Hex.pm lookup unavailable right now." }, 502);
+        const hex = parseHexPackage(await r.json().catch(() => null));
+        if (!hex)
+          return json({ error: "Package not found on Hex.pm." }, 404);
+        return json({ hex });
+      }
+
+      if (path === "/api/pubdev" && request.method === "GET") {
+        // Real pub.dev likes + 30-day downloads (public API, no key).
+        // Accepts a package name or a pub.dev URL.
+        const pkg = (url.searchParams.get("package") || "").trim()
+          .replace(/^https?:\/\/pub\.dev\/packages\//i, "")
+          .replace(/[/?#].*$/, "").toLowerCase();
+        if (!/^[a-z0-9_]{1,64}$/.test(pkg))
+          return json({ error: "Enter a pub.dev package name or URL." }, 400);
+        const r = await fetch("https://pub.dev/api/packages/"
+          + encodeURIComponent(pkg) + "/score",
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Package not found on pub.dev." }, 404);
+        if (!r?.ok)
+          return json({ error: "pub.dev lookup unavailable right now." }, 502);
+        const pubdev = parsePubDevScore(
+          await r.json().catch(() => null), pkg);
+        if (!pubdev)
+          return json({ error: "Package not found on pub.dev." }, 404);
+        return json({ pubdev });
+      }
+
+      if (path === "/api/terraform" && request.method === "GET") {
+        // Real Terraform Registry module downloads (public API, no
+        // key). Accepts namespace/name/provider or a registry URL.
+        const parts = (url.searchParams.get("module") || "").trim()
+          .replace(/^https?:\/\/registry\.terraform\.io\/modules\//i, "")
+          .replace(/[?#].*$/, "").split("/").filter(Boolean).slice(0, 3);
+        if (parts.length !== 3
+          || !parts.every(p => /^[A-Za-z0-9_-]{1,128}$/.test(p)))
+          return json({ error: "Enter a module as namespace/name/provider or a registry URL." }, 400);
+        const r = await fetch(
+          "https://registry.terraform.io/v1/modules/"
+          + parts.map(encodeURIComponent).join("/"),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Module not found on the Terraform Registry." }, 404);
+        if (!r?.ok)
+          return json({ error: "Terraform Registry lookup unavailable right now." }, 502);
+        const terraform = parseTerraformModule(
+          await r.json().catch(() => null));
+        if (!terraform)
+          return json({ error: "Module not found on the Terraform Registry." }, 404);
+        return json({ terraform });
+      }
+
+      if (path === "/api/hangar" && request.method === "GET") {
+        // Real Hangar (PaperMC) downloads/stars (public API, no key).
+        // Accepts a project slug, owner/slug, or a hangar URL.
+        const parts = (url.searchParams.get("project") || "").trim()
+          .replace(/^https?:\/\/hangar\.papermc\.io\//i, "")
+          .replace(/[?#].*$/, "").split("/").filter(Boolean).slice(0, 2);
+        if (!parts.length || parts.length > 2
+          || !parts.every(p => /^[A-Za-z0-9_-]{1,128}$/.test(p)))
+          return json({ error: "Enter a Hangar project slug or URL." }, 400);
+        const r = await fetch("https://hangar.papermc.io/api/v1/projects/"
+          + parts.map(encodeURIComponent).join("/"),
+          { headers: { "User-Agent": "Xyz-RPC (https://zero0.in)" },
+            cf: { cacheTtl: 3600, cacheEverything: true } })
+          .catch(() => null);
+        if (r?.status === 404)
+          return json({ error: "Project not found on Hangar." }, 404);
+        if (!r?.ok)
+          return json({ error: "Hangar lookup unavailable right now." }, 502);
+        const hangar = parseHangarProject(
+          await r.json().catch(() => null));
+        if (!hangar)
+          return json({ error: "Project not found on Hangar." }, 404);
+        return json({ hangar });
       }
 
       if (path === "/api/city" && request.method === "GET") {

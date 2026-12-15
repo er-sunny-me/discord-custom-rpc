@@ -1023,3 +1023,63 @@ test("Modrinth/Minecraft/AUR/Kick/Mixcloud lookup routes",async t=>{
   assert.equal(mx.mixcloud.followers,774);
   assert.equal((await get("/api/mixcloud?user=nope-xyz")).status,404);
 });
+
+test("Dailymotion/Hex/pub.dev/Terraform/Hangar lookup routes",async t=>{
+  const {login,env}=fixture(t);
+  const api=await login("13");
+  const get=(path)=>worker.fetch(new Request("https://rpc.test"+path,
+    {headers:{Cookie:api.cookie}}),env);
+  t.mock.method(globalThis,"fetch",async(url)=>{
+    url=String(url);
+    if(url.includes("api.dailymotion.com/user/"))
+      return url.includes("/dailymotion?")
+        ? Response.json({username:"dailymotion",screenname:"Dailymotion",
+            followers_total:12356,videos_total:145,views_total:22004799})
+        : Response.json({error:{code:404}},{status:404});
+    if(url.includes("hex.pm/api/packages/"))
+      return url.endsWith("/phoenix")
+        ? Response.json({name:"phoenix",
+            downloads:{all:163178021,week:740179},
+            releases:[{version:"1.8.19"}]})
+        : Response.json({message:"not found"},{status:404});
+    if(url.includes("pub.dev/api/packages/"))
+      return url.includes("/http/score")
+        ? Response.json({likeCount:8484,downloadCount30Days:16694299,
+            grantedPoints:160,maxPoints:160})
+        : Response.json({error:"not found"},{status:404});
+    if(url.includes("registry.terraform.io/v1/modules/"))
+      return url.endsWith("/terraform-aws-modules/vpc/aws")
+        ? Response.json({namespace:"terraform-aws-modules",name:"vpc",
+            provider:"aws",downloads:242906215,version:"6.9.0"})
+        : Response.json({errors:["not found"]},{status:404});
+    if(url.includes("hangar.papermc.io/api/v1/projects/"))
+      return url.includes("ViaVersion")
+        ? Response.json({name:"ViaVersion",
+            namespace:{owner:"ViaVersion",slug:"ViaVersion"},
+            stats:{downloads:545069,stars:479,views:1256863}})
+        : Response.json({message:"not found"},{status:404});
+    return new Response("nope",{status:404});
+  });
+  const dm=await (await get("/api/dailymotion?user="
+    +encodeURIComponent("https://www.dailymotion.com/dailymotion"))).json();
+  assert.equal(dm.dailymotion.followers,12356);
+  assert.equal((await get("/api/dailymotion?user=nope-xyz")).status,404);
+  assert.equal((await get("/api/dailymotion?user=!!")).status,400);
+  const hex=await (await get("/api/hex?package="
+    +encodeURIComponent("https://hex.pm/packages/phoenix"))).json();
+  assert.equal(hex.hex.downloads,163178021);
+  assert.equal((await get("/api/hex?package=nope_xyz")).status,404);
+  const pub=await (await get("/api/pubdev?package=http")).json();
+  assert.equal(pub.pubdev.likes,8484);
+  assert.equal((await get("/api/pubdev?package=nope_xyz")).status,404);
+  assert.equal((await get("/api/pubdev?package=!!")).status,400);
+  const tf=await (await get("/api/terraform?module="
+    +encodeURIComponent("https://registry.terraform.io/modules/terraform-aws-modules/vpc/aws"))).json();
+  assert.equal(tf.terraform.downloads,242906215);
+  assert.equal((await get("/api/terraform?module=onlyone")).status,400);
+  assert.equal((await get("/api/terraform?module=nope/nope/nope")).status,404);
+  const hg=await (await get("/api/hangar?project="
+    +encodeURIComponent("https://hangar.papermc.io/ViaVersion/ViaVersion"))).json();
+  assert.equal(hg.hangar.downloads,545069);
+  assert.equal((await get("/api/hangar?project=nope-xyz")).status,404);
+});

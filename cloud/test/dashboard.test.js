@@ -225,3 +225,12 @@ test("modrinth, minecraft, aur, kick, mixcloud ship in dashboard",()=>{
     /Mixcloud followers/,/useMixcloudStatus/])
     assert.match(DASHBOARD_HTML,marker);
 });
+
+test("dailymotion, hex, pubdev, terraform, hangar ship in dashboard",()=>{
+  for(const marker of [/Dailymotion channel/,/useDailymotionStatus/,
+    /Hex\.pm downloads/,/useHexStatus/,
+    /pub\.dev package/,/usePubDevStatus/,
+    /Terraform module downloads/,/useTerraformStatus/,
+    /Hangar plugin downloads/,/useHangarStatus/])
+    assert.match(DASHBOARD_HTML,marker);
+});

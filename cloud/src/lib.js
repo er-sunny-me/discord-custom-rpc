@@ -1715,7 +1715,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.51.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.52.0" },
       });
     case "ping":
       return reply({});
@@ -2660,5 +2660,96 @@ export function parseMixcloudUser(json) {
       ? json.cloudcast_count : 0,
     url: "https://www.mixcloud.com/"
       + encodeURIComponent(json.username) + "/",
+  };
+}
+
+/** Dailymotion user JSON -> real followers/videos/views. */
+export function parseDailymotionUser(json) {
+  if (!json || typeof json !== "object" || !json.username
+    || !Number.isFinite(json.followers_total)) return null;
+  const avatar = typeof json.avatar_240_url === "string"
+    && /^https:\/\//.test(json.avatar_240_url)
+    ? json.avatar_240_url.slice(0, 512) : null;
+  return {
+    username: String(json.username).slice(0, 64),
+    name: typeof json.screenname === "string" && json.screenname
+      ? json.screenname.slice(0, 128)
+      : String(json.username).slice(0, 64),
+    followers: json.followers_total,
+    videos: Number.isFinite(json.videos_total) ? json.videos_total : 0,
+    views: Number.isFinite(json.views_total) ? json.views_total : 0,
+    avatar,
+    url: "https://www.dailymotion.com/"
+      + encodeURIComponent(json.username),
+  };
+}
+
+/** Hex.pm package JSON -> real download counts + latest version. */
+export function parseHexPackage(json) {
+  const d = json && typeof json === "object" ? json.downloads : null;
+  if (!json || typeof json !== "object" || !json.name || !d
+    || !Number.isFinite(d.all)) return null;
+  const rel = Array.isArray(json.releases) ? json.releases[0] : null;
+  return {
+    name: String(json.name).slice(0, 128),
+    downloads: d.all,
+    week: Number.isFinite(d.week) ? d.week : 0,
+    version: rel && typeof rel.version === "string"
+      ? rel.version.slice(0, 64) : "",
+    url: "https://hex.pm/packages/" + encodeURIComponent(json.name),
+  };
+}
+
+/** pub.dev score JSON -> real likes + 30-day downloads. */
+export function parsePubDevScore(json, name) {
+  if (!json || typeof json !== "object" || !name
+    || !Number.isFinite(json.likeCount)) return null;
+  return {
+    name: String(name).slice(0, 128),
+    likes: json.likeCount,
+    downloads30: Number.isFinite(json.downloadCount30Days)
+      ? json.downloadCount30Days : 0,
+    points: Number.isFinite(json.grantedPoints)
+      ? json.grantedPoints : 0,
+    maxPoints: Number.isFinite(json.maxPoints) ? json.maxPoints : 0,
+    url: "https://pub.dev/packages/" + encodeURIComponent(name),
+  };
+}
+
+/** Terraform Registry module JSON -> real download count. */
+export function parseTerraformModule(json) {
+  if (!json || typeof json !== "object" || !json.namespace
+    || !json.name || !json.provider
+    || !Number.isFinite(json.downloads)) return null;
+  return {
+    namespace: String(json.namespace).slice(0, 128),
+    name: String(json.name).slice(0, 128),
+    provider: String(json.provider).slice(0, 64),
+    downloads: json.downloads,
+    version: typeof json.version === "string"
+      ? json.version.slice(0, 64) : "",
+    verified: json.verified === true,
+    url: "https://registry.terraform.io/modules/"
+      + encodeURIComponent(json.namespace) + "/"
+      + encodeURIComponent(json.name) + "/"
+      + encodeURIComponent(json.provider),
+  };
+}
+
+/** Hangar project JSON -> real downloads/stars/views. */
+export function parseHangarProject(json) {
+  const st = json && typeof json === "object" ? json.stats : null;
+  const ns = json && typeof json === "object" ? json.namespace : null;
+  if (!json || typeof json !== "object" || !json.name || !st
+    || !Number.isFinite(st.downloads) || !ns || !ns.owner || !ns.slug)
+    return null;
+  return {
+    name: String(json.name).slice(0, 128),
+    downloads: st.downloads,
+    stars: Number.isFinite(st.stars) ? st.stars : 0,
+    views: Number.isFinite(st.views) ? st.views : 0,
+    url: "https://hangar.papermc.io/"
+      + encodeURIComponent(ns.owner) + "/"
+      + encodeURIComponent(ns.slug),
   };
 }

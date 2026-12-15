@@ -160,6 +160,22 @@ Target pura; 8 baje tak sirf asli 10/10.
 15 Dec 06:20 IST run; cloud 194 + python 230 tests pass.
 Jikan/MyAnimeList API unreachable from VM — skipped, fake nahi.)
 
+72. **Dailymotion channel** real followers/videos/views + avatar,
+    username or URL (v2.52.0).
+73. **Hex.pm downloads** real total + weekly downloads + version,
+    name or URL (v2.52.0).
+74. **pub.dev package** real likes + 30-day downloads, name or
+    URL (v2.52.0).
+75. **Terraform module downloads** real registry download count,
+    namespace/name/provider or URL (v2.52.0).
+76. **Hangar plugin downloads** real downloads + stars, slug or
+    URL (v2.52.0).
+
+**Count: 76/50 shipped, live verify pending deploy** (v2.52.0,
+15 Dec 06:50 IST run; cloud 201 + python 230 tests pass.
+v2.51.0 marker 06:53 IST zero0.in par abhi nahi mila — deploy lag,
+agla run verify kare.)
+
 ## Queue (next batches)
 
 6. YouTube now-playing? (browser extension route research)

@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.52.0 — 2026-12-15
+
+- **Dailymotion channel:** your real Dailymotion follower, video and
+  view counts (username or URL), with your avatar.
+- **Hex.pm downloads:** real total and weekly download counts for
+  your Hex.pm (Elixir/Erlang) package (name or URL).
+- **pub.dev package:** real likes and 30-day downloads for your
+  Dart/Flutter package (name or URL).
+- **Terraform module downloads:** real download count for your
+  Terraform Registry module (namespace/name/provider or URL).
+- **Hangar plugin downloads:** real downloads and stars for your
+  Hangar (PaperMC) plugin (slug or URL).
+
 ## v2.51.0 — 2026-12-15
 
 - **Modrinth downloads:** real download and follower counts for your

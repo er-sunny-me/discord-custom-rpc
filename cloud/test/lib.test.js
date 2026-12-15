@@ -21,7 +21,8 @@ import {
   parseDiscordInvite, parseOpenVsx, parseFlathub,
   parseJetBrainsPlugin, parseAtCoderHistory, parseModrinthProject,
   parseMinecraftServer, parseAurPackage, parseKickChannel,
-  parseMixcloudUser,
+  parseMixcloudUser, parseDailymotionUser, parseHexPackage,
+  parsePubDevScore, parseTerraformModule, parseHangarProject,
 } from "../src/lib.js";
 
 const NOW = 1_800_000_000_000;
@@ -1765,4 +1766,57 @@ test("parseMixcloudUser followers/shows, bad -> null", () => {
   assert.equal(m.url, "https://www.mixcloud.com/spartacus/");
   assert.equal(parseMixcloudUser({ username: "x" }), null);
   assert.equal(parseMixcloudUser(null), null);
+});
+
+test("parseDailymotionUser real counts, bad -> null", () => {
+  const m = parseDailymotionUser({ username: "dailymotion",
+    screenname: "Dailymotion", followers_total: 12356,
+    videos_total: 145, views_total: 22004799,
+    avatar_240_url: "https://s2.dmcdn.net/x" });
+  assert.equal(m.followers, 12356);
+  assert.equal(m.url, "https://www.dailymotion.com/dailymotion");
+  assert.equal(parseDailymotionUser({ username: "x" }), null);
+  assert.equal(parseDailymotionUser(null), null);
+});
+
+test("parseHexPackage downloads/week/version, bad -> null", () => {
+  const h = parseHexPackage({ name: "phoenix",
+    downloads: { all: 163178021, week: 740179 },
+    releases: [{ version: "1.8.19" }] });
+  assert.equal(h.downloads, 163178021);
+  assert.equal(h.version, "1.8.19");
+  assert.equal(h.url, "https://hex.pm/packages/phoenix");
+  assert.equal(parseHexPackage({ name: "x" }), null);
+  assert.equal(parseHexPackage(null), null);
+});
+
+test("parsePubDevScore likes/downloads, bad -> null", () => {
+  const p = parsePubDevScore({ likeCount: 8484,
+    downloadCount30Days: 16694299, grantedPoints: 160,
+    maxPoints: 160 }, "http");
+  assert.equal(p.likes, 8484);
+  assert.equal(p.url, "https://pub.dev/packages/http");
+  assert.equal(parsePubDevScore({}, "http"), null);
+  assert.equal(parsePubDevScore(null, "http"), null);
+});
+
+test("parseTerraformModule downloads, bad -> null", () => {
+  const t = parseTerraformModule({ namespace: "terraform-aws-modules",
+    name: "vpc", provider: "aws", downloads: 242906215,
+    version: "6.9.0", verified: false });
+  assert.equal(t.downloads, 242906215);
+  assert.equal(t.url,
+    "https://registry.terraform.io/modules/terraform-aws-modules/vpc/aws");
+  assert.equal(parseTerraformModule({ name: "x" }), null);
+  assert.equal(parseTerraformModule(null), null);
+});
+
+test("parseHangarProject downloads/stars, bad -> null", () => {
+  const h = parseHangarProject({ name: "ViaVersion",
+    namespace: { owner: "ViaVersion", slug: "ViaVersion" },
+    stats: { downloads: 545069, stars: 479, views: 1256863 } });
+  assert.equal(h.downloads, 545069);
+  assert.equal(h.url, "https://hangar.papermc.io/ViaVersion/ViaVersion");
+  assert.equal(parseHangarProject({ name: "x" }), null);
+  assert.equal(parseHangarProject(null), null);
 });

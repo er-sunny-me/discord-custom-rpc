@@ -1209,6 +1209,36 @@ function renderDashboard(){
     +'<input aria-label="Mixcloud followers" id="f_mixcloud_user" placeholder="Mixcloud username or URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useMixcloudStatus()">'
     +'<button type="button" class="btn ghost sm" onclick="useMixcloudStatus()">Use my followers</button>'
     +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Dailymotion channel</span></div>'
+    +'<div class="subcard-hint">Your real Dailymotion follower, video and view counts.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Dailymotion channel" id="f_dailymotion_user" placeholder="Dailymotion username or URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useDailymotionStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useDailymotionStatus()">Use my channel</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Hex.pm downloads</span></div>'
+    +'<div class="subcard-hint">Real download counts for your Hex.pm (Elixir/Erlang) package.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Hex.pm downloads" id="f_hex_package" placeholder="Package name or hex.pm URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useHexStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useHexStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">pub.dev package</span></div>'
+    +'<div class="subcard-hint">Real likes and 30-day downloads for your Dart/Flutter package.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="pub.dev package" id="f_pubdev_package" placeholder="Package name or pub.dev URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')usePubDevStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="usePubDevStatus()">Use my package</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Terraform module downloads</span></div>'
+    +'<div class="subcard-hint">Real download count for your Terraform Registry module.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Terraform module downloads" id="f_terraform_module" placeholder="namespace/name/provider or registry URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useTerraformStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useTerraformStatus()">Use download count</button>'
+    +'</div></div>'
+    +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Hangar plugin downloads</span></div>'
+    +'<div class="subcard-hint">Real downloads and stars for your Hangar (PaperMC) plugin.</div>'
+    +'<div class="chips" style="margin-top:12px">'
+    +'<input aria-label="Hangar plugin downloads" id="f_hangar_project" placeholder="Project slug or hangar.papermc.io URL" maxlength="256" style="max-width:260px" onkeydown="if(event.key===\\'Enter\\')useHangarStatus()">'
+    +'<button type="button" class="btn ghost sm" onclick="useHangarStatus()">Use download count</button>'
+    +'</div></div>'
     +'<div class="subcard"><div class="subcard-head"><span class="subcard-title">Saved profiles</span></div>'
     +'<div class="chips" id="profile_chips">'+profileChipsHtml()+'</div>'
     +'<div class="chips" style="margin-top:10px">'
@@ -3097,6 +3127,82 @@ async function useMixcloudStatus(){
     setField("f_btn1","Mixcloud"); setField("f_btn1u",m.url);
     markDirty(true); preview();
     toast("Followers set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useDailymotionStatus(){
+  const user=($("#f_dailymotion_user")?.value||"").trim();
+  if(!user){ toast("Enter your Dailymotion username first",false); return; }
+  try{
+    const d=await api("/api/dailymotion?user="+encodeURIComponent(user));
+    const m=d.dailymotion;
+    setType("watching");
+    setField("f_name",m.name);
+    setField("f_details",m.followers.toLocaleString()+" followers");
+    setField("f_state",m.videos.toLocaleString()+" videos · "+m.views.toLocaleString()+" views");
+    if(m.avatar) setField("f_large_image",m.avatar);
+    setField("f_btn1","Dailymotion"); setField("f_btn1u",m.url);
+    markDirty(true); preview();
+    toast("Channel set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useHexStatus(){
+  const pkg=($("#f_hex_package")?.value||"").trim();
+  if(!pkg){ toast("Enter your Hex.pm package first",false); return; }
+  try{
+    const d=await api("/api/hex?package="+encodeURIComponent(pkg));
+    const h=d.hex;
+    setType("playing");
+    setField("f_name",h.name);
+    setField("f_details",h.downloads.toLocaleString()+" downloads");
+    setField("f_state",h.week.toLocaleString()+" this week on Hex.pm"+(h.version?" · v"+h.version:""));
+    setField("f_btn1","Hex.pm"); setField("f_btn1u",h.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function usePubDevStatus(){
+  const pkg=($("#f_pubdev_package")?.value||"").trim();
+  if(!pkg){ toast("Enter your pub.dev package first",false); return; }
+  try{
+    const d=await api("/api/pubdev?package="+encodeURIComponent(pkg));
+    const p=d.pubdev;
+    setType("playing");
+    setField("f_name",p.name);
+    setField("f_details",p.likes.toLocaleString()+" likes on pub.dev");
+    setField("f_state",p.downloads30.toLocaleString()+" downloads in 30 days");
+    setField("f_btn1","pub.dev"); setField("f_btn1u",p.url);
+    markDirty(true); preview();
+    toast("Package set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useTerraformStatus(){
+  const mod=($("#f_terraform_module")?.value||"").trim();
+  if(!mod){ toast("Enter your Terraform module first",false); return; }
+  try{
+    const d=await api("/api/terraform?module="+encodeURIComponent(mod));
+    const t=d.terraform;
+    setType("playing");
+    setField("f_name",t.namespace+"/"+t.name);
+    setField("f_details",t.downloads.toLocaleString()+" downloads");
+    setField("f_state","Terraform module for "+t.provider+(t.version?" · v"+t.version:""));
+    setField("f_btn1","Terraform Registry"); setField("f_btn1u",t.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
+  }catch(e){ toast(e.message,false); }
+}
+async function useHangarStatus(){
+  const project=($("#f_hangar_project")?.value||"").trim();
+  if(!project){ toast("Enter your Hangar project first",false); return; }
+  try{
+    const d=await api("/api/hangar?project="+encodeURIComponent(project));
+    const h=d.hangar;
+    setType("playing");
+    setField("f_name",h.name);
+    setField("f_details",h.downloads.toLocaleString()+" downloads");
+    setField("f_state",h.stars.toLocaleString()+" stars on Hangar");
+    setField("f_btn1","Hangar"); setField("f_btn1u",h.url);
+    markDirty(true); preview();
+    toast("Download count set — press Start or Save",true);
   }catch(e){ toast(e.message,false); }
 }
 async function importBackupUrl(){
