@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.54.1 — 2026-12-15
+
+- **Fix: empty custom status no longer blocks changes.** In Both mode
+  the custom message/emoji is optional — leave it empty to show just
+  the game activity. Saving and Copilot game changes work either way.
+  Pure Custom Status mode still asks for a message or emoji, now with
+  a clearer hint.
+
 ## v2.54.0 — 2026-12-15
 
 - **GitHub followers:** your real GitHub follower and repository

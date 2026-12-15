@@ -160,6 +160,14 @@ export function placeholderErrors(value, field) {
   return errors;
 }
 
+/** True when the custom status has anything Discord can show. */
+export function hasCustomStatus(cfg) {
+  const cs = cfg?.custom_status || {};
+  return !!(String(cs.message || "").trim()
+    || String(cs.emoji_name || "").trim()
+    || String(cs.emoji_id || "").trim());
+}
+
 /** Validate one activity config. Returns array of error strings (empty = ok). */
 export function validateActivity(cfg) {
   const errors = [];
@@ -209,10 +217,12 @@ export function validateActivity(cfg) {
     errors.push("spotify fallback must be keep or hide");
   if (cfg.mode != null && !["rpc", "custom", "both"].includes(cfg.mode))
     errors.push("mode must be rpc, custom or both");
-  if (["custom", "both"].includes(cfg.mode)
-      && !String(cfg.custom_status?.message || "").trim()
-      && !String(cfg.custom_status?.emoji_name || "").trim())
-    errors.push("custom status needs a message or an emoji");
+  // Only pure Custom Status mode requires a message/emoji — there is
+  // nothing else to show. In "both" mode an empty custom status just
+  // means "game activity only for now": it must never block saving or
+  // a Copilot game change (user hit exactly that dead end 15 Dec).
+  if (cfg.mode === "custom" && !hasCustomStatus(cfg))
+    errors.push("Custom Status mode needs a message or an emoji — type one above, or switch to Rich Presence / Both to change just the game activity");
   const pc = Number(cfg.party_current || 0), pm = Number(cfg.party_max || 0);
   if (pc < 0 || pm < 0 || pc > 9999 || pm > 9999 || (pm > 0 && pc > pm))
     errors.push("party size must be current <= max, both 0-9999");
@@ -1127,7 +1137,10 @@ export function buildActivities(cfg, applicationId, startedAtMs, nowMs, ctx = {}
   const rpc = { kind: "rpc",
     activity: buildActivity({ ...cfg, mode: "rpc" }, applicationId,
                             startedAtMs, nowMs, ctx) };
-  if (cfg.mode !== "both") return [rpc];
+  // "both" with an empty custom status shows the game only — no
+  // empty type-4 session is posted (and the worker deletes any stale
+  // custom session, since that kind is no longer wanted).
+  if (cfg.mode !== "both" || !hasCustomStatus(cfg)) return [rpc];
   return [rpc, { kind: "custom",
     activity: buildActivity({ ...cfg, mode: "custom" }, applicationId,
                             startedAtMs, nowMs, ctx) }];
@@ -1715,7 +1728,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.54.0" },
+        serverInfo: { name: "xyz-rpc", version: "2.54.1" },
       });
     case "ping":
       return reply({});

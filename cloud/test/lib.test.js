@@ -1007,8 +1007,19 @@ test("both mode builds RPC + custom activities for two sessions", () => {
   assert.deepEqual(buildActivities(normalizeConfig({ mode: "custom",
     custom_status: { message: "hi" } }), "1", NOW, NOW)
     .map((a) => a.kind), ["custom"]);
-  // Both without a custom message/emoji is refused, like custom mode.
-  assert.ok(validateConfig(normalizeConfig({ mode: "both" })).length > 0);
+  // Both with an empty custom status is fine — game only, no empty
+  // custom session, and it never blocks a game/Copilot change.
+  const emptyBoth = normalizeConfig({ mode: "both", name: "Game" });
+  assert.deepEqual(validateConfig(emptyBoth), []);
+  assert.deepEqual(buildActivities(emptyBoth, "1", NOW, NOW)
+    .map((a) => a.kind), ["rpc"]);
+  // Pure custom mode still needs a message or emoji, with a clear hint.
+  const customErrs = validateConfig(normalizeConfig({ mode: "custom" }));
+  assert.ok(customErrs.some((e) => e.includes("Custom Status mode needs")),
+    customErrs.join("; "));
+  // An emoji ID alone counts as a custom status.
+  assert.deepEqual(validateConfig(normalizeConfig({ mode: "custom",
+    custom_status: { emoji_id: "1234567890" } })), []);
   assert.ok(validateActivity({ name: "x", mode: "multi" }).length > 0);
 });
 

@@ -728,7 +728,7 @@ function renderDashboard(){
     +'</div>'
   // CUSTOM STATUS MODE
   +'<div id="custom_workspace" class="'+(isCustom||isBoth?"":"hidden")+'">'
-    +'<div class="banner-note banner-info"><span>'+(isBoth?"<strong>Both mode</strong> shows the game activity above and this emoji + text bubble under your username, at the same time.":"<strong>Custom Status mode</strong> shows an emoji + text bubble under your username instead of a game activity.")+'</span></div>'
+    +'<div class="banner-note banner-info"><span>'+(isBoth?"<strong>Both mode</strong> shows the game activity above and this emoji + text bubble under your username, at the same time. This part is optional — leave it empty to show just the game.":"<strong>Custom Status mode</strong> shows an emoji + text bubble under your username instead of a game activity.")+'</span></div>'
     +field("f_cs_msg","Custom status message",cfg.custom_status?.message||"","Chilling · {time} · {weather}",128,{clearable:true})
     +'<div class="field-row">'
       +field("f_cs_emoji","Emoji (paste any emoji)",cfg.custom_status?.emoji_name||"","🔥",0,{clearable:true})
@@ -2275,7 +2275,7 @@ function preview(){
       details:rDetails||undefined, state:rState||undefined,
       large_image:c.large_image||undefined,
       buttons:c.buttons.length?c.buttons:undefined,
-      custom_status:c.mode==="both"?{emoji:c.custom_status.emoji_name||null,state:csMsg}:undefined
+      custom_status:c.mode==="both"&&(csMsg||c.custom_status.emoji_name)?{emoji:c.custom_status.emoji_name||null,state:csMsg}:undefined
     },
     discord_echoed:me?.echoed||null,
     discord_echoed_custom:me?.echoed_custom||null
