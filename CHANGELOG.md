@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.55.3 — 2026-12-18
+
+- **Fix: the "Server error (500)" on save.** The 2-minute heartbeat
+  was writing to KV on every run (Discord rotates the session token
+  each post) — 720 writes/day per live user, blowing the free-tier
+  1,000 writes/day cap once more than one status was live, after
+  which every dashboard save failed with a 500. Volatile-only
+  heartbeat changes now persist at most every 30 minutes, KV writes
+  retry once, a storage-limit rejection answers with a clear 503
+  message instead of a bare 500, real causes are logged, and
+  dashboard reads auto-retry once on a transient server error.
+
 ## v2.55.2 — 2026-12-16
 
 - **Fix: no more bare "500", and the timer restarts on a new status.**

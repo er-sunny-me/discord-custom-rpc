@@ -431,7 +431,12 @@ async function api(path,opts){
   if(me && opts?.method && opts.method!=="GET"){
     opts={...opts,headers:{...opts.headers,"X-RPC-Account":me.profile.id}};
   }
-  const r=await fetch(path,opts);
+  let r=await fetch(path,opts);
+  // Reads are safe to retry once on a transient server error.
+  if(r.status>=500&&(!opts?.method||opts.method==="GET")){
+    await new Promise(res=>setTimeout(res,900));
+    r=await fetch(path,opts);
+  }
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw Object.assign(new Error(d.error||(d.errors||[]).join("\\n")||("Server error ("+r.status+") — please try again in a moment.")),{status:r.status});
   return d;

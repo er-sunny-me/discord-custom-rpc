@@ -1178,7 +1178,7 @@ export function buildActivities(cfg, applicationId, startedAtMs, nowMs, ctx = {}
  * changed (session-token rotation, token refresh, error state) — a steady
  * heartbeat costs zero KV writes, so 24/7 fits the free-tier write cap.
  */
-export function recordSnapshot(record) {
+export function recordSnapshot(record, volatile = true) {
   return JSON.stringify({
     profile: record.profile ?? null,
     config: record.config ?? null,
@@ -1186,16 +1186,21 @@ export function recordSnapshot(record) {
     active: !!record.active,
     started_at: record.started_at ?? 0,
     config_updated_at: record.config_updated_at ?? 0,
-    session_token: record.session_token ?? null,
-    session_token_custom: record.session_token_custom ?? null,
+    // Volatile fields rotate on (almost) every heartbeat post: Discord
+    // hands back a fresh session token and the echo carries moving
+    // playlist timestamps. Persisting those every 2 minutes burned
+    // 720 KV writes/day per active user and blew the free-tier
+    // 1,000 writes/day cap once a second user was live — every save
+    // then failed with a bare 500. The heartbeat only persists
+    // volatile-only changes on a slow cadence (see worker scheduled).
+    session_token: volatile ? record.session_token ?? null : null,
+    session_token_custom: volatile ? record.session_token_custom ?? null : null,
     // Home reads the last confirmed activity even when a rotation keeps
     // the same session token. Ignore unrelated gateway metadata.
     activity: record.last_echo ? [
       record.last_echo.type, record.last_echo.name, record.last_echo.details,
       record.last_echo.state, record.last_echo.assets?.large_image,
       record.last_echo.emoji?.name,
-      record.last_echo.party?.size ?? record.last_echo.party?.current_size,
-      record.last_echo.timestamps?.start, record.last_echo.timestamps?.end,
     ] : null,
     activity_custom: record.last_echo_custom ? [
       record.last_echo_custom.type, record.last_echo_custom.name,
@@ -2013,7 +2018,7 @@ export function mcpHandle(body, statusView) {
         protocolVersion: typeof body.params?.protocolVersion === "string"
           ? body.params.protocolVersion : MCP_PROTOCOL,
         capabilities: { tools: {} },
-        serverInfo: { name: "xyz-rpc", version: "2.55.2" },
+        serverInfo: { name: "xyz-rpc", version: "2.55.3" },
       });
     case "ping":
       return reply({});

@@ -59,9 +59,17 @@ async function loadUser(env, id) {
 async function saveUser(env, id, record, prevActive) {
   const kv = env.RPC_KV;
   const changed = prevActive !== !!record.active;
+  record.last_saved_at = Date.now();
   const encrypted = await encryptJSON(env.SESSION_SECRET, record);
   if (changed && record.active) await kv.put("active:" + id, "1");
-  await kv.put("user:" + id, encrypted);
+  try {
+    await kv.put("user:" + id, encrypted);
+  } catch (e) {
+    // One retry for a transient KV hiccup; a daily-limit rejection
+    // still surfaces and the fetch catch-all turns it into a clear 503.
+    await new Promise((r) => setTimeout(r, 600));
+    await kv.put("user:" + id, encrypted);
+  }
   if (changed && !record.active) await kv.delete("active:" + id);
 }
 
@@ -2694,6 +2702,16 @@ export default {
   async fetch(request, env) {
     try { return await fetchHandler(request, env); }
     catch (e) {
+      // Log the real cause (path + message) so a 500 is diagnosable
+      // from Workers Logs instead of a mystery toast.
+      console.error("fetch 500", new URL(request.url).pathname,
+        e?.message || String(e));
+      // KV daily free-tier write cap: name it plainly instead of a
+      // bare 500. The status already on Discord keeps running.
+      if (/KV (PUT|DELETE) failed|429|Too Many Requests/i.test(e?.message || ""))
+        return json({ error: "Storage limit hit for today — your live "
+          + "status keeps running, and saving works again after the "
+          + "daily reset (UTC midnight)." }, 503);
       return json({ error: "Server error (500) — please try again in a moment. "
         + "Your saved status is safe." }, 500);
     }
@@ -2706,6 +2724,7 @@ export default {
     for (const id of active) {
       let record = null;
       let before = null;
+      let beforeMeaningful = null;
       try {
         record = await loadUser(env, id);
         if (!record?.active) continue;
@@ -2729,6 +2748,7 @@ export default {
           if (!record.active) continue;
         }
         before = recordSnapshot(record);
+        beforeMeaningful = recordSnapshot(record, false);
         // Self-heal old saved configs (e.g. button labels "yt"/"github")
         // on heartbeat — no user action needed; recordChanged persists.
         record.config = normalizeConfig(record.config);
@@ -2779,8 +2799,15 @@ export default {
             record.quiet = !!record.active;
           }
           await saveUser(env, id, record, true);
-        } else if (recordChanged(before, record)) {
-          // Persist changed activity and session state, skip steady heartbeats.
+        } else if (recordSnapshot(record, false) !== beforeMeaningful
+            || (recordChanged(before, record)
+              && Date.now() - (record.last_saved_at || 0) >= 30 * 60_000)) {
+          // Meaningful changes persist at once. Volatile-only changes
+          // (session-token rotation, moving playlist echo) persist at
+          // most every 30 minutes — writing them every 2-minute
+          // heartbeat burned 720 KV writes/day per user and blew the
+          // free-tier daily write cap, after which every dashboard
+          // save failed with a 500.
           if (scheduleChanged) record.config_updated_at = Math.max(Date.now(), (record.config_updated_at || 0) + 1);
           await saveUser(env, id, record, true);
         }

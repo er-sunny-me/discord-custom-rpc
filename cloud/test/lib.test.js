@@ -144,6 +144,22 @@ test("recordChanged: token rotation, refresh and errors do write", () => {
   assert.ok(recordChanged(errored, record));
 });
 
+test("meaningful snapshot ignores volatile session/echo rotation", () => {
+  const record = { config: normalizeConfig({}), active: true, started_at: NOW,
+    session_token: "tok", last_echo: { type: 2, name: "Song A",
+      timestamps: { start: NOW, end: NOW + 180000 } } };
+  const before = recordSnapshot(record, false);
+  // fresh session token + moved playlist timestamps: volatile only
+  assert.equal(recordSnapshot({ ...record, session_token: "tok2",
+    last_echo: { type: 2, name: "Song A",
+      timestamps: { start: NOW + 180000, end: NOW + 360000 } } }, false), before);
+  // a genuinely different confirmed activity still counts (Home reads it)
+  assert.notEqual(recordSnapshot({ ...record,
+    last_echo: { type: 2, name: "Song B" } }, false), before);
+  // real changes still count
+  assert.notEqual(recordSnapshot({ ...record, last_error: "boom" }, false), before);
+});
+
 test("isPermanentAuthError: only a dead refresh token stops the retry loop", () => {
   // revoked/expired refresh token: user must log in again, retrying is futile
   assert.equal(isPermanentAuthError({ status: 400, code: "invalid_grant" }), true);

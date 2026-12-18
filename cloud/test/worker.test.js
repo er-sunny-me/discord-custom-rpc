@@ -37,7 +37,7 @@ function fixture(t) {
     const forced = state.postStatuses.shift();
     if (forced) return new Response("discord boom",{status:forced});
     posts.push(body);
-    return Response.json({activities:body.activities,token:body.token || "session-"+posts.length});
+    return Response.json({activities:body.activities,token:state.rotateToken ? "session-"+posts.length+"-"+Math.random() : body.token || "session-"+posts.length});
   });
   async function login(id) {
     const result = await worker.fetch(new Request("https://rpc.test/auth/callback?code="+id+"&state=abc",
@@ -1242,4 +1242,15 @@ test("Discord 500 on apply is retried once and never surfaces bare",async t=>{
   assert.equal(stopped.status,502); // second 500 still fails, clearly
   state.deleteStatus=204;
   assert.equal((await api("stop")).status,200);
+});
+
+test("heartbeat does not burn a KV write on session-token rotation alone",async t=>{
+  const {login,state,writes,tick}=fixture(t);
+  const api=await login("93");
+  await api("start",{name:"Studio"});
+  state.rotateToken=true; // Discord hands a fresh token every post
+  writes.length=0;
+  await tick();
+  await tick();
+  assert.equal(writes.filter(k=>k.startsWith("user:")).length,0);
 });
